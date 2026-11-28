@@ -34,13 +34,13 @@
 		"capture:demo": "bun run build && bun scripts/capture-demo.ts"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.6.8",
+		"@biomejs/biome": "2.6.9",
 		"@playwright/test": "1.65.1",
-		"@vitest/coverage-v8": "5.1.1",
+		"@vitest/coverage-v8": "5.1.2",
 		"husky": "^9.1.0",
 		"turbo": "2.11.13",
 		"typescript": "^7.0.2",
-		"vitest": "5.1.1"
+		"vitest": "5.1.2"
 	},
 	"trustedDependencies": [
 		"@biomejs/biome",
