@@ -34,8 +34,8 @@
 		"capture:demo": "bun run build && bun scripts/capture-demo.ts"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.6.9",
-		"@playwright/test": "1.65.1",
+		"@biomejs/biome": "2.6.10",
+		"@playwright/test": "1.65.2",
 		"@vitest/coverage-v8": "5.1.2",
 		"husky": "^9.1.0",
 		"turbo": "2.11.13",
@@ -54,7 +54,7 @@
 		"source-map-js": "1.2.2",
 		"sharp": "0.35.5",
 		"undici": "^7.30.1",
-		"tailwind-merge": "3.7.2",
+		"tailwind-merge": "3.7.3",
 		"ws": "^8.23.0"
 	}
 }
