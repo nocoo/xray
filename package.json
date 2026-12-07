@@ -35,7 +35,7 @@
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.10",
-		"@playwright/test": "1.65.1",
+		"@playwright/test": "1.65.2",
 		"@vitest/coverage-v8": "5.1.2",
 		"husky": "^9.1.0",
 		"turbo": "2.11.13",
