@@ -34,7 +34,7 @@
 		"capture:demo": "bun run build && bun scripts/capture-demo.ts"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.6.9",
+		"@biomejs/biome": "2.6.10",
 		"@playwright/test": "1.65.1",
 		"@vitest/coverage-v8": "5.1.2",
 		"husky": "^9.1.0",
