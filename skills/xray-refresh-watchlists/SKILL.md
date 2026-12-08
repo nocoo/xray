@@ -1,7 +1,7 @@
 ---
 
 name: xray-refresh-watchlists
-description: "Refresh xray watchlist timelines via the stable producer script (twitter-cli → cache → canonical → ingest push). Use for cron, \"刷新 watchlist\", \"refresh 活跃用户\", local/prod ingest, or any agent that must pull X posts into xray D1 without re-implementing the pipeline. Orchestrates only; never reimplements fetch/push."
+description: "Orchestrate bun run refresh:watchlists to pull X timelines via twitter-cli and push into X-Ray D1."
 ---
 
 # xray-refresh-watchlists
@@ -16,7 +16,7 @@ Canonical docs (read if behavior is unclear):
 
 - `docs/09-local-producer-twitter-cli.md`
 - `docs/10-refresh-schedule.md`
-- Root `Claude.md` / `README.md` → Secrets / local producer
+- Root `AGENTS.md` / `README.md` → Secrets / local producer
 
 ---
 
