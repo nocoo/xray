@@ -17,7 +17,7 @@
 		"@xray/shared": "workspace:*",
 		"entities": "9.0.0",
 		"hono": "4.13.23",
-		"jose": "6.2.19"
+		"jose": "6.3.1"
 	},
 	"devDependencies": {
 		"@cloudflare/vite-plugin": "2.0.0",
