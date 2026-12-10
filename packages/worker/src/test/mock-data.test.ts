@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { DatabaseSync } from "node:sqlite";
 import { canonicalText, parseCanonicalItem } from "@xray/shared";
+import { build } from "esbuild";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { EXTERNAL_MEDIA_FIXTURES, e2eCatalog } from "../../../../fixtures/e2e.js";
 import { MOTION_BASE64, SVG_MEDIA } from "../../../../fixtures/media.js";
@@ -362,10 +363,6 @@ test("provider media supports actual bytes, HEAD, partial and unsatisfiable rang
 	}
 });
 
-const require = createRequire(import.meta.url);
-const wranglerRequire = createRequire(require.resolve("wrangler/package.json"));
-const { Miniflare, convertV4MiniflareOptions } = wranglerRequire("miniflare");
-const { build } = wranglerRequire("esbuild");
 let runtime: InstanceType<typeof Miniflare>;
 
 describe("native fixture service and unmodified external business chain", () => {

@@ -143,7 +143,7 @@ export async function accessAuth(c: Context<AppEnv>, next: Next) {
 		return c.json({ error: "Unknown host" }, 404);
 	}
 
-	// Agent routes: ingest host or local wrangler (Host spoof / 127.0.0.1). Never browser.
+	// Agent routes: ingest host or local dev runtime (Host spoof / 127.0.0.1). Never browser.
 	if (
 		path === "/api/v1/ingest/push" ||
 		path === "/api/v1/ingest/graph" ||

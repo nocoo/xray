@@ -6,6 +6,6 @@
 		"noEmit": true,
 		"noUncheckedIndexedAccess": true
 	},
-	"include": ["src/**/*.ts"],
+	"include": ["src/**/*.ts", ".cloudflare/types/index.d.ts"],
 	"exclude": ["node_modules", "dist", "**/*.test.ts", "src/test/**"]
 }

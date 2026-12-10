@@ -508,11 +508,12 @@ await Bun.write(
 console.log(`Validation notes → ${validatePath}`);
 
 const workerCwd = resolve(import.meta.dir, "../packages/worker");
-async function wranglerExecute(extra: string[]): Promise<{ code: number; text: string }> {
+const D1_DATABASE_ID = "af2cbf2a-da14-4fd1-ab45-0f996ef09437";
+async function cfExecute(extra: string[]): Promise<{ code: number; text: string }> {
 	const base =
 		target === "remote"
-			? ["bunx", "wrangler", "d1", "execute", "xray-db", "--remote"]
-			: ["bunx", "wrangler", "d1", "execute", "xray-db", "--local", "--env", "development"];
+			? ["bunx", "cf", "d1", "execute", D1_DATABASE_ID]
+			: ["bunx", "cf", "d1", "execute", D1_DATABASE_ID, "--local"];
 	const args = [...base, ...extra, "--json"];
 	console.log(`Running: ${args.join(" ")} (cwd=${workerCwd})`);
 	const proc = Bun.spawn(args, { stdout: "pipe", stderr: "inherit", cwd: workerCwd });
@@ -522,7 +523,7 @@ async function wranglerExecute(extra: string[]): Promise<{ code: number; text: s
 }
 
 function firstCount(text: string): number | null {
-	// wrangler --json nests `results: [{ c: N }]`; ignore meta floats like sql_duration_ms.
+	// cf d1 execute --json nests `results: [{ c: N }]`; ignore meta floats like sql_duration_ms.
 	try {
 		const data = JSON.parse(text) as unknown;
 		const stack: unknown[] = [data];
@@ -552,14 +553,14 @@ function firstCount(text: string): number | null {
 	return m ? Number(m[1]) : null;
 }
 
-const apply = await wranglerExecute([`--file=${outPath}`]);
+const apply = await cfExecute([`--file=${outPath}`]);
 if (apply.code !== 0) {
-	console.error(`wrangler apply failed exit=${apply.code}`);
+	console.error(`cf d1 apply failed exit=${apply.code}`);
 	process.exit(apply.code);
 }
 
 async function mustCount(label: string, sql: string, expect: number) {
-	const { code, text } = await wranglerExecute([`--command=${sql}`]);
+	const { code, text } = await cfExecute([`--command=${sql}`]);
 	if (code !== 0) {
 		console.error(`validation query failed: ${label}`);
 		process.exit(code);

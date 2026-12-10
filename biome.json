@@ -80,6 +80,7 @@
 			"!**/.turbo",
 			"!**/.next",
 			"!**/coverage",
+			"!**/.cloudflare",
 			"!**/.wrangler",
 			"!**/legacy",
 			"!**/docs",
