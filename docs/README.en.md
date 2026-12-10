@@ -68,7 +68,7 @@ bun run dev
 | `bun run env:db -- seed --mode demo` | Seed only an unseeded Demo store |
 | `bun run env:db -- reset --mode demo` | Explicitly replace Demo data and discard its edits |
 
-Stop the active Demo session before database commands. Demo persists in `packages/worker/.wrangler/environments/demo`; normal restarts retain edits. E2E uses a new owned `e2e-*` directory and cleans it up on shutdown. The retired `.wrangler/state-mock` store is preserved untouched.
+Stop the active Demo session before database commands. Demo persists in `packages/worker/.cloudflare/environments/demo`; normal restarts retain edits. E2E uses a new owned `e2e-*` directory and cleans it up on shutdown. The retired `.wrangler/state-mock` store is preserved untouched.
 
 The local header shows **Demo | E2E | Prod**. Accepted interactive choices persist as a mode enum; switching checks unsaved drafts and reloads the home page. API requests and reader caches remain bound to the accepted instance, so an old request cannot become a write to another backend. Only automated E2E disables both alternatives until shutdown. Manual E2E can switch back; leaving it cleans up its disposable data. Hosted deployments ignore local preferences; cloud CI also hides the control.
 
@@ -89,7 +89,7 @@ bun run typecheck
 bun run lint
 ```
 
-A self-hosted deployment needs your own D1 database, browser and ingest domains, Access configuration, and server secrets. Update [wrangler.toml](../packages/worker/wrangler.toml) before following the architecture guide. The checked-in configuration references the maintainer's production resources.
+A self-hosted deployment needs your own D1 database, browser and ingest domains, Access configuration, and server secrets. Update [cloudflare.config.ts](../packages/worker/cloudflare.config.ts) before following the architecture guide. The checked-in configuration references the maintainer's production resources.
 
 ```text
 packages/ui/        React pages, components, and viewmodels

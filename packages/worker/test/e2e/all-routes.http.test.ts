@@ -1,6 +1,6 @@
 /**
  * L2 real-HTTP matrix — every /api/* route on worker index (docs/06 OBJECTIVE).
- * Hits local wrangler via fetch (not app.request).
+ * Hits local Worker runtime via fetch (not app.request).
  */
 import { describe, expect, test } from "vitest";
 import { AI_BASE_URL, AI_MODEL, ZHETO_WEBHOOK_URL } from "../../../../fixtures/primitives.js";

@@ -17,7 +17,8 @@ packages/worker/static/*
 !.env.example
 .dev.vars
 
-# Wrangler
+# Cloudflare
+.cloudflare/
 .wrangler/
 
 # OS / IDE

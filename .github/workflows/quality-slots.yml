@@ -106,14 +106,20 @@ jobs:
           package-manager: bun
           runtime-version: ${{ env.BUN_VERSION }}
           install-policy: trusted
-      - run: bun run build
+      - run: bun run build && bun --cwd packages/worker deploy:check
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: xray-build
           path: |
             packages/shared/dist
             packages/worker/static
-            packages/worker/dist
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: cf-output
+          path: packages/worker/.cloudflare/output
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
       - name: Record tested SHA
@@ -161,7 +167,7 @@ jobs:
       - run: |
           bun run build:shared
           mkdir -p packages/worker/static
-          bun run check:wrangler-version
+          bun run check:cf-version
           env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID -u CF_API_TOKEN bun run test:l2
       - name: Record tested SHA
         id: record-sha
@@ -191,7 +197,7 @@ jobs:
           name: xray-build
           path: packages
       - run: |
-          bun run check:wrangler-version
+          bun run check:cf-version
           env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID -u CF_API_TOKEN bun scripts/test-l3.ts --shard=1/2
       - name: Record tested SHA
         id: record-sha
@@ -221,7 +227,7 @@ jobs:
           name: xray-build
           path: packages
       - run: |
-          bun run check:wrangler-version
+          bun run check:cf-version
           env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID -u CF_API_TOKEN bun scripts/test-l3.ts --shard=2/2
       - name: Record tested SHA
         id: record-sha

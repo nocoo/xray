@@ -1,14 +1,7 @@
-import { createRequire } from "node:module";
+import { build } from "esbuild";
+import { convertV4MiniflareOptions, Miniflare, Response as RuntimeResponse } from "miniflare";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-const require = createRequire(import.meta.url);
-const wranglerRequire = createRequire(require.resolve("wrangler/package.json"));
-const {
-	Miniflare,
-	convertV4MiniflareOptions,
-	Response: RuntimeResponse,
-} = wranglerRequire("miniflare");
-const { build } = wranglerRequire("esbuild");
 let runtime: InstanceType<typeof Miniflare>;
 
 describe("link preview with native workerd HTMLRewriter", () => {

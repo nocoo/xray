@@ -68,7 +68,7 @@ bun run dev
 | `bun run env:db -- seed --mode demo`    | Seed only an unseeded Demo store                          |
 | `bun run env:db -- reset --mode demo`   | Explicitly replace Demo data and discard its edits        |
 
-Stop the active Demo session before database commands. Demo persists in `packages/worker/.wrangler/environments/demo`; normal restarts retain edits. E2E uses a new owned `e2e-*` directory and cleans it up on shutdown. The retired `.wrangler/state-mock` store is preserved untouched.
+Stop the active Demo session before database commands. Demo persists in `packages/worker/.cloudflare/environments/demo`; normal restarts retain edits. E2E uses a new owned `e2e-*` directory and cleans it up on shutdown. The retired `.wrangler/state-mock` store is preserved untouched.
 
 The local header shows **Demo | E2E | Prod**. Accepted interactive choices persist as a mode enum; switching checks unsaved drafts and reloads the home page. API requests and reader caches remain bound to the accepted instance, so an old request cannot become a write to another backend. Only automated E2E disables both alternatives until shutdown. Manual E2E can switch back; leaving it cleans up its disposable data. Hosted deployments ignore local preferences; cloud CI also hides the control.
 
@@ -89,7 +89,7 @@ bun run typecheck
 bun run lint
 ```
 
-自建部署需要自己的 D1、浏览器与 ingest 域名、Access 配置和服务端密钥；先调整 [wrangler.toml](packages/worker/wrangler.toml)，再按架构文档部署。仓库配置包含维护者的生产资源信息。
+自建部署需要自己的 D1、浏览器与 ingest 域名、Access 配置和服务端密钥；先调整 [cloudflare.config.ts](packages/worker/cloudflare.config.ts)，再按架构文档部署。仓库配置包含维护者的生产资源信息。
 
 ```text
 packages/ui/        React 页面、组件和 viewmodel

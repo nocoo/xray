@@ -1,13 +1,22 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import {
+	lstat,
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	realpath,
+	rm,
+	writeFile,
+} from "node:fs/promises";
 import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { e2eCatalog } from "../../../fixtures/e2e";
 import {
 	DEMO_IDENTITY,
@@ -18,8 +27,7 @@ import {
 } from "../../../fixtures/primitives";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const WRANGLER = join(ROOT, "packages/worker/node_modules/wrangler/bin/wrangler.js");
-export const STATE_ROOT = join(ROOT, "packages/worker/.wrangler/environments");
+export const STATE_ROOT = join(ROOT, "packages/worker/.cloudflare/environments");
 export const PRESENTATION_TIME = FIXTURE_ANCHOR_ISO;
 export type LocalMode = "demo" | "e2e";
 export type Mode = LocalMode | "prod";
@@ -35,8 +43,6 @@ export function isolatedEnv(source: NodeJS.ProcessEnv = process.env): NodeJS.Pro
 		TMPDIR: source.TMPDIR,
 		LANG: source.LANG,
 		CI: "true",
-		WRANGLER_SEND_METRICS: "false",
-		WRANGLER_HIDE_BANNER: "true",
 		CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: "false",
 		CLOUDFLARE_INCLUDE_PROCESS_ENV: "false",
 	};
@@ -120,93 +126,190 @@ export async function createOwned(mode: LocalMode): Promise<OwnedState> {
 	return { path, owner };
 }
 
+type D1Like = Awaited<ReturnType<Miniflare["getD1Database"]>>;
+
+async function withLocalD1<T>(
+	persistPath: string,
+	databaseId: string,
+	fn: (db: D1Like) => Promise<T>,
+): Promise<T> {
+	const mf = new Miniflare(
+		convertV4MiniflareOptions({
+			modules: true,
+			script: "export default { fetch() { return new Response(); } };",
+			compatibilityDate: "2026-08-08",
+			d1Databases: { DB: databaseId },
+			resourcePersistencePath: persistPath,
+		}),
+	);
+	try {
+		await mf.ready;
+		const db = await mf.getD1Database("DB");
+		return await fn(db);
+	} finally {
+		await mf.dispose();
+	}
+}
+
+function splitSqlStatements(sql: string): string[] {
+	const statements: string[] = [];
+	let current = "";
+	let inSingle = false;
+	let inDouble = false;
+	let inLineComment = false;
+	let inBlockComment = false;
+	for (let i = 0; i < sql.length; i++) {
+		const ch = sql[i] ?? "";
+		const next = sql[i + 1] ?? "";
+		if (inLineComment) {
+			if (ch === "\n") {
+				inLineComment = false;
+				current += ch;
+			}
+			continue;
+		}
+		if (inBlockComment) {
+			if (ch === "*" && next === "/") {
+				inBlockComment = false;
+				i++;
+			}
+			continue;
+		}
+		if (!inSingle && !inDouble) {
+			if (ch === "-" && next === "-") {
+				inLineComment = true;
+				i++;
+				continue;
+			}
+			if (ch === "/" && next === "*") {
+				inBlockComment = true;
+				i++;
+				continue;
+			}
+		}
+		if (ch === "'" && !inDouble) {
+			if (inSingle && next === "'") {
+				current += "''";
+				i++;
+				continue;
+			}
+			inSingle = !inSingle;
+			current += ch;
+			continue;
+		}
+		if (ch === '"' && !inSingle) {
+			inDouble = !inDouble;
+			current += ch;
+			continue;
+		}
+		if (ch === ";" && !inSingle && !inDouble) {
+			const trimmed = current.trim();
+			if (trimmed) statements.push(trimmed);
+			current = "";
+			continue;
+		}
+		current += ch;
+	}
+	const tail = current.trim();
+	if (tail) statements.push(tail);
+	return statements;
+}
+
+async function execSqlScript(db: D1Like, script: string): Promise<void> {
+	for (const stmt of splitSqlStatements(script)) {
+		await db.prepare(stmt).run();
+	}
+}
+
+async function applyMigrations(db: D1Like, migrationsDir: string): Promise<void> {
+	await db
+		.prepare(
+			"CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)",
+		)
+		.run();
+	const appliedRows = await db.prepare("SELECT name FROM d1_migrations").all<{ name: string }>();
+	const applied = new Set((appliedRows.results ?? []).map((row) => row.name));
+	const files = (await readdir(migrationsDir)).filter((f) => f.endsWith(".sql")).sort();
+	for (const file of files) {
+		if (applied.has(file)) continue;
+		const content = await readFile(join(migrationsDir, file), "utf8");
+		await execSqlScript(db, content);
+		await db.prepare("INSERT INTO d1_migrations (name) VALUES (?)").bind(file).run();
+	}
+}
+
+async function querySql(
+	db: D1Like,
+	query: string,
+): Promise<Array<{ results: Array<Record<string, unknown>> }>> {
+	const stmts = splitSqlStatements(query);
+	const out: Array<{ results: Array<Record<string, unknown>> }> = [];
+	for (const stmt of stmts) {
+		const res = await db.prepare(stmt).all<Record<string, unknown>>();
+		out.push({ results: res.results ?? [] });
+	}
+	return out;
+}
+
+let cachedBundles:
+	| Promise<{
+			mainScript: string;
+			fixtureScript: string;
+	  }>
+	| undefined;
+
+function buildLocalBundles() {
+	if (!cachedBundles) {
+		cachedBundles = (async () => {
+			const [mainResult, fixtureResult] = await Promise.all([
+				build({
+					entryPoints: [join(ROOT, "packages/worker/src/index.ts")],
+					bundle: true,
+					format: "esm",
+					platform: "browser",
+					conditions: ["workerd", "worker", "browser"],
+					write: false,
+				}),
+				build({
+					entryPoints: [join(ROOT, "fixtures/providers.ts")],
+					bundle: true,
+					format: "esm",
+					platform: "browser",
+					conditions: ["workerd", "worker", "browser"],
+					write: false,
+				}),
+			]);
+			const mainScript = mainResult.outputFiles[0]?.text;
+			const fixtureScript = fixtureResult.outputFiles[0]?.text;
+			if (!mainScript || !fixtureScript) {
+				throw new Error("Failed to bundle local worker or fixture scripts");
+			}
+			return { mainScript, fixtureScript };
+		})();
+	}
+	return cachedBundles;
+}
+
 export async function removeOwned(state: OwnedState) {
 	await validateOwned(state);
 	const lock = join(state.path, "active.lock");
 	await writeFile(lock, String(process.pid), { flag: "wx", mode: 0o600 });
 	try {
 		if (state.owner.initialized) {
-			const inspection = await mkdtemp(join(state.path, "inspect-"));
-			try {
-				const config = join(inspection, "wrangler.json");
-				await writeFile(
-					config,
-					JSON.stringify({
-						name: "xray-local-cleanup",
-						compatibility_date: "2026-08-08",
-						d1_databases: [
-							{
-								binding: "DB",
-								database_name: "xray-local",
-								database_id: state.owner.id,
-								remote: false,
-							},
-						],
-					}),
-				);
-				const output = await runWrangler(
-					[
-						"d1",
-						"execute",
-						"DB",
-						"--local",
-						"--config",
-						config,
-						"--persist-to",
-						join(state.path, "d1"),
-						"--command",
-						"SELECT key,value FROM _test_marker",
-						"--json",
-					],
-					inspection,
-				);
-				const parsed = JSON.parse(output) as Array<{
-					results: Array<{ key: string; value: string }>;
-				}>;
-				const marker = Object.fromEntries(
-					(parsed[0]?.results ?? []).map((row) => [row.key, row.value]),
-				);
-				if (marker.owner !== state.owner.id || marker.env !== state.owner.mode)
-					throw new Error("Refusing cleanup: D1 ownership marker mismatch");
-			} finally {
-				await rm(inspection, { recursive: true });
-			}
+			const parsed = await withLocalD1(join(state.path, "d1"), state.owner.id, (db) =>
+				querySql(db, "SELECT key, value FROM _test_marker"),
+			);
+			const marker = Object.fromEntries(
+				(parsed[0]?.results ?? []).map((row) => [String(row.key), String(row.value)]),
+			);
+			if (marker.owner !== state.owner.id || marker.env !== state.owner.mode)
+				throw new Error("Refusing cleanup: D1 ownership marker mismatch");
 		}
 		await validateOwned(state);
 		await rm(state.path, { recursive: true });
 	} catch (error) {
 		await rm(lock);
 		throw error;
-	}
-}
-
-export async function runWrangler(args: string[], cwd: string): Promise<string> {
-	const child = spawn("node", [WRANGLER, ...args], {
-		cwd,
-		env: isolatedEnv(),
-		detached: true,
-		stdio: ["ignore", "pipe", "pipe"],
-	});
-	let output = "";
-	let diagnostic = "";
-	child.stdout.on("data", (data) => {
-		output += String(data);
-	});
-	child.stderr.on("data", (data) => {
-		diagnostic = (diagnostic + String(data)).slice(-6000);
-	});
-	const timer = setTimeout(() => {
-		if (child.pid) process.kill(-child.pid, "SIGKILL");
-	}, 90_000);
-	try {
-		const [code] = await once(child, "exit");
-		if (code !== 0)
-			throw new Error(
-				`Local Wrangler ${args.slice(0, 3).join(" ")} failed (${code}): ${diagnostic}`,
-			);
-		return output;
-	} finally {
-		clearTimeout(timer);
 	}
 }
 
@@ -232,24 +335,6 @@ export async function fixtureIdentity(runId?: string) {
 	return { jwks, token };
 }
 
-async function stopChild(child: ChildProcess) {
-	if (child.exitCode !== null || child.signalCode !== null) return;
-	const exited = once(child, "exit");
-	child.kill("SIGTERM");
-	const timeout = setTimeout(() => {
-		if (child.pid) {
-			try {
-				process.kill(-child.pid, "SIGKILL");
-			} catch {}
-		}
-	}, 10_000);
-	try {
-		await exited;
-	} finally {
-		clearTimeout(timeout);
-	}
-}
-
 export async function startLocalRuntime(
 	mode: LocalMode,
 	options: { port?: number; catalog?: "demo" | "empty"; scenario?: string } = {},
@@ -261,54 +346,37 @@ export async function startLocalRuntime(
 		throw new Error("Initial fixtures are incomplete. Reset this owned Demo explicitly.");
 	const lock = join(state.path, "active.lock");
 	await writeFile(lock, String(process.pid), { flag: "wx", mode: 0o600 });
-	let runDir: string;
-	try {
-		runDir = await mkdtemp(join(state.path, "runtime-"));
-	} catch (error) {
-		await rm(lock);
-		if (mode === "e2e") await removeOwned(state);
-		throw error;
-	}
 	const instanceId = randomUUID();
-	let child: ChildProcess | undefined;
+	let mf: Miniflare | undefined;
 	let markerCreated = state.owner.initialized;
 	let stopping: Promise<void> | undefined;
-	const config = join(runDir, "wrangler.json");
 	const persist = join(state.path, "d1");
-	const common = ["--local", "--config", config, "--persist-to", persist];
-	const sql = async (query: string) => {
+	const runD1 = async <T>(fn: (db: D1Like) => Promise<T>): Promise<T> => {
 		await validateOwned(state);
-		const current = JSON.parse(await readFile(config, "utf8"));
-		if (
-			current.d1_databases?.length !== 1 ||
-			current.d1_databases[0].database_id !== state.owner.id ||
-			current.d1_databases[0].remote !== false ||
-			!["development", "test"].includes(current.vars?.ENVIRONMENT)
-		)
-			throw new Error("Local D1 configuration changed");
-		const output = await runWrangler(
-			["d1", "execute", "DB", ...common, "--command", query, "--json"],
-			runDir,
-		);
-		return JSON.parse(output) as Array<{ results: Array<Record<string, unknown>> }>;
+		if (mf) {
+			const db = await mf.getD1Database("DB");
+			return fn(db);
+		}
+		return withLocalD1(persist, state.owner.id, fn);
 	};
+	const sql = async (query: string) => runD1((db) => querySql(db, query));
 	const verifyMarker = async () => {
 		const result = await sql("SELECT key, value FROM _test_marker");
 		const values = Object.fromEntries(
-			(result[0]?.results ?? []).map((row) => [row.key, row.value]),
+			(result[0]?.results ?? []).map((row) => [String(row.key), String(row.value)]),
 		);
 		if (values.owner !== state.owner.id || values.env !== mode)
 			throw new Error("D1 ownership marker mismatch");
 	};
 	const stop = () =>
 		(stopping ??= (async () => {
-			if (child) {
-				await stopChild(child);
-				child = undefined;
+			if (mf) {
+				const active = mf;
+				mf = undefined;
+				await active.dispose();
 			}
 			await validateOwned(state);
 			if (markerCreated) await verifyMarker();
-			if (mode === "demo") await rm(runDir, { recursive: true });
 			await rm(lock, { force: true });
 			if (mode === "e2e") await removeOwned(state);
 		})().catch((error: unknown) => {
@@ -316,7 +384,10 @@ export async function startLocalRuntime(
 			throw error;
 		}));
 	try {
-		const identity = await fixtureIdentity(mode === "e2e" ? instanceId : undefined);
+		const [identity, bundles] = await Promise.all([
+			fixtureIdentity(mode === "e2e" ? instanceId : undefined),
+			buildLocalBundles(),
+		]);
 		const secretPath = join(state.path, "fixture-secret");
 		if (!existsSync(secretPath))
 			await writeFile(secretPath, Buffer.from(randomBytes(32)).toString("base64"), {
@@ -324,11 +395,6 @@ export async function startLocalRuntime(
 				flag: "wx",
 			});
 		const kek = await readFile(secretPath, "utf8");
-		await writeFile(
-			join(runDir, ".dev.vars"),
-			`XRAY_SECRETS_KEK=${kek}\nXRAY_SECRETS_KEY_VERSION=1\n`,
-			{ mode: 0o600 },
-		);
 		const fixtureName = `xray-fixtures-${instanceId}`;
 		const vars = {
 			ENVIRONMENT: mode === "demo" ? "development" : "test",
@@ -336,52 +402,52 @@ export async function startLocalRuntime(
 			CF_ACCESS_AUD: "xray-local",
 			XRAY_LOCAL_JWKS: JSON.stringify(identity.jwks),
 			XRAY_PRESENTATION_TIME: PRESENTATION_TIME,
+			XRAY_SECRETS_KEK: kek,
+			XRAY_SECRETS_KEY_VERSION: "1",
 		};
-		await writeFile(
-			config,
-			JSON.stringify({
-				name: `xray-local-${instanceId}`,
-				main: join(ROOT, "packages/worker/src/index.ts"),
-				compatibility_date: "2026-08-08",
-				workers_dev: false,
-				preview_urls: false,
-				vars,
-				d1_databases: [
+		const port = options.port ?? (await availablePort());
+		const staticDir = join(ROOT, "packages/worker/static");
+		await mkdir(staticDir, { recursive: true });
+		mf = new Miniflare(
+			convertV4MiniflareOptions({
+				host: "127.0.0.1",
+				port,
+				resourcePersistencePath: persist,
+				workers: [
 					{
-						binding: "DB",
-						database_name: "xray-local",
-						database_id: state.owner.id,
-						migrations_dir: join(ROOT, "packages/worker/migrations"),
-						remote: false,
+						name: `xray-local-${instanceId}`,
+						modules: true,
+						script: bundles.mainScript,
+						compatibilityDate: "2026-08-08",
+						bindings: vars,
+						d1Databases: { DB: state.owner.id },
+						serviceBindings: { XRAY_EXTERNAL: fixtureName },
+						ratelimits: {
+							XRAY_INGEST_RL: { namespace_id: "1001", simple: { limit: 60, period: 60 } },
+						},
+						assets: {
+							directory: staticDir,
+							binding: "ASSETS",
+							run_worker_first: true,
+							routerConfig: {
+								has_user_worker: true,
+							},
+							assetConfig: { not_found_handling: "single-page-application" },
+						},
+					},
+					{
+						name: fixtureName,
+						modules: true,
+						script: bundles.fixtureScript,
+						compatibilityDate: "2026-08-08",
+						bindings: { XRAY_FIXTURE_SCENARIO: options.scenario ?? "success" },
 					},
 				],
-				services: [{ binding: "XRAY_EXTERNAL", service: fixtureName, remote: false }],
-				ratelimits: [
-					{ name: "XRAY_INGEST_RL", namespace_id: "1001", simple: { limit: 60, period: 60 } },
-				],
-				assets: {
-					directory: join(ROOT, "packages/worker/static"),
-					binding: "ASSETS",
-					run_worker_first: true,
-					not_found_handling: "single-page-application",
-				},
-			}),
-			{ mode: 0o600 },
-		);
-		const fixtureConfig = join(runDir, "fixtures.json");
-		await writeFile(
-			fixtureConfig,
-			JSON.stringify({
-				name: fixtureName,
-				main: join(ROOT, "fixtures/providers.ts"),
-				compatibility_date: "2026-08-08",
-				workers_dev: false,
-				preview_urls: false,
-				vars: { XRAY_FIXTURE_SCENARIO: options.scenario ?? "success" },
 			}),
 		);
+		await mf.ready;
 		if (state.owner.fixtureVersion) await verifyMarker();
-		await runWrangler(["d1", "migrations", "apply", "DB", ...common], runDir);
+		await runD1((db) => applyMigrations(db, join(ROOT, "packages/worker/migrations")));
 		if (!state.owner.fixtureVersion) {
 			await sql(
 				`CREATE TABLE _test_marker (key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO _test_marker VALUES ('owner','${state.owner.id}'),('env','${mode}');`,
@@ -402,68 +468,25 @@ export async function startLocalRuntime(
 							seed = seed.replaceAll(original[key], who[key]);
 					}
 				}
-				const seedPath = join(runDir, "initial.sql");
-				await writeFile(seedPath, seed);
-				await runWrangler(["d1", "execute", "DB", ...common, "--file", seedPath], runDir);
+				await runD1((db) => execSqlScript(db, seed));
 			}
 		}
-		const port = options.port ?? (await availablePort());
-		const inspectorPort = await availablePort();
-		child = spawn(
-			"node",
-			[
-				WRANGLER,
-				"dev",
-				"--local",
-				"--config",
-				config,
-				"--config",
-				fixtureConfig,
-				"--persist-to",
-				persist,
-				"--ip",
-				"127.0.0.1",
-				"--port",
-				String(port),
-				"--inspector-port",
-				String(inspectorPort),
-				"--log-level",
-				"error",
-				"--show-interactive-dev-session=false",
-			],
-			{ cwd: runDir, env: isolatedEnv(), detached: true, stdio: ["ignore", "pipe", "pipe"] },
-		);
-		let log = "";
-		for (const stream of [child.stdout, child.stderr])
-			stream?.on("data", (data) => {
-				log = (log + String(data)).slice(-12000);
-			});
 		const url = `http://127.0.0.1:${port}`;
 		const jwtA = await identity.token("a");
 		const jwtB = await identity.token("b");
-		const deadline = Date.now() + 90_000;
-		let ready = false;
-		while (Date.now() < deadline) {
-			if (child.exitCode !== null) throw new Error(`Local Worker exited before readiness: ${log}`);
-			try {
-				const response = await fetch(`${url}/api/me`, {
-					headers: { "Cf-Access-Jwt-Assertion": jwtA },
-					signal: AbortSignal.timeout(1000),
-				});
-				if (
-					response.ok &&
-					((await response.json()) as { authenticated?: boolean }).authenticated === true
-				) {
-					ready = true;
-					break;
-				}
-			} catch {}
-			await delay(200);
-		}
-		if (!ready) {
-			await mkdir(join(ROOT, "test-results"), { recursive: true });
-			await writeFile(join(ROOT, "test-results", `startup-${instanceId}.log`), log);
-			throw new Error("Local Worker failed authenticated readiness");
+		const response = await fetch(`${url}/api/me`, {
+			headers: { "Cf-Access-Jwt-Assertion": jwtA },
+			signal: AbortSignal.timeout(10_000),
+		});
+		const bodyText = await response.text();
+		let parsedBody: { authenticated?: boolean } | undefined;
+		try {
+			parsedBody = JSON.parse(bodyText) as { authenticated?: boolean };
+		} catch {}
+		if (!response.ok || parsedBody?.authenticated !== true) {
+			throw new Error(
+				`Local Worker failed authenticated readiness (${response.status}): ${bodyText.slice(0, 400)}`,
+			);
 		}
 		if (!state.owner.fixtureVersion) {
 			if (mode === "demo" || options.catalog === "demo") {
@@ -472,7 +495,7 @@ export async function startLocalRuntime(
 					["/api/ai-config", catalog.ai],
 					["/api/integrations/zheto", catalog.zheto],
 				] as const) {
-					const response = await fetch(`${url}${path}`, {
+					const settingResponse = await fetch(`${url}${path}`, {
 						method: "PUT",
 						headers: {
 							"Cf-Access-Jwt-Assertion": jwtA,
@@ -482,9 +505,9 @@ export async function startLocalRuntime(
 						body: JSON.stringify(body),
 						signal: AbortSignal.timeout(10_000),
 					});
-					if (!response.ok)
-						throw new Error(`Fixture settings failed: ${path} (${response.status})`);
-					await response.body?.cancel();
+					if (!settingResponse.ok)
+						throw new Error(`Fixture settings failed: ${path} (${settingResponse.status})`);
+					await settingResponse.body?.cancel();
 				}
 			}
 			state.owner.fixtureVersion = FIXTURE_VERSION;

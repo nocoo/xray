@@ -7,6 +7,7 @@ Docs: [README](README.md) · [Index](docs/README.md) · [Charter](docs/01-rewrit
 
 - Dev: `bun run dev` (`https://xray.dev.hexly.ai` -> `:7007`, Demo/E2E/Prod); stop Demo before `bun run env:db -- init --mode demo`.
 - Build & checks: run `bun run build:shared && bun run build` before `preview` or isolated tests; prod secret names live in [.env.example](.env.example).
+- Worker & `cf` CLI (`1.0.0`): configured via [cloudflare.config.ts](packages/worker/cloudflare.config.ts) + [vite.config.mts](packages/worker/vite.config.mts); in `packages/worker` use `cf dev`, `cf workers types` (`cf:typegen`), `cf build` (Build Output v1 at `.cloudflare/output/v1/workers/default/`), `cf deploy --prebuilt --dry-run` (`deploy:check`), and D1 UUID migrations `cf d1 migrations apply af2cbf2a-da14-4fd1-ab45-0f996ef09437 --dir packages/worker/migrations`. B1 uploads `packages/worker/.cloudflare/output` (`cf-output`).
 - Isolated Worker/E2E: unset `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and `CF_API_TOKEN` before `bun run test:l2` and `bun run test:l3`.
 - E2E harness: `bun run test:l3` runs `scripts/test-l3.ts` (isolated stack + fixture JWTs); unmanaged Playwright or inherited CF prod creds fail.
 - Producer & release: `bun run refresh:watchlists --` uses `~/.config/xray/push.env` (`0600`); `bun run release` needs `gh` auth + green exact-SHA CI.
@@ -40,10 +41,10 @@ Follows `system1-quality` ([quality-slots.yml](.github/workflows/quality-slots.y
 
 ## Resources & Isolation
 
-State lives under `packages/worker/.wrangler/environments/` ([Fixtures](docs/13-environment-fixtures.md)).
+State lives under `packages/worker/.cloudflare/environments/` ([Fixtures](docs/13-environment-fixtures.md)).
 
 | Lane | Endpoint / State                               | Boundary                                              |
 | ---- | ---------------------------------------------- | ----------------------------------------------------- |
-| Demo | `xray.dev.hexly.ai` (`:7007`), `demo/`         | Persistent D1; keep stack & `.wrangler/state-mock`    |
+| Demo | `xray.dev.hexly.ai` (`:7007`), `demo/`         | Persistent D1; keep stack & retired legacy state      |
 | E2E  | Dynamic ports, `e2e-*`                         | Disposable; `owner.json` + `_test_marker`; auto locks |
 | Prod | `xray.hexly.ai`, `xray-ingest.worker.hexly.ai` | Real Access/Bearer; never test target; auth writes    |
