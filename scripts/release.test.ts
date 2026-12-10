@@ -43,8 +43,8 @@ describe("release CI gate constants", () => {
 
 const WORKFLOW_DIR = pathResolve(import.meta.dirname as string, "..", ".github/workflows");
 /** Audited `nocoo/base-ci` revision; bumping it requires re-auditing the release contract. */
-const BASE_CI_SHA = "9933a7461a312cfaac526ccc5907357a7e3f669a";
-const BASE_CI_VERSION = "v2026.25";
+const BASE_CI_SHA = "88a1b548af2b2243e4e5a6b0e9f083868a2f746f";
+const BASE_CI_VERSION = "v2026.26";
 /** 1 deploy workflow reference plus 13 quality-slot action references. */
 const BASE_CI_REFERENCE_COUNT = 14;
 
