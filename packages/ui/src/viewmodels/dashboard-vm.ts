@@ -1,5 +1,5 @@
 import type { DashboardAggregates } from "@/api/dashboard";
-import { createStore, errMsg } from "./store";
+import { createResourceVm } from "./store";
 
 export type DashboardApi = {
 	fetchDashboard: () => Promise<DashboardAggregates>;
@@ -12,25 +12,12 @@ export type DashboardState = {
 };
 
 export function createDashboardVm(api: DashboardApi) {
-	const store = createStore<DashboardState>({
-		data: null,
-		loading: false,
-		error: null,
-	});
+	const resource = createResourceVm<DashboardAggregates | null>(api.fetchDashboard, null);
 
 	return {
-		...store,
-		async load() {
-			store.setState({ loading: true, error: null });
-			try {
-				const data = await api.fetchDashboard();
-				store.setState({ data, loading: false });
-			} catch (e) {
-				store.setState({ error: errMsg(e), loading: false });
-			}
-		},
+		...resource,
 		cards() {
-			const data = store.getState().data;
+			const data = resource.getState().data;
 			if (!data) return [];
 			return [
 				{
@@ -60,7 +47,7 @@ export function createDashboardVm(api: DashboardApi) {
 			] as const;
 		},
 		activity() {
-			const points = store.getState().data?.contentTrend ?? [];
+			const points = resource.getState().data?.contentTrend ?? [];
 			const names = new Map<number, string>();
 			const watchlists = points.reduce((sum, point) => sum + point.watchlists, 0);
 			const channels = points.reduce((sum, point) => sum + point.channels, 0);

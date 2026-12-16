@@ -9,40 +9,66 @@ import {
 	Input,
 } from "@nocoo/basalt";
 import { Textarea } from "@nocoo/basalt/components/textarea";
-import { Users } from "@nocoo/basalt/icons";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { createGroup } from "@/api/groups";
+import { createWatchlist } from "@/api/watchlists";
 import { WatchlistIconPicker } from "@/components/watchlist-icon-picker";
 import { useUnsavedDraft } from "@/hooks/use-unsaved-draft";
 import { cn, getAvatarColor } from "@/lib/utils";
 import { resolveIcon } from "@/lib/watchlist-icons";
 
-export function CreateGroupDialog({
+const ENTITY_CONFIG = {
+	watchlist: {
+		title: "New watchlist",
+		defaultIcon: "eye",
+		namePlaceholder: "e.g. AI founders",
+		descPlaceholder: "Optional note about this list",
+		submitLabel: "Create watchlist",
+		create: (input: { name: string; description: string | null; icon: string }) =>
+			createWatchlist(input).then((wl) => `/watchlist/${wl.id}`),
+	},
+	group: {
+		title: "New group",
+		defaultIcon: "users",
+		namePlaceholder: "e.g. Following archive",
+		descPlaceholder: "Optional",
+		submitLabel: "Create group",
+		create: (input: { name: string; description: string | null; icon: string }) =>
+			createGroup(input).then((g) => `/groups?id=${g.id}`),
+	},
+} as const;
+
+export function CreateEntityDialog({
+	kind,
 	open,
 	onOpenChange,
 	onCreated,
 }: {
+	kind: "watchlist" | "group";
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	onCreated?: () => void;
 }) {
+	const cfg = ENTITY_CONFIG[kind];
 	const navigate = useNavigate();
 	const [name, setName] = useState("");
 	const [description, setDescription] = useState("");
-	const [icon, setIcon] = useState("users");
+	const [icon, setIcon] = useState<string>(cfg.defaultIcon);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	useUnsavedDraft(open && (saving || name !== "" || description !== "" || icon !== "users"));
+	useUnsavedDraft(
+		open && (saving || name !== "" || description !== "" || icon !== cfg.defaultIcon),
+	);
 
 	useEffect(() => {
 		if (!open) return;
 		setName("");
 		setDescription("");
-		setIcon("users");
+		setIcon(cfg.defaultIcon);
 		setError(null);
 		setSaving(false);
-	}, [open]);
+	}, [open, cfg.defaultIcon]);
 
 	const submit = async (e: React.FormEvent) => {
 		e.preventDefault();
@@ -54,14 +80,14 @@ export function CreateGroupDialog({
 		setSaving(true);
 		setError(null);
 		try {
-			const g = await createGroup({
+			const dest = await cfg.create({
 				name: trimmed,
 				description: description.trim() || null,
 				icon,
 			});
 			onOpenChange(false);
 			onCreated?.();
-			navigate(`/groups?id=${g.id}`);
+			navigate(dest);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		} finally {
@@ -70,6 +96,7 @@ export function CreateGroupDialog({
 	};
 
 	const PreviewIcon = resolveIcon(icon);
+	const DefaultIcon = resolveIcon(cfg.defaultIcon);
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -80,12 +107,12 @@ export function CreateGroupDialog({
 							<div
 								className={cn(
 									"flex h-10 w-10 items-center justify-center rounded-lg",
-									getAvatarColor(name || "group"),
+									getAvatarColor(name || kind),
 								)}
 							>
 								<PreviewIcon className="h-5 w-5 text-white" strokeWidth={2} />
 							</div>
-							<DialogTitle>New group</DialogTitle>
+							<DialogTitle>{cfg.title}</DialogTitle>
 						</div>
 					</DialogHeader>
 
@@ -93,7 +120,7 @@ export function CreateGroupDialog({
 						<Field label="Name">
 							<Input
 								autoFocus
-								placeholder="e.g. Following archive"
+								placeholder={cfg.namePlaceholder}
 								value={name}
 								onChange={(e) => setName(e.target.value)}
 								maxLength={80}
@@ -101,7 +128,7 @@ export function CreateGroupDialog({
 						</Field>
 						<Field label="Description">
 							<Textarea
-								placeholder="Optional"
+								placeholder={cfg.descPlaceholder}
 								value={description}
 								onChange={(e) => setDescription(e.target.value)}
 								rows={2}
@@ -124,8 +151,8 @@ export function CreateGroupDialog({
 							Cancel
 						</Button>
 						<Button type="submit" disabled={saving || !name.trim()}>
-							<Users className="h-4 w-4" />
-							{saving ? "Creating…" : "Create group"}
+							<DefaultIcon className="h-4 w-4" />
+							{saving ? "Creating…" : cfg.submitLabel}
 						</Button>
 					</DialogFooter>
 				</form>

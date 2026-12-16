@@ -1,4 +1,4 @@
-import { Badge, Button, ConfirmDialog, LayerCard } from "@nocoo/basalt";
+import { Badge, Button, ConfirmDialog, LayerCard, ThemeToggle } from "@nocoo/basalt";
 import { AppHeader } from "@nocoo/basalt/components/app-header";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@nocoo/basalt/components/dialog";
@@ -38,6 +38,7 @@ import {
 	useParams,
 	useSearchParams,
 } from "react-router";
+import { ActionTooltip } from "@/components/action-tooltip";
 import { ArticleEditor } from "@/components/article-editor";
 import { ArticleFiltersBar } from "@/components/article-filters-bar";
 import { ArticleLinksPanel } from "@/components/article-links-panel";
@@ -45,10 +46,8 @@ import { ChannelMarkdown } from "@/components/channel-markdown";
 import { useChannels } from "@/components/channels-context";
 import { CopyTextButton } from "@/components/copy-text-button";
 import { useAppNavigation } from "@/components/layout/app-shell";
-import { useBreadcrumbs } from "@/components/layout/breadcrumbs-context";
+import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { EnvironmentSwitch } from "@/components/layout/environment-switch";
-import { HeaderTooltip } from "@/components/layout/header-links";
-import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { ArticleSkeleton, RowsSkeleton } from "@/components/loading-skeletons";
 import { MobileReaderActions } from "@/components/mobile-reader-actions";
 import { SectionLabel } from "@/components/section-label";
@@ -84,7 +83,6 @@ export function ChannelsPage() {
 	const navigate = useNavigate();
 	const { key: navigationKey } = useLocation();
 	const navigationType = useNavigationType();
-	const { setBreadcrumbs } = useBreadcrumbs();
 	const user = useAuthUser();
 	const scope = readerStorageKey(user.id);
 	const [preferences, setPreferences] = useState(() =>
@@ -146,12 +144,10 @@ export function ChannelsPage() {
 		}
 	}, [isMobile, editing, deleting]);
 
-	useEffect(() => {
-		setBreadcrumbs([
-			{ label: "Channels", href: "/channels" },
-			...(channel ? [{ label: channel.name }] : []),
-		]);
-	}, [channel, setBreadcrumbs]);
+	usePageBreadcrumbs([
+		{ label: "Channels", href: "/channels" },
+		...(channel ? [{ label: channel.name }] : []),
+	]);
 	useEffect(() => {
 		void vm.loadArticles(
 			channelId,
@@ -388,7 +384,7 @@ export function ChannelsPage() {
 										text={article ? `# ${article.title}\n\n${article.markdown}` : ""}
 										disabled={!article || state.articleLoading}
 									/>
-									<HeaderTooltip label="Edit article">
+									<ActionTooltip label="Edit article">
 										<Button
 											variant="outline"
 											size="icon"
@@ -405,8 +401,8 @@ export function ChannelsPage() {
 										>
 											<Pencil aria-hidden="true" className="h-4 w-4" />
 										</Button>
-									</HeaderTooltip>
-									<HeaderTooltip label="Delete article">
+									</ActionTooltip>
+									<ActionTooltip label="Delete article">
 										<Button
 											variant="outline"
 											size="icon"
@@ -423,10 +419,10 @@ export function ChannelsPage() {
 										>
 											<Trash2 aria-hidden="true" className="h-4 w-4" />
 										</Button>
-									</HeaderTooltip>
+									</ActionTooltip>
 								</div>
 								{articleId > 0 && !mobileList && (
-									<HeaderTooltip label="Back to reports">
+									<ActionTooltip label="Back to reports">
 										<Button
 											variant="outline"
 											className="channel-back h-8 w-8"
@@ -439,14 +435,14 @@ export function ChannelsPage() {
 										>
 											<ArrowLeft aria-hidden="true" className="h-4 w-4" />
 										</Button>
-									</HeaderTooltip>
+									</ActionTooltip>
 								)}
 								<div className="channel-action-group flex items-center gap-2">
 									<fieldset
 										className="flex min-w-0 items-center gap-2"
 										aria-label="Reading preferences"
 									>
-										<HeaderTooltip
+										<ActionTooltip
 											label={preferences.sans ? "Use serif font" : "Use sans-serif font"}
 										>
 											<Button
@@ -461,8 +457,8 @@ export function ChannelsPage() {
 											>
 												<Type aria-hidden="true" className="h-4 w-4" />
 											</Button>
-										</HeaderTooltip>
-										<HeaderTooltip label={`Decrease font size · ${preferences.size}px`}>
+										</ActionTooltip>
+										<ActionTooltip label={`Decrease font size · ${preferences.size}px`}>
 											<Button
 												variant="outline"
 												size="icon"
@@ -475,8 +471,8 @@ export function ChannelsPage() {
 											>
 												<AArrowDown aria-hidden="true" className="h-4 w-4" />
 											</Button>
-										</HeaderTooltip>
-										<HeaderTooltip label={`Increase font size · ${preferences.size}px`}>
+										</ActionTooltip>
+										<ActionTooltip label={`Increase font size · ${preferences.size}px`}>
 											<Button
 												variant="outline"
 												size="icon"
@@ -489,8 +485,8 @@ export function ChannelsPage() {
 											>
 												<AArrowUp aria-hidden="true" className="h-4 w-4" />
 											</Button>
-										</HeaderTooltip>
-										<HeaderTooltip
+										</ActionTooltip>
+										<ActionTooltip
 											label={preferences.fullWidth ? "Use readable width" : "Use full width"}
 										>
 											<Button
@@ -509,9 +505,9 @@ export function ChannelsPage() {
 													<Maximize2 aria-hidden="true" className="h-4 w-4" />
 												)}
 											</Button>
-										</HeaderTooltip>
+										</ActionTooltip>
 									</fieldset>
-									<HeaderTooltip label={`Related links (${links.length})`}>
+									<ActionTooltip label={`Related links (${links.length})`}>
 										<Button
 											ref={linksButton}
 											variant="outline"
@@ -525,14 +521,14 @@ export function ChannelsPage() {
 										>
 											<Link2 className="h-4 w-4" aria-hidden="true" />
 										</Button>
-									</HeaderTooltip>
-									<HeaderTooltip label="Manage channel">
+									</ActionTooltip>
+									<ActionTooltip label="Manage channel">
 										<Button variant="outline" size="icon" className="h-8 w-8" asChild>
 											<Link to={`/channels/${channelId}/settings`} aria-label="Manage channel">
 												<Settings aria-hidden="true" className="h-4 w-4" />
 											</Link>
 										</Button>
-									</HeaderTooltip>
+									</ActionTooltip>
 								</div>
 							</>
 						}
@@ -564,7 +560,7 @@ export function ChannelsPage() {
 							Reports
 						</h2>
 						<div className="flex items-center gap-2">
-							<HeaderTooltip label="Mark all channel articles as read">
+							<ActionTooltip label="Mark all channel articles as read">
 								<Button
 									variant="outline"
 									size="icon"
@@ -575,8 +571,8 @@ export function ChannelsPage() {
 								>
 									<CheckCheck className="h-4 w-4" aria-hidden="true" />
 								</Button>
-							</HeaderTooltip>
-							<HeaderTooltip label="Refresh articles">
+							</ActionTooltip>
+							<ActionTooltip label="Refresh articles">
 								<Button
 									variant="outline"
 									size="icon"
@@ -589,7 +585,7 @@ export function ChannelsPage() {
 								>
 									<RefreshCw className="h-4 w-4" aria-hidden="true" />
 								</Button>
-							</HeaderTooltip>
+							</ActionTooltip>
 							<Badge className="h-6 min-w-7 justify-center border-basalt-border/40 px-2 py-0 tabular-nums text-basalt-muted-foreground">
 								{matchingList ? state.items.length : 0}
 								{matchingList && state.nextCursor !== null ? "+" : ""}

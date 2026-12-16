@@ -2,36 +2,25 @@ import { Button, LayerCard } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { Brain, Eye, Languages, Plus, Server, TrendingUp, Users } from "@nocoo/basalt/icons";
+import { Eye, Languages, Plus, Users } from "@nocoo/basalt/icons";
 import { useEffect, useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
 import * as watchlistsApi from "@/api/watchlists";
 import { useCreateDialogs } from "@/components/dialogs/create-dialogs-context";
-import { useBreadcrumbs } from "@/components/layout/breadcrumbs-context";
+import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { CardsSkeleton } from "@/components/loading-skeletons";
 import { SectionLabel } from "@/components/section-label";
 import { cn, getAvatarColor } from "@/lib/utils";
+import { resolveIcon } from "@/lib/watchlist-icons";
 import { useVm } from "@/viewmodels/use-vm";
 import { createWatchlistsVm } from "@/viewmodels/watchlists-vm";
 
-const ICONS: Record<string, typeof Eye> = {
-	brain: Brain,
-	server: Server,
-	"trending-up": TrendingUp,
-	eye: Eye,
-};
-
 export function WatchlistsPage() {
-	const { setBreadcrumbs } = useBreadcrumbs();
+	usePageBreadcrumbs([{ label: "Watchlists" }]);
 	const { openCreateWatchlist, listVersion } = useCreateDialogs();
 	const [searchParams, setSearchParams] = useSearchParams();
 	const vm = useMemo(() => createWatchlistsVm(watchlistsApi), []);
 	const { watchlists, loading, error } = useVm(vm);
-
-	useEffect(() => {
-		setBreadcrumbs([{ label: "Watchlists" }]);
-		return () => setBreadcrumbs([]);
-	}, [setBreadcrumbs]);
 
 	useEffect(() => {
 		void listVersion;
@@ -93,7 +82,7 @@ export function WatchlistsPage() {
 
 			<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
 				{watchlists.map((wl) => {
-					const WlIcon = ICONS[wl.icon] ?? Eye;
+					const WlIcon = resolveIcon(wl.icon);
 					const color = getAvatarColor(wl.name);
 					return (
 						<Link key={wl.id} to={`/watchlist/${wl.id}`} className="group">

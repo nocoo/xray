@@ -1,0 +1,206 @@
+import { LayerCard } from "@nocoo/basalt";
+import { MessageSquareQuote } from "@nocoo/basalt/icons";
+import type { SourceType } from "@xray/shared";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { translateWatchlist } from "@/api/ai";
+import { SourceChip } from "@/components/source-chip";
+import { readTranslateRow } from "@/lib/translate-result";
+import type { TweetMetrics } from "@/lib/tweet-types";
+import { cn } from "@/lib/utils";
+import { canSaveToZheto, postZhetoSave, type ZhetoSaveState } from "@/lib/zheto-save";
+import { WatchlistCardFooter } from "./watchlist-card-footer";
+
+export type TranslationResult = {
+	translatedText: string;
+	quotedTranslatedText?: string | null;
+	summaryText?: string | null;
+};
+
+export function usePostCardActions({
+	watchlistId,
+	itemId,
+	initialTranslation,
+	missingContextMessage,
+	saveUrl,
+	saveNote,
+	onTranslated,
+}: {
+	watchlistId?: number;
+	itemId?: number;
+	initialTranslation?: {
+		translatedText: string;
+		summaryText?: string | null;
+		quotedTranslatedText?: string | null;
+	};
+	missingContextMessage: string;
+	saveUrl?: string | null;
+	saveNote: string;
+	onTranslated?: (result: TranslationResult) => void;
+}) {
+	const [lang, setLang] = useState<"zh" | "en">(initialTranslation?.translatedText ? "zh" : "en");
+	const [translatedText, setTranslatedText] = useState(initialTranslation?.translatedText ?? null);
+	const [summaryText, setSummaryText] = useState(initialTranslation?.summaryText ?? null);
+	const [quotedTranslatedText, setQuotedTranslatedText] = useState(
+		initialTranslation?.quotedTranslatedText ?? null,
+	);
+	const [translating, setTranslating] = useState(false);
+	const [translateError, setTranslateError] = useState<string | null>(null);
+	const [zhetoStatus, setZhetoStatus] = useState<ZhetoSaveState>("idle");
+
+	useEffect(() => {
+		if (!initialTranslation?.translatedText) return;
+		setTranslatedText(initialTranslation.translatedText);
+		setSummaryText(initialTranslation.summaryText ?? null);
+		setQuotedTranslatedText(initialTranslation.quotedTranslatedText ?? null);
+		setLang("zh");
+		setTranslateError(null);
+	}, [
+		initialTranslation?.translatedText,
+		initialTranslation?.summaryText,
+		initialTranslation?.quotedTranslatedText,
+	]);
+
+	const translate = useCallback(async () => {
+		if (translating) return;
+		if (watchlistId == null || itemId == null) {
+			setTranslateError(missingContextMessage);
+			return;
+		}
+		setTranslating(true);
+		setTranslateError(null);
+		try {
+			const res = await translateWatchlist(watchlistId, { item_ids: [itemId], limit: 1 });
+			const row = res.results.find((r) => r.id === itemId) ?? res.results[0];
+			const parsed = readTranslateRow(row);
+			if (parsed.status === "pending") return;
+			if (parsed.status === "failed") throw new Error(parsed.error);
+			setTranslatedText(parsed.translatedText);
+			setSummaryText(parsed.summaryText);
+			setQuotedTranslatedText(parsed.quotedTranslatedText);
+			setLang("zh");
+			onTranslated?.({
+				translatedText: parsed.translatedText,
+				quotedTranslatedText: parsed.quotedTranslatedText,
+				summaryText: parsed.summaryText,
+			});
+		} catch (e) {
+			setTranslateError(e instanceof Error ? e.message : String(e));
+		} finally {
+			setTranslating(false);
+		}
+	}, [translating, watchlistId, itemId, missingContextMessage, onTranslated]);
+
+	const save = useCallback(async () => {
+		if (!canSaveToZheto(saveUrl) || zhetoStatus === "saving" || zhetoStatus === "saved") return;
+		setZhetoStatus("saving");
+		const res = await postZhetoSave({ url: saveUrl, note: saveNote });
+		if (res.ok) {
+			setZhetoStatus("saved");
+		} else {
+			setZhetoStatus("error");
+			setTimeout(() => setZhetoStatus("idle"), 3000);
+		}
+	}, [saveUrl, zhetoStatus, saveNote]);
+
+	const hasTranslation = Boolean(translatedText);
+	return {
+		lang,
+		hasTranslation,
+		translatedText,
+		summaryText,
+		quotedTranslatedText,
+		translating,
+		translateError,
+		zhetoStatus,
+		canSave: canSaveToZheto(saveUrl),
+		toggleTranslation: () => {
+			if (hasTranslation) setLang((current) => (current === "zh" ? "en" : "zh"));
+			else void translate();
+		},
+		save,
+	};
+}
+
+export function PostCardShell({
+	sourceType,
+	className,
+	"data-testid": testId,
+	children,
+	beforeActionBar,
+	translateError,
+	hasTranslation,
+	showInsight,
+	insightText,
+	showFooter = true,
+	url,
+	metrics,
+	translation,
+	save,
+	onRemove,
+}: {
+	sourceType: SourceType;
+	className?: string;
+	"data-testid"?: string;
+	children: ReactNode;
+	beforeActionBar?: ReactNode;
+	translateError: string | null;
+	hasTranslation: boolean;
+	showInsight: boolean;
+	insightText: string | null;
+	showFooter?: boolean;
+	url?: string | null;
+	metrics?: TweetMetrics;
+	translation?: { showing?: "original" | "translated"; loading: boolean; onClick: () => void };
+	save?: { state: ZhetoSaveState; onClick: () => void };
+	onRemove?: () => void;
+}) {
+	return (
+		<LayerCard
+			data-testid={testId}
+			data-source-type={sourceType}
+			outlined
+			className={cn("relative animate-fade-up", className)}
+		>
+			<LayerCard.Well className="relative flex flex-col gap-3">
+				<div className="absolute top-4 right-4 flex items-center gap-1">
+					<SourceChip sourceType={sourceType} />
+				</div>
+				{children}
+			</LayerCard.Well>
+
+			{beforeActionBar}
+
+			{translateError && !hasTranslation && (
+				<div className="border-t border-basalt-danger/30 bg-basalt-danger-tint px-4 py-2">
+					<p className="break-all text-xs text-basalt-danger">{translateError}</p>
+				</div>
+			)}
+
+			{showInsight && insightText && (
+				<LayerCard.Body className="relative px-4 py-3">
+					<div className="flex gap-2">
+						<MessageSquareQuote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-500 dark:text-violet-400" />
+						<div className="min-w-0 flex-1">
+							<span className="text-xs font-semibold tracking-wider text-violet-600/80 uppercase dark:text-violet-400/80">
+								AI Insight
+							</span>
+							<p className="mt-0.5 text-sm leading-relaxed text-basalt-foreground/80">
+								{insightText}
+							</p>
+						</div>
+					</div>
+				</LayerCard.Body>
+			)}
+
+			{showFooter && (
+				<WatchlistCardFooter
+					url={url}
+					metrics={metrics}
+					translation={translation}
+					save={save}
+					onRemove={onRemove}
+				/>
+			)}
+		</LayerCard>
+	);
+}

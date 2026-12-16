@@ -7,7 +7,7 @@ import { documentTitle, SITE_TITLE } from "@/lib/document-title";
 import { EnvironmentSwitch } from "./layout/environment-switch";
 
 function XrayMark({ className }: { className?: string }) {
-	return <img src="/logo-24.png" alt="" width={32} height={32} className={className} />;
+	return <img src="/logo-80.png" alt="" width={32} height={32} className={className} />;
 }
 
 function IdentityBadge({
@@ -46,7 +46,7 @@ function IdentityBadge({
 								<img src="/logo-24.png" alt="" width={16} height={16} />
 								<span className="text-sm font-semibold text-basalt-primary-foreground">X-Ray</span>
 							</div>
-							<span className="text-[10px] font-medium tracking-widest text-basalt-primary-foreground/60 uppercase">
+							<span className="text-xs font-medium tracking-widest text-basalt-primary-foreground/60 uppercase">
 								Access
 							</span>
 						</div>
@@ -62,7 +62,7 @@ function IdentityBadge({
 						{action}
 					</div>
 					<div className="absolute right-0 bottom-0 left-0 flex items-center justify-center border-t border-basalt-border bg-basalt-secondary/50 py-2.5">
-						<span className="text-[10px] text-basalt-muted-foreground">Cloudflare Access</span>
+						<span className="text-xs text-basalt-muted-foreground">Cloudflare Access</span>
 					</div>
 				</div>
 			</div>
@@ -103,11 +103,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
 				title="Session error"
 				description={me.error}
 				action={
-					<Button
-						variant="secondary"
-						className="w-full rounded-xl py-3"
-						onClick={() => me.refresh()}
-					>
+					<Button variant="secondary" onClick={() => me.refresh()}>
 						Retry
 					</Button>
 				}

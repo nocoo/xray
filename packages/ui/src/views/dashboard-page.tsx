@@ -10,21 +10,16 @@ import * as dashboardApi from "@/api/dashboard";
 import { ContentTrendChart } from "@/components/dashboard/charts";
 import { IngestTable } from "@/components/dashboard/ingest-table";
 import { ChartSkeleton, StatSkeleton } from "@/components/dashboard/skeletons";
-import { useBreadcrumbs } from "@/components/layout/breadcrumbs-context";
+import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { LoadingSkeleton, RowsSkeleton } from "@/components/loading-skeletons";
 import { SectionLabel } from "@/components/section-label";
 import { createDashboardVm, type DashboardVm } from "@/viewmodels/dashboard-vm";
 import { useVm } from "@/viewmodels/use-vm";
 
 export function DashboardPage() {
-	const { setBreadcrumbs } = useBreadcrumbs();
+	usePageBreadcrumbs([]);
 	const vm = useMemo(() => createDashboardVm(dashboardApi), []);
 	const { data, error, loading } = useVm(vm);
-
-	useEffect(() => {
-		setBreadcrumbs([]);
-		return () => setBreadcrumbs([]);
-	}, [setBreadcrumbs]);
 
 	useEffect(() => {
 		void vm.load();
@@ -99,7 +94,6 @@ function DashboardBody({ data, vm }: { data: DashboardAggregates; vm: DashboardV
 						subtitle={card.subtitle}
 						icon={icons[card.key]}
 						iconColor={`hidden sm:block ${iconColors[card.key]}`}
-						className="bg-basalt-bright!"
 					/>
 				))}
 			</StatGrid>
@@ -132,10 +126,8 @@ function DashboardBody({ data, vm }: { data: DashboardAggregates; vm: DashboardV
 					</span>
 				}
 			>
-				<LayerCard>
-					<LayerCard.Well>
-						<IngestTable logs={data.recentIngestLogs} />
-					</LayerCard.Well>
+				<LayerCard padding="none">
+					<IngestTable logs={data.recentIngestLogs} />
 				</LayerCard>
 			</SectionRule>
 		</div>

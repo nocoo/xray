@@ -1,16 +1,7 @@
+import type { AiConfigPublic } from "@xray/shared";
 import { apiGet, apiPost, apiPut } from "./client";
 
-export type AiConfig = {
-	provider: string;
-	model: string | null;
-	baseUrl: string | null;
-	apiKeyMasked: string;
-	hasApiKey: boolean;
-	apiKeyKeyVersion: number;
-	translationPrompt: string | null;
-	summaryPrompt: string | null;
-	updatedAtMs: number;
-};
+export type AiConfig = AiConfigPublic;
 
 export function fetchAiConfig() {
 	return apiGet<AiConfig | { configured?: boolean }>("/api/ai-config");

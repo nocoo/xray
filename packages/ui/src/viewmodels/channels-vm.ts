@@ -1,13 +1,6 @@
-import type {
-	ArticleInput,
-	Channel,
-	ChannelArticle,
-	ChannelArticleSummary,
-	ChannelKey,
-} from "@xray/shared";
+import type { ArticleInput, Channel, ChannelArticle, ChannelArticleSummary } from "@xray/shared";
 import type * as channelsApi from "@/api/channels";
-import { createStore, errMsg } from "./store";
-import { tokenLabel } from "./tokens-vm";
+import { createStore, errMsg, runMutation } from "./store";
 
 export function createChannelsVm(api: typeof channelsApi) {
 	const store = createStore({
@@ -22,29 +15,14 @@ export function createChannelsVm(api: typeof channelsApi) {
 		articleLoading: false,
 		error: null as string | null,
 		busy: false,
-		keys: [] as ChannelKey[],
-		keysLoading: false,
-		token: null as string | null,
-		managerId: 0,
 		pageCount: 0,
 	});
 	let listRequest = 0;
 	let catalogRequest = 0;
 	let articleRequest = 0;
 	let articleChannelId = 0;
-	let managerRequest = 0;
 	const readArticles = new Set<number>();
-	async function mutate<T>(operation: () => Promise<T>): Promise<T | undefined> {
-		if (store.getState().busy) return;
-		store.setState({ busy: true, error: null });
-		try {
-			return await operation();
-		} catch (e) {
-			store.setState({ error: errMsg(e) });
-		} finally {
-			store.setState({ busy: false });
-		}
-	}
+	const mutate = <T>(operation: () => Promise<T>) => runMutation(store, operation);
 	const vm = {
 		...store,
 		async loadChannels() {
@@ -236,7 +214,6 @@ export function createChannelsVm(api: typeof channelsApi) {
 				} else if (store.getState().article?.channelId === id) {
 					store.setState({ article: null });
 				}
-				if (store.getState().managerId === id) void vm.manage(0);
 				store.setState((s) => ({
 					channels: s.channels.filter((c) => c.id !== id),
 					catalogLoading: false,
@@ -257,79 +234,6 @@ export function createChannelsVm(api: typeof channelsApi) {
 				const ordered = await api.reorderChannels(ids);
 				++catalogRequest;
 				store.setState({ channels: ordered, catalogLoading: false, error: null });
-			});
-		},
-		async manage(id: number) {
-			const request = ++managerRequest;
-			store.setState({
-				managerId: id,
-				keys: [],
-				token: null,
-				error: null,
-				keysLoading: Boolean(id),
-			});
-			if (!id) return;
-			try {
-				const keys = await api.fetchChannelKeys(id);
-				if (request === managerRequest) store.setState({ keys });
-			} catch (e) {
-				if (request === managerRequest) store.setState({ error: errMsg(e) });
-			} finally {
-				if (request === managerRequest) store.setState({ keysLoading: false });
-			}
-		},
-		createKey(label: string) {
-			const { managerId, keysLoading } = store.getState();
-			if (!managerId || keysLoading) return;
-			const request = managerRequest;
-			return mutate(async () => {
-				let result: ChannelKey & { token: string };
-				try {
-					result = await api.createChannelKey(managerId, label.trim());
-				} catch (error) {
-					if (request === managerRequest) throw error;
-					return;
-				}
-				const { token, ...key } = result;
-				if (request === managerRequest) store.setState((s) => ({ keys: [...s.keys, key], token }));
-				await vm.loadChannels();
-				return true;
-			});
-		},
-		renameKey(keyId: number, label: string) {
-			const { managerId, keysLoading } = store.getState();
-			if (!managerId || keysLoading) return;
-			const request = managerRequest;
-			return mutate(async () => {
-				const name = tokenLabel(label);
-				try {
-					await api.renameChannelKey(managerId, keyId, name);
-				} catch (error) {
-					if (request === managerRequest) throw error;
-					return;
-				}
-				if (request !== managerRequest) return;
-				store.setState((s) => ({
-					keys: s.keys.map((key) => (key.id === keyId ? { ...key, label: name } : key)),
-				}));
-				return true;
-			});
-		},
-		revoke(keyId: number) {
-			const { managerId, keysLoading } = store.getState();
-			if (!managerId || keysLoading) return;
-			const request = managerRequest;
-			return mutate(async () => {
-				try {
-					await api.revokeChannelKey(managerId, keyId);
-				} catch (error) {
-					if (request === managerRequest) throw error;
-					return;
-				}
-				if (request === managerRequest)
-					store.setState((s) => ({ keys: s.keys.filter((k) => k.id !== keyId), token: null }));
-				await vm.loadChannels();
-				return true;
 			});
 		},
 	};

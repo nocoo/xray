@@ -1,5 +1,5 @@
 import type { ZhetoSettings } from "@/api/zheto";
-import { createStore, errMsg } from "./store";
+import { createFormVm, errMsg } from "./store";
 
 export type ZhetoSettingsApi = {
 	fetchZhetoSettings: () => Promise<ZhetoSettings>;
@@ -19,56 +19,42 @@ export type ZhetoSettingsState = {
 };
 
 export function createZhetoSettingsVm(api: ZhetoSettingsApi) {
-	const store = createStore<ZhetoSettingsState>({
-		settings: null,
-		webhookUrl: "",
-		folder: "",
-		loading: false,
-		error: null,
-		saved: false,
-	});
+	const form = createFormVm(
+		{ settings: null as ZhetoSettings | null, webhookUrl: "", folder: "" },
+		(s) => JSON.stringify([s.webhookUrl, s.folder]),
+	);
 
-	let baseline = "";
 	return {
-		...store,
-		isDirty: () => store.getState().webhookUrl !== "" || store.getState().folder !== baseline,
-		setWebhookUrl(v: string) {
-			store.setState({ webhookUrl: v, saved: false });
-		},
-		setFolder(v: string) {
-			store.setState({ folder: v, saved: false });
-		},
+		...form,
+		setWebhookUrl: (webhookUrl: string) => form.patch({ webhookUrl }),
+		setFolder: (folder: string) => form.patch({ folder }),
 		async load() {
-			store.setState({ loading: true, error: null });
+			form.setState({ loading: true, error: null });
 			try {
 				const settings = await api.fetchZhetoSettings();
-				baseline = settings.folder ?? "";
-				store.setState({
-					settings,
-					folder: settings.folder ?? "",
-					loading: false,
-				});
+				const folder = settings.folder ?? "";
+				form.setBaseline({ settings, webhookUrl: "", folder });
+				form.setState({ settings, folder, loading: false });
 			} catch (e) {
-				store.setState({ error: errMsg(e), loading: false });
+				form.setState({ error: errMsg(e), loading: false });
 			}
 		},
 		async save() {
-			const s = store.getState();
-			store.setState({ error: null, saved: false });
+			const s = form.getState();
+			form.setState({ error: null, saved: false });
 			try {
 				const settings = await api.saveZhetoSettings({
 					webhookUrl: s.webhookUrl || undefined,
 					folder: s.folder || null,
 				});
-				baseline = settings.folder ?? "";
-				store.setState({
+				form.setBaseline({ settings, webhookUrl: "", folder: settings.folder ?? "" });
+				form.setState({
 					settings,
-					webhookUrl:
-						store.getState().webhookUrl === s.webhookUrl ? "" : store.getState().webhookUrl,
+					webhookUrl: form.getState().webhookUrl === s.webhookUrl ? "" : form.getState().webhookUrl,
 					saved: true,
 				});
 			} catch (e) {
-				store.setState({ error: errMsg(e) });
+				form.setState({ error: errMsg(e) });
 			}
 		},
 	};

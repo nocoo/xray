@@ -1,11 +1,7 @@
+import type { ZhetoSettingsPublic } from "@xray/shared";
 import { apiGet, apiPost, apiPut } from "./client";
 
-export type ZhetoSettings = {
-	configured: boolean;
-	webhookUrlMasked: string;
-	folder: string | null;
-	updatedAtMs: number | null;
-};
+export type ZhetoSettings = ZhetoSettingsPublic;
 
 export type ZhetoSaveResult = {
 	shortUrl: string | null;

@@ -1,26 +1,8 @@
 import { Button, ConfirmDialog, Field, Input, LayerCard } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { CodeBlock } from "@nocoo/basalt/components/code";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "@nocoo/basalt/components/dialog";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { SectionRule } from "@nocoo/basalt/components/section-rule";
-import { StatCard, StatGrid } from "@nocoo/basalt/components/stat-card";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@nocoo/basalt/components/table";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import {
 	ArrowLeft,
@@ -29,29 +11,30 @@ import {
 	Clock3,
 	FileText,
 	KeyRound,
-	Pencil,
 	Plus,
 	Radio,
 	Send,
 	Settings,
 	Trash2,
 } from "@nocoo/basalt/icons";
-import type { Channel, ChannelKey } from "@xray/shared";
+import type { Channel, ManagedToken } from "@xray/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import * as tagsApi from "@/api/tags";
+import * as tokensApi from "@/api/tokens";
 import { useChannels } from "@/components/channels-context";
 import { CopyTextButton } from "@/components/copy-text-button";
-import { InlineAction } from "@/components/inline-action";
-import { useBreadcrumbs } from "@/components/layout/breadcrumbs-context";
-import { FormSkeleton, TableSkeleton } from "@/components/loading-skeletons";
-import { RelativeTimestamp } from "@/components/relative-timestamp";
+import { NameDialog } from "@/components/dialogs/name-dialog";
+import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
+import { FormSkeleton } from "@/components/loading-skeletons";
 import { SectionLabel } from "@/components/section-label";
+import { StatsRow } from "@/components/stats-row";
 import { TagAssignment } from "@/components/tag-assignment";
-import { TokenRenameDialog } from "@/components/token-rename-dialog";
+import { useTags } from "@/components/tags-context";
+import { TokenEditorDialog } from "@/components/token-editor-dialog";
+import { TokensTable } from "@/components/tokens-table";
 import { useUnsavedDraft } from "@/hooks/use-unsaved-draft";
 import { channelRequest, reportExample } from "@/lib/channel-reader";
-import { createTagsVm } from "@/viewmodels/tags-vm";
+import { createTokensVm } from "@/viewmodels/tokens-vm";
 import { useVm } from "@/viewmodels/use-vm";
 
 export function ChannelSettingsPage() {
@@ -59,21 +42,13 @@ export function ChannelSettingsPage() {
 	const vm = useChannels();
 	const state = useVm(vm);
 	const channel = state.channels.find((item) => item.id === id);
-	const { setBreadcrumbs } = useBreadcrumbs();
+	usePageBreadcrumbs([
+		{ label: "Channels", href: "/channels" },
+		{ label: channel?.name ?? "Channel settings" },
+	]);
 	useEffect(() => {
-		setBreadcrumbs([
-			{ label: "Channels", href: "/channels" },
-			{ label: channel?.name ?? "Channel settings" },
-		]);
-		return () => setBreadcrumbs([]);
-	}, [setBreadcrumbs, channel?.name]);
-	useEffect(() => {
-		void vm.manage(id);
 		void vm.loadChannels();
-		return () => {
-			void vm.manage(0);
-		};
-	}, [id, vm]);
+	}, [vm]);
 	if (!channel)
 		return (
 			<div className="space-y-basalt-layout-lg">
@@ -100,35 +75,47 @@ export function ChannelSettingsPage() {
 }
 
 function ChannelSettings({ channel }: { channel: Channel }) {
-	const tagsVm = useMemo(() => createTagsVm(tagsApi), []);
-	useEffect(() => {
-		void tagsVm.load();
-	}, [tagsVm]);
+	const tagsVm = useTags();
 	const vm = useChannels();
 	const state = useVm(vm);
+	const tokensVm = useMemo(() => createTokensVm(tokensApi), []);
+	const tokensState = useVm(tokensVm);
 	const navigate = useNavigate();
 	const [name, setName] = useState(channel.name);
 	const [description, setDescription] = useState(channel.description ?? "");
 	const [creatingToken, setCreatingToken] = useState(false);
 	const createTokenButton = useRef<HTMLButtonElement>(null);
-	const tokenInput = useRef<HTMLInputElement>(null);
-	const [label, setLabel] = useState("");
+	const actionButton = useRef<HTMLButtonElement | null>(null);
 	const [saved, setSaved] = useState(false);
-	const [revoking, setRevoking] = useState<ChannelKey | null>(null);
-	const [editingKey, setEditingKey] = useState<ChannelKey | null>(null);
-	const renameButton = useRef<HTMLButtonElement | null>(null);
-	const revokeButton = useRef<HTMLButtonElement | null>(null);
+	const [revoking, setRevoking] = useState<ManagedToken | null>(null);
+	const [editingKey, setEditingKey] = useState<ManagedToken | null>(null);
 	const [deleting, setDeleting] = useState(false);
-	const managing = state.managerId === channel.id;
-	const token = managing ? state.token : null;
+
 	useEffect(() => {
-		if (token && creatingToken) tokenInput.current?.focus();
-	}, [token, creatingToken]);
-	const keys = managing ? state.keys : [];
+		void tokensVm.load();
+		return () => {
+			tokensVm.clearSecret();
+		};
+	}, [tokensVm]);
+
+	const channelTokens = tokensState.tokens.filter(
+		(t) => t.kind === "channel" && t.channelId === channel.id,
+	);
+	const sources = useMemo(
+		() => new Map([[`channel:${channel.id}`, channel.name]]),
+		[channel.id, channel.name],
+	);
 	const request = channelRequest();
 	const changed =
 		name.trim() !== channel.name || description.trim() !== (channel.description ?? "");
-	useUnsavedDraft(changed || (creatingToken && (state.busy || (!token && label !== ""))));
+	useUnsavedDraft(changed);
+
+	function restoreFocus() {
+		(actionButton.current?.isConnected ? actionButton.current : createTokenButton.current)?.focus();
+	}
+
+	const busy = state.busy || tokensState.busy;
+	const topError = state.error ?? tokensState.error;
 
 	return (
 		<div className="min-w-0 space-y-basalt-layout-lg">
@@ -154,11 +141,14 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 					</>
 				}
 			/>
-			{!creatingToken && !revoking && !deleting && state.error && (
-				<Banner role="alert" tone="danger" size="sm" description={state.error} />
+			{!creatingToken && !editingKey && !revoking && !deleting && topError && (
+				<Banner role="alert" tone="danger" size="sm" description={topError} />
 			)}
-			<StatGrid columns={4} className="grid-cols-2">
-				{[
+			<StatsRow
+				columns={4}
+				gridClassName="grid-cols-2"
+				defaultIconColor="hidden text-basalt-tag-rose-foreground sm:block"
+				items={[
 					{ label: "Reports", value: channel.articleCount, icon: FileText },
 					{ label: "Active tokens", value: channel.activeKeyCount, icon: KeyRound },
 					{ label: "Latest report", value: channel.latestReportDate ?? "—", icon: CalendarDays },
@@ -169,17 +159,8 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 							: "—",
 						icon: Clock3,
 					},
-				].map((stat) => (
-					<StatCard
-						key={stat.label}
-						label={stat.label}
-						value={stat.value}
-						icon={<stat.icon aria-hidden="true" strokeWidth={1.5} />}
-						iconColor="hidden text-basalt-tag-rose-foreground sm:block"
-						className={`bg-basalt-bright! max-sm:p-3 max-sm:[&_[data-slot=stat-card-heading]_p]:text-xs ${typeof stat.value === "string" ? "[&_[data-slot=stat-card-value]]:text-base" : "max-sm:[&_[data-slot=stat-card-value]]:text-2xl"}`}
-					/>
-				))}
-			</StatGrid>
+				]}
+			/>
 			<SectionRule
 				title={
 					<SectionLabel icon={Radio} tone="rose">
@@ -228,7 +209,7 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 										Saved
 									</p>
 								)}
-								<Button size="sm" type="submit" disabled={state.busy || !name.trim() || !changed}>
+								<Button size="sm" type="submit" disabled={busy || !name.trim() || !changed}>
 									Save changes
 								</Button>
 							</div>
@@ -260,212 +241,52 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 					</SectionLabel>
 				}
 				actions={
-					<Dialog
-						open={creatingToken}
-						onOpenChange={(open) => {
-							if (state.busy) return;
-							setCreatingToken(open);
-							vm.setState({ token: null, error: null });
-							if (open) {
-								setLabel("");
-							}
+					<Button
+						ref={createTokenButton}
+						size="sm"
+						disabled={busy || tokensState.loading}
+						onClick={() => {
+							actionButton.current = null;
+							tokensVm.setState({ error: null });
+							setCreatingToken(true);
 						}}
 					>
-						<DialogTrigger asChild>
-							<Button
-								ref={createTokenButton}
-								size="sm"
-								disabled={state.busy || state.keysLoading || !managing}
-							>
-								<Plus className="h-4 w-4" aria-hidden="true" />
-								Create token
-							</Button>
-						</DialogTrigger>
-						<DialogContent
-							disablePointerDismissal
-							{...(!token && { "aria-describedby": undefined })}
-							onEscapeKeyDown={(event) => {
-								if (state.busy) event.preventDefault();
-							}}
-						>
-							<DialogHeader>
-								<DialogTitle>{token ? "Token created" : "Create push token"}</DialogTitle>
-								{token && <DialogDescription>This key is shown only once.</DialogDescription>}
-							</DialogHeader>
-							{token ? (
-								<div className="mt-5 space-y-4">
-									<Field label="API key" htmlFor="channel-api-key">
-										<Input
-											id="channel-api-key"
-											ref={tokenInput}
-											value={token}
-											readOnly
-											className="font-mono text-xs"
-											onFocus={(event) => event.target.select()}
-										/>
-									</Field>
-									<CopyTextButton text={token} label="Copy key" className="w-full" />
-									<DialogFooter>
-										<Button
-											disabled={state.busy}
-											onClick={() => {
-												setCreatingToken(false);
-												vm.setState({ token: null });
-											}}
-										>
-											Done
-										</Button>
-									</DialogFooter>
-								</div>
-							) : (
-								<form
-									className="mt-5 space-y-4"
-									onSubmit={async (event) => {
-										event.preventDefault();
-										if (!state.busy) await vm.createKey(label);
-									}}
-								>
-									<Field label="Token name" htmlFor="channel-token-name" required>
-										<Input
-											id="channel-token-name"
-											placeholder="Daily research agent"
-											value={label}
-											required
-											maxLength={64}
-											disabled={state.busy}
-											onChange={(event) => setLabel(event.target.value)}
-										/>
-									</Field>
-									{state.error && (
-										<Banner role="alert" tone="danger" size="sm" description={state.error} />
-									)}
-									<DialogFooter>
-										<Button
-											type="button"
-											variant="outline"
-											disabled={state.busy}
-											onClick={() => setCreatingToken(false)}
-										>
-											Cancel
-										</Button>
-										<Button
-											type="submit"
-											loading={state.busy}
-											disabled={!label.trim() || state.keysLoading || !managing}
-										>
-											Create token
-										</Button>
-									</DialogFooter>
-								</form>
-							)}
-						</DialogContent>
-					</Dialog>
+						<Plus className="h-4 w-4" aria-hidden="true" />
+						Create token
+					</Button>
 				}
 			>
 				<LayerCard padding="none">
-					{(state.keysLoading && !keys.length) || !managing ? (
-						<TableSkeleton
-							label="Loading push tokens"
-							columns={[
-								{ label: "Name", className: "px-4 w-full" },
-								{ label: "Created", className: "px-4 hidden md:table-cell" },
-								{ label: "Last used", className: "px-4 hidden sm:table-cell" },
-								{ label: "Actions", className: "px-4 text-right" },
-							]}
-						/>
-					) : keys.length ? (
-						<Table
-							aria-label="Push tokens"
-							className="[&_tr>:first-child]:ps-basalt-table-edge [&_tr>:last-child]:pe-basalt-table-edge"
-						>
-							<TableHeader>
-								<TableRow>
-									<TableHead>Name</TableHead>
-									<TableHead className="hidden md:table-cell">Created</TableHead>
-									<TableHead className="hidden sm:table-cell">Last used</TableHead>
-									<TableHead textAlign="end" className="w-px whitespace-nowrap">
-										Actions
-									</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{keys.map((key) => (
-									<TableRow key={key.id}>
-										<TableCell className="w-full max-w-0">
-											<p className="truncate font-medium" title={key.label}>
-												{key.label}
-											</p>
-											<p className="mt-1 truncate font-mono text-xs text-basalt-muted-foreground">
-												{key.tokenPrefix}…
-											</p>
-											<div className="mt-2 min-w-0">
-												<TagAssignment
-													vm={tagsVm}
-													tags={key.tags}
-													channelId={channel.id}
-													keyId={key.id}
-													label={key.label}
-													onChange={(tags) => {
-														vm.setState((s) => ({
-															keys: s.keys.map((item) =>
-																item.id === key.id ? { ...item, tags } : item,
-															),
-														}));
-														void vm.loadChannels();
-													}}
-												/>
-											</div>
-										</TableCell>
-										<TableCell className="hidden whitespace-nowrap text-basalt-muted-foreground md:table-cell">
-											<RelativeTimestamp timestamp={key.createdAtMs} />
-										</TableCell>
-										<TableCell className="hidden whitespace-nowrap text-basalt-muted-foreground sm:table-cell">
-											{key.lastUsedAtMs !== null ? (
-												<RelativeTimestamp timestamp={key.lastUsedAtMs} />
-											) : (
-												"Never used"
-											)}
-										</TableCell>
-										<TableCell textAlign="end">
-											<div className="flex justify-end gap-basalt-space-sm">
-												<InlineAction
-													aria-label={`Rename ${key.label}`}
-													title="Rename token"
-													disabled={state.busy}
-													onClick={(event) => {
-														renameButton.current = event.currentTarget;
-														vm.setState({ error: null });
-														setEditingKey(key);
-													}}
-												>
-													<Pencil aria-hidden="true" />
-												</InlineAction>
-												<InlineAction
-													destructive
-													aria-label={`Revoke ${key.label}`}
-													title="Revoke token"
-													disabled={state.busy}
-													onClick={(event) => {
-														event.currentTarget.focus();
-														revokeButton.current = event.currentTarget;
-														vm.setState({ error: null });
-														setRevoking(key);
-													}}
-												>
-													<Trash2 aria-hidden="true" />
-												</InlineAction>
-											</div>
-										</TableCell>
-									</TableRow>
-								))}
-							</TableBody>
-						</Table>
-					) : (
-						<LayerCard.Empty
-							icon={<KeyRound aria-hidden="true" strokeWidth={1.5} />}
-							title="No push tokens"
-						/>
-					)}
+					<TokensTable
+						kind="channel"
+						showAccess={false}
+						sources={sources}
+						tokens={channelTokens}
+						loading={tokensState.loading && !channelTokens.length}
+						busy={tokensState.busy}
+						tagsVm={tagsVm}
+						empty={
+							<LayerCard.Empty
+								icon={<KeyRound aria-hidden="true" strokeWidth={1.5} />}
+								title="No push tokens"
+							/>
+						}
+						onTags={(id, tags) => {
+							tokensVm.setTags(id, tags);
+							void vm.loadChannels();
+						}}
+						onRename={(token, event) => {
+							actionButton.current = event.currentTarget;
+							tokensVm.setState({ error: null });
+							setEditingKey(token);
+						}}
+						onRevoke={(token, event) => {
+							event.currentTarget.focus();
+							actionButton.current = event.currentTarget;
+							tokensVm.setState({ error: null });
+							setRevoking(token);
+						}}
+					/>
 				</LayerCard>
 			</SectionRule>
 			<SectionRule
@@ -505,7 +326,7 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 					<Button
 						variant="outline"
 						className="text-basalt-danger"
-						disabled={state.busy}
+						disabled={busy}
 						onClick={(event) => {
 							event.currentTarget.focus();
 							vm.setState({ error: null });
@@ -516,30 +337,43 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 					</Button>
 				}
 			/>
-			{editingKey && (
-				<TokenRenameDialog
-					key={editingKey.id}
-					label={editingKey.label}
-					busy={state.busy}
-					error={state.error}
-					onSave={async (name) => vm.renameKey(editingKey.id, name)}
-					onClose={() => setEditingKey(null)}
-					onRestoreFocus={() => {
-						(renameButton.current?.isConnected
-							? renameButton.current
-							: createTokenButton.current
-						)?.focus();
+			{creatingToken && (
+				<TokenEditorDialog
+					vm={tokensVm}
+					editing={null}
+					fixedChannel={{ id: channel.id, name: channel.name }}
+					onClose={() => {
+						setCreatingToken(false);
+						tokensVm.clearSecret();
+						tokensVm.setState({ error: null });
+						void vm.loadChannels();
 					}}
+					onRestoreFocus={restoreFocus}
+				/>
+			)}
+			{editingKey && (
+				<NameDialog
+					key={editingKey.id}
+					title="Rename token"
+					description="Existing reports keep their source label."
+					fieldLabel="Token name"
+					submitLabel="Save name"
+					maxLength={64}
+					initialName={editingKey.label}
+					busy={tokensState.busy}
+					error={tokensState.error}
+					onSubmit={(nextLabel) => tokensVm.rename(editingKey, nextLabel)}
+					onOpenChange={(open) => {
+						if (!open) setEditingKey(null);
+					}}
+					onRestoreFocus={restoreFocus}
 				/>
 			)}
 			<ConfirmDialog
 				open={!!revoking}
 				onCloseAutoFocus={(event) => {
 					event.preventDefault();
-					(revokeButton.current?.isConnected
-						? revokeButton.current
-						: createTokenButton.current
-					)?.focus();
+					restoreFocus();
 				}}
 				onOpenChange={(open) => {
 					if (!open) setRevoking(null);
@@ -551,19 +385,20 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 							Revoke “{revoking?.label}”? This token will immediately stop accepting reports.
 							Existing reports will remain.
 						</span>
-						{state.error && (
+						{tokensState.error && (
 							<span role="alert" className="mt-2 block text-basalt-danger">
-								{state.error}
+								{tokensState.error}
 							</span>
 						)}
 					</>
 				}
 				confirmLabel="Revoke"
 				variant="destructive"
-				loading={state.busy}
+				loading={tokensState.busy}
 				onConfirm={async () => {
-					if (revoking && (await vm.revoke(revoking.id))) {
+					if (revoking && (await tokensVm.revoke(revoking))) {
 						setRevoking(null);
+						void vm.loadChannels();
 					}
 				}}
 			/>

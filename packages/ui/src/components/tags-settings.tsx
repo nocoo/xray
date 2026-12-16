@@ -29,20 +29,19 @@ import {
 	X,
 } from "@nocoo/basalt/icons";
 import type { Tag } from "@xray/shared";
-import { useEffect, useMemo, useRef, useState } from "react";
-import * as api from "@/api/tags";
+import { useRef, useState } from "react";
 import { InlineAction } from "@/components/inline-action";
 import { LoadingSkeleton } from "@/components/loading-skeletons";
 import { SectionLabel } from "@/components/section-label";
+import { useTags } from "@/components/tags-context";
 import { useUnsavedDraft } from "@/hooks/use-unsaved-draft";
-import { createTagsVm } from "@/viewmodels/tags-vm";
 import { useVm } from "@/viewmodels/use-vm";
 import { useChannels } from "./channels-context";
 
 const palette = ["slate", "blue", "violet", "teal", "amber", "rose"] as const;
 
 export function TagsSettings() {
-	const vm = useMemo(() => createTagsVm(api), []);
+	const vm = useTags();
 	const state = useVm(vm);
 	const channels = useChannels();
 	const [query, setQuery] = useState("");
@@ -56,9 +55,6 @@ export function TagsSettings() {
 	);
 	const opener = useRef<HTMLButtonElement | null>(null);
 	const search = useRef<HTMLInputElement>(null);
-	useEffect(() => {
-		void vm.load();
-	}, [vm]);
 	const initialLoading = state.loading && !state.tags.length;
 	const filtering = !!query.trim() || color !== "all";
 	const filtered = state.tags
@@ -174,7 +170,7 @@ export function TagsSettings() {
 									aria-pressed={color === item}
 									disabled={state.loading}
 									onClick={() => setColor(color === item ? "all" : item)}
-									className={`h-auto min-w-0 flex-col gap-1 rounded-basalt-md px-2 py-2 sm:flex-row sm:gap-2 ${color === item ? "bg-basalt-bright ring-1 ring-basalt-ring" : "hover:bg-basalt-bright"}`}
+									className={`h-auto min-w-0 flex-col gap-1 rounded-basalt-md px-2 py-2 sm:flex-row sm:gap-2 ${color === item ? "bg-basalt-accent ring-1 ring-basalt-ring" : "hover:bg-basalt-accent"}`}
 								>
 									<TagBadge name={TAG_COLORS[item].label} color={item} size="sm" />
 									<div className="text-sm font-semibold tabular-nums text-basalt-foreground">
@@ -250,7 +246,7 @@ export function TagsSettings() {
 					<ul aria-label="Tags" className="grid grid-cols-1 gap-3 px-4 pb-4 lg:grid-cols-2">
 						{filtered.map((tag) => (
 							<li key={tag.id} className="min-w-0">
-								<LayerCard.Well className="grid h-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-basalt-md bg-basalt-bright p-3">
+								<LayerCard.Well className="grid h-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-basalt-md p-3">
 									<div className="min-w-0 flex-1">
 										<TagBadge
 											name={tag.name.trim()}
@@ -266,47 +262,18 @@ export function TagsSettings() {
 										>
 											<Pencil aria-hidden="true" />
 										</InlineAction>
-										<ConfirmDialog
-											open={deleting?.id === tag.id}
-											onOpenChange={(open) => {
-												if (open) vm.setState({ error: null });
-												setDeleting(open ? tag : null);
+										<InlineAction
+											destructive
+											aria-label={`Delete ${tag.name}`}
+											title="Delete tag"
+											onClick={(event) => {
+												opener.current = event.currentTarget;
+												vm.setState({ error: null });
+												setDeleting(tag);
 											}}
-											title="Delete tag?"
-											description={
-												<>
-													<span className="block [overflow-wrap:anywhere]">
-														Delete “{tag.name}” and remove its associations with all channels, push
-														tokens, and watchlist members? The resources and their content will be
-														kept.
-													</span>
-													{state.error && (
-														<span role="alert" className="mt-3 block text-basalt-danger">
-															{state.error}
-														</span>
-													)}
-												</>
-											}
-											confirmLabel="Delete tag"
-											variant="destructive"
-											loading={state.busy}
-											trigger={
-												<InlineAction
-													destructive
-													aria-label={`Delete ${tag.name}`}
-													title="Delete tag"
-												>
-													<Trash2 aria-hidden="true" />
-												</InlineAction>
-											}
-											onConfirm={async () => {
-												if (await vm.remove(tag.id)) {
-													setDeleting(null);
-													refresh();
-													search.current?.focus();
-												}
-											}}
-										/>
+										>
+											<Trash2 aria-hidden="true" />
+										</InlineAction>
 									</div>
 								</LayerCard.Well>
 							</li>
@@ -405,6 +372,43 @@ export function TagsSettings() {
 					</form>
 				</DialogContent>
 			</Dialog>
+			<ConfirmDialog
+				open={deleting !== null}
+				onOpenChange={(open) => {
+					if (!open && !state.busy) setDeleting(null);
+				}}
+				onCloseAutoFocus={(event) => {
+					event.preventDefault();
+					if (opener.current?.isConnected) opener.current.focus();
+					else search.current?.focus();
+				}}
+				title="Delete tag?"
+				description={
+					deleting ? (
+						<>
+							<span className="block [overflow-wrap:anywhere]">
+								Delete “{deleting.name}” and remove its associations with all channels, push tokens,
+								and watchlist members? The resources and their content will be kept.
+							</span>
+							{state.error && (
+								<span role="alert" className="mt-3 block text-basalt-danger">
+									{state.error}
+								</span>
+							)}
+						</>
+					) : undefined
+				}
+				confirmLabel="Delete tag"
+				variant="destructive"
+				loading={state.busy}
+				onConfirm={async () => {
+					if (deleting && (await vm.remove(deleting.id))) {
+						setDeleting(null);
+						refresh();
+						search.current?.focus();
+					}
+				}}
+			/>
 		</div>
 	);
 }

@@ -4,6 +4,7 @@ import { ChannelsProvider } from "@/components/channels-context";
 import { CreateDialogsProvider } from "@/components/dialogs/create-dialogs-context";
 import { AppShell } from "@/components/layout/app-shell";
 import { SessionGate } from "@/components/session-gate";
+import { TagsProvider } from "@/components/tags-context";
 import { ChannelSettingsPage } from "@/views/channel-settings-page";
 import { ChannelsManagePage } from "@/views/channels-manage-page";
 import { ChannelsPage } from "@/views/channels-page";
@@ -19,13 +20,15 @@ import { WatchlistsPage } from "@/views/watchlists-page";
 function ShellLayout() {
 	return (
 		<SessionGate>
-			<ChannelsProvider>
-				<CreateDialogsProvider>
-					<AppShell>
-						<Outlet />
-					</AppShell>
-				</CreateDialogsProvider>
-			</ChannelsProvider>
+			<TagsProvider>
+				<ChannelsProvider>
+					<CreateDialogsProvider>
+						<AppShell>
+							<Outlet />
+						</AppShell>
+					</CreateDialogsProvider>
+				</ChannelsProvider>
+			</TagsProvider>
 		</SessionGate>
 	);
 }

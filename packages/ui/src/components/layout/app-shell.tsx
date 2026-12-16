@@ -1,11 +1,10 @@
-import { Button, ContentIsland, Sheet, SheetContent, SheetTitle } from "@nocoo/basalt";
-import { AppHeader } from "@nocoo/basalt/components/app-header";
+import { ContentIsland, SidebarDrawer, SidebarProvider, ThemeToggle } from "@nocoo/basalt";
+import { AppHeader, AppHeaderMenuButton, ProjectLinks } from "@nocoo/basalt/components/app-header";
 import {
 	AppMain,
 	AppSkipLink,
 	AppShell as BasaltAppShell,
 } from "@nocoo/basalt/components/app-shell";
-import { Menu } from "@nocoo/basalt/icons";
 import { useTheme } from "@nocoo/basalt/providers/theme";
 import {
 	createContext,
@@ -14,23 +13,16 @@ import {
 	useContext,
 	useEffect,
 	useLayoutEffect,
+	useRef,
 	useState,
 } from "react";
 import { matchPath, useLocation } from "react-router";
-import { Github } from "@/components/icons/github";
-import { useRestoreDialogFocus } from "@/hooks/restore-dialog-focus";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { documentTitle, SITE_TITLE } from "@/lib/document-title";
 import { BreadcrumbsProvider, useBreadcrumbs } from "./breadcrumbs-context";
 import { EnvironmentSwitch } from "./environment-switch";
-import { HeaderTooltip, HexlyLink } from "./header-links";
 import { PageAsideProvider, usePageAsideHost } from "./page-aside";
 import { Sidebar } from "./sidebar";
-import { ThemeToggle } from "./theme-toggle";
-
-interface AppShellProps {
-	children: ReactNode;
-}
 
 const NavigationContext = createContext<(() => void) | null>(null);
 
@@ -51,10 +43,11 @@ function headerChrome(pathname: string, crumbs: { label: string; href?: string }
 	return { title, breadcrumbs };
 }
 
-function AppShellInner({ children }: AppShellProps) {
+function AppShellInner({ children }: { children: ReactNode }) {
 	const isMobile = useIsMobile();
 	const [collapsed, setCollapsed] = useState(false);
 	const [mobileOpen, setMobileOpen] = useState(false);
+	const menuButtonRef = useRef<HTMLButtonElement>(null);
 	const { pathname, search } = useLocation();
 	const channelRoute = Boolean(
 		matchPath("/channels/:channelId", pathname) ||
@@ -73,7 +66,7 @@ function AppShellInner({ children }: AppShellProps) {
 			document.title = SITE_TITLE;
 		};
 	}, [chrome.title]);
-	const restoreNavFocus = useRestoreDialogFocus(mobileOpen);
+
 	useEffect(() => {
 		const previous = window.history.scrollRestoration;
 		window.history.scrollRestoration = "manual";
@@ -81,6 +74,7 @@ function AppShellInner({ children }: AppShellProps) {
 			window.history.scrollRestoration = previous;
 		};
 	}, []);
+
 	useLayoutEffect(() => {
 		void pathname;
 		void search;
@@ -101,34 +95,29 @@ function AppShellInner({ children }: AppShellProps) {
 			<BasaltAppShell layout={channelRoute ? "responsive" : "workspace"}>
 				<AppSkipLink>Skip to main content</AppSkipLink>
 				{!isMobile ? (
-					<Sidebar collapsed={collapsed} onToggle={() => setCollapsed((v) => !v)} />
+					<SidebarProvider collapsed={collapsed} onCollapsedChange={setCollapsed}>
+						<Sidebar />
+					</SidebarProvider>
 				) : (
-					<Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-						<SheetContent
-							side="left"
-							className="w-[260px] max-w-[260px] border-0 bg-basalt-background p-0"
-							onCloseAutoFocus={restoreNavFocus}
-						>
-							<SheetTitle className="sr-only">Navigation</SheetTitle>
-							<Sidebar collapsed={false} onToggle={() => setMobileOpen(false)} />
-						</SheetContent>
-					</Sheet>
+					<SidebarDrawer
+						open={mobileOpen}
+						onOpenChange={setMobileOpen}
+						returnFocusRef={menuButtonRef}
+						title="Navigation"
+					>
+						<Sidebar inDrawer onDismiss={() => setMobileOpen(false)} />
+					</SidebarDrawer>
 				)}
 				<AppMain>
 					{!immersive && (
 						<AppHeader
 							leading={
 								isMobile ? (
-									<HeaderTooltip label="Open navigation menu">
-										<Button
-											variant="ghost"
-											size="icon"
-											onClick={() => setMobileOpen(true)}
-											aria-label="Open navigation menu"
-										>
-											<Menu aria-hidden="true" strokeWidth={1.5} />
-										</Button>
-									</HeaderTooltip>
+									<AppHeaderMenuButton
+										ref={menuButtonRef}
+										label="Open navigation menu"
+										onClick={() => setMobileOpen(true)}
+									/>
 								) : null
 							}
 							breadcrumbs={isMobile ? [] : chrome.breadcrumbs}
@@ -136,21 +125,7 @@ function AppShellInner({ children }: AppShellProps) {
 							actions={
 								<>
 									<EnvironmentSwitch />
-									{!isMobile && (
-										<HeaderTooltip label="GitHub repository">
-											<Button variant="ghost" size="icon" asChild>
-												<a
-													href="https://github.com/nocoo/xray"
-													target="_blank"
-													rel="noopener noreferrer"
-													aria-label="GitHub repository"
-												>
-													<Github aria-hidden="true" strokeWidth={1.5} />
-												</a>
-											</Button>
-										</HeaderTooltip>
-									)}
-									{!isMobile && <HexlyLink />}
+									{!isMobile && <ProjectLinks github="nocoo/xray" hexly="xray" name="Xray" />}
 									<ThemeToggle aria-label={`Toggle theme (now ${theme})`} />
 								</>
 							}
@@ -186,7 +161,7 @@ function AppShellInner({ children }: AppShellProps) {
 	);
 }
 
-export function AppShell({ children }: AppShellProps) {
+export function AppShell({ children }: { children: ReactNode }) {
 	return (
 		<BreadcrumbsProvider>
 			<PageAsideProvider>

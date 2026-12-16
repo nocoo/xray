@@ -1,6 +1,6 @@
 import type { Tag } from "@xray/shared";
 import type * as tagsApi from "@/api/tags";
-import { createStore, errMsg } from "./store";
+import { createSequencer, createStore, runMutation, runSequenced } from "./store";
 
 export function createTagsVm(api: typeof tagsApi) {
 	const store = createStore({
@@ -9,19 +9,12 @@ export function createTagsVm(api: typeof tagsApi) {
 		busy: false,
 		error: null as string | null,
 	});
-	let revision = 0;
-	async function mutate<T>(operation: () => Promise<T>) {
-		if (store.getState().busy) return;
-		++revision;
-		store.setState({ busy: true, loading: false, error: null });
-		try {
-			return await operation();
-		} catch (error) {
-			store.setState({ error: errMsg(error) });
-		} finally {
-			store.setState({ busy: false });
-		}
-	}
+	const seq = createSequencer();
+	const mutate = <T>(operation: () => Promise<T>) =>
+		runMutation(store, operation, () => {
+			seq.invalidate();
+			return { loading: false };
+		});
 	function nameValue(name: string) {
 		const value = name.trim();
 		if (!value || value.length > 64) throw new Error("Use a tag name between 1 and 64 characters.");
@@ -42,16 +35,14 @@ export function createTagsVm(api: typeof tagsApi) {
 	return {
 		...store,
 		async load() {
-			const request = ++revision;
 			store.setState({ loading: true, error: null });
-			try {
-				const tags = await api.fetchTags();
-				if (request === revision) store.setState({ tags });
-			} catch (error) {
-				if (request === revision) store.setState({ error: errMsg(error) });
-			} finally {
-				if (request === revision) store.setState({ loading: false });
-			}
+			await runSequenced(
+				seq,
+				api.fetchTags,
+				(tags) => store.setState({ tags }),
+				(error) => store.setState({ error }),
+				() => store.setState({ loading: false }),
+			);
 		},
 		create: (name: string) => mutate(() => create(name)),
 		rename: (id: number, name: string) =>

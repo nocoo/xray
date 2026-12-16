@@ -1,4 +1,12 @@
-import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
+import {
+	createContext,
+	type ReactNode,
+	useCallback,
+	useContext,
+	useEffect,
+	useMemo,
+	useState,
+} from "react";
 
 export interface BreadcrumbItem {
 	label: string;
@@ -27,4 +35,14 @@ export function useBreadcrumbs() {
 		throw new Error("useBreadcrumbs must be used within BreadcrumbsProvider");
 	}
 	return ctx;
+}
+
+export function usePageBreadcrumbs(items: BreadcrumbItem[]) {
+	const { setBreadcrumbs } = useBreadcrumbs();
+	const key = items.map((item) => `${item.label}\0${item.href ?? ""}`).join("\n");
+	// biome-ignore lint/correctness/useExhaustiveDependencies: key serializes items structurally
+	useEffect(() => {
+		setBreadcrumbs(items);
+		return () => setBreadcrumbs([]);
+	}, [setBreadcrumbs, key]);
 }

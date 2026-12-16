@@ -8,7 +8,7 @@ import { Bot, PlugZap, Save, Settings2, UserRound } from "@nocoo/basalt/icons";
 import { useEffect, useMemo } from "react";
 import * as aiApi from "@/api/ai";
 import * as settingsApi from "@/api/settings";
-import { useBreadcrumbs } from "@/components/layout/breadcrumbs-context";
+import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { FormSkeleton } from "@/components/loading-skeletons";
 import { SectionLabel } from "@/components/section-label";
 import { useUnsavedDraft } from "@/hooks/use-unsaved-draft";
@@ -17,17 +17,12 @@ import { createSettingsVm } from "@/viewmodels/settings-vm";
 import { useVm } from "@/viewmodels/use-vm";
 
 export function SettingsPage() {
-	const { setBreadcrumbs } = useBreadcrumbs();
+	usePageBreadcrumbs([{ label: "Settings" }]);
 	const accountVm = useMemo(() => createSettingsVm(settingsApi), []);
 	const aiVm = useMemo(() => createAiSettingsVm(aiApi), []);
 	const account = useVm(accountVm);
 	const ai = useVm(aiVm);
 	useUnsavedDraft(accountVm.isDirty() || aiVm.isDirty());
-
-	useEffect(() => {
-		setBreadcrumbs([{ label: "Settings" }]);
-		return () => setBreadcrumbs([]);
-	}, [setBreadcrumbs]);
 
 	useEffect(() => {
 		void accountVm.load();

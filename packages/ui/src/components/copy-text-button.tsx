@@ -2,7 +2,7 @@ import { Button } from "@nocoo/basalt";
 import type { ButtonProps } from "@nocoo/basalt/components/button";
 import { Check, Copy, TriangleAlert } from "@nocoo/basalt/icons";
 import { useEffect, useState } from "react";
-import { HeaderTooltip } from "@/components/layout/header-links";
+import { ActionTooltip } from "@/components/action-tooltip";
 import { copyChannelText } from "@/lib/channel-reader";
 
 export function CopyTextButton({
@@ -50,5 +50,5 @@ export function CopyTextButton({
 			</span>
 		</Button>
 	);
-	return iconOnly ? <HeaderTooltip label={status || label}>{button}</HeaderTooltip> : button;
+	return iconOnly ? <ActionTooltip label={status || label}>{button}</ActionTooltip> : button;
 }
