@@ -1,3 +1,4 @@
+import { isUniqueError } from "../lib/http.js";
 import type { AuthUser } from "../types.js";
 
 export type AccessIdentity = {
@@ -26,11 +27,6 @@ function rowToUser(row: UserRow): AuthUser {
 		accessIss: row.access_iss,
 		accessSub: row.access_sub,
 	};
-}
-
-function isUniqueError(e: unknown): boolean {
-	const msg = e instanceof Error ? e.message : String(e);
-	return /UNIQUE|unique|constraint/i.test(msg);
 }
 
 /**

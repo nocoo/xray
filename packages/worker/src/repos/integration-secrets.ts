@@ -1,4 +1,12 @@
-import { decryptSecret, encryptSecret, resolveKeks } from "../lib/secrets-crypto.js";
+import type { ZhetoSettingsPublic } from "@xray/shared";
+import {
+	decryptSecret,
+	encryptOrKeepSecret,
+	maskSecret,
+	resolveKeks,
+} from "../lib/secrets-crypto.js";
+
+export type { ZhetoSettingsPublic };
 
 export type IntegrationSecretRow = {
 	user_id: string;
@@ -10,60 +18,52 @@ export type IntegrationSecretRow = {
 };
 
 const ZHETO = "zheto";
-/** Current zhe.to personal link endpoint + legacy webhook path (pathname only). */
 const ZHETO_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function isZhetoProdPath(pathname: string): boolean {
-	// Normalize trailing slash only — never resolve ".." segments via URL constructor tricks.
 	const path = pathname.replace(/\/+$/, "") || "/";
 	if (path.includes("..")) return false;
 	const link = path.match(/^\/api\/link\/create\/([^/]+)$/i);
 	if (link) return ZHETO_UUID.test(link[1] ?? "");
 	const webhook = path.match(/^\/api\/webhook\/(.+)$/i);
-	if (webhook) {
-		const token = webhook[1] ?? "";
-		return token.length > 0 && !token.includes("?");
-	}
-	return false;
+	return Boolean(webhook?.[1] && !webhook[1].includes("?"));
 }
 
-export type ZhetoSettingsPublic = {
-	configured: boolean;
-	webhookUrlMasked: string;
-	folder: string | null;
-	updatedAtMs: number | null;
-};
+function parseFolder(metaJson: string | null | undefined): string | null {
+	if (!metaJson) return null;
+	try {
+		const meta = JSON.parse(metaJson) as { folder?: string };
+		return typeof meta.folder === "string" ? meta.folder : null;
+	} catch {
+		return null;
+	}
+}
 
 export function assertZhetoWebhookUrl(url: string, allowHosts?: string[]): void {
-	const u = url.trim();
 	let parsed: URL;
 	try {
-		parsed = new URL(u);
+		parsed = new URL(url.trim());
 	} catch {
 		throw new IntegrationValidationError("webhookUrl invalid");
 	}
-	if (parsed.protocol !== "https:") {
+	if (parsed.protocol !== "https:")
 		throw new IntegrationValidationError("webhookUrl must be https");
-	}
-	// Reject userinfo / query / fragment so tokens cannot hide in junk.
 	if (parsed.username || parsed.password) {
 		throw new IntegrationValidationError("webhookUrl must not include credentials");
 	}
 	if (parsed.search || parsed.hash) {
 		throw new IntegrationValidationError("webhookUrl must not include query or fragment");
 	}
-	// Default https port only (reject :8443 etc.)
 	if (parsed.port !== "" && parsed.port !== "443") {
 		throw new IntegrationValidationError("webhookUrl must use default https port");
 	}
-
 	const host = parsed.hostname.toLowerCase();
-	if (allowHosts && allowHosts.length > 0) {
-		const ok = allowHosts.some((h) => host === h || host.endsWith(`.${h}`));
-		if (!ok) throw new IntegrationValidationError("webhookUrl host not allowlisted");
+	if (allowHosts?.length) {
+		if (!allowHosts.some((h) => host === h || host.endsWith(`.${h}`))) {
+			throw new IntegrationValidationError("webhookUrl host not allowlisted");
+		}
 		return;
 	}
-
 	if (host !== "zhe.to" || !isZhetoProdPath(parsed.pathname)) {
 		throw new IntegrationValidationError(
 			"webhookUrl must match https://zhe.to/api/link/create/<uuid> (or legacy /api/webhook/…)",
@@ -71,30 +71,23 @@ export function assertZhetoWebhookUrl(url: string, allowHosts?: string[]): void 
 	}
 }
 
+async function getZhetoRow(db: D1Database, userId: string): Promise<IntegrationSecretRow | null> {
+	return db
+		.prepare(`SELECT * FROM integration_secrets WHERE user_id = ? AND integration = ? LIMIT 1`)
+		.bind(userId, ZHETO)
+		.first<IntegrationSecretRow>();
+}
+
 export async function getZhetoSettings(
 	db: D1Database,
 	userId: string,
 ): Promise<ZhetoSettingsPublic> {
-	const row = await db
-		.prepare(`SELECT * FROM integration_secrets WHERE user_id = ? AND integration = ? LIMIT 1`)
-		.bind(userId, ZHETO)
-		.first<IntegrationSecretRow>();
-	if (!row) {
-		return { configured: false, webhookUrlMasked: "", folder: null, updatedAtMs: null };
-	}
-	let folder: string | null = null;
-	if (row.meta_json) {
-		try {
-			const meta = JSON.parse(row.meta_json) as { folder?: string };
-			folder = typeof meta.folder === "string" ? meta.folder : null;
-		} catch {
-			folder = null;
-		}
-	}
+	const row = await getZhetoRow(db, userId);
+	if (!row) return { configured: false, webhookUrlMasked: "", folder: null, updatedAtMs: null };
 	return {
 		configured: true,
-		webhookUrlMasked: "••••••••",
-		folder,
+		webhookUrlMasked: maskSecret(true),
+		folder: parseFolder(row.meta_json),
 		updatedAtMs: row.updated_at_ms,
 	};
 }
@@ -110,48 +103,28 @@ export async function upsertZhetoSettings(
 		ZHETO_WEBHOOK_ALLOW_HOSTS?: string;
 	},
 ): Promise<ZhetoSettingsPublic> {
-	const existing = await db
-		.prepare(`SELECT * FROM integration_secrets WHERE user_id = ? AND integration = ? LIMIT 1`)
-		.bind(userId, ZHETO)
-		.first<IntegrationSecretRow>();
-
+	const existing = await getZhetoRow(db, userId);
 	const allowHosts = env.ZHETO_WEBHOOK_ALLOW_HOSTS?.split(",")
 		.map((s) => s.trim())
 		.filter(Boolean);
 
-	let ciphertext: Uint8Array;
-	let keyVersion: number;
-	if (input.webhookUrl?.trim()) {
-		assertZhetoWebhookUrl(input.webhookUrl, allowHosts);
-		const keks = resolveKeks(env);
-		const current = keks[0];
-		if (!current) throw new Error("KEK missing");
-		ciphertext = await encryptSecret(
-			input.webhookUrl.trim(),
-			current,
-			`${userId}:zheto.webhook_url`,
-		);
-		keyVersion = current.version;
-	} else if (existing) {
-		ciphertext = new Uint8Array(existing.ciphertext);
-		keyVersion = existing.key_version;
-	} else {
-		throw new IntegrationValidationError("webhookUrl required");
-	}
+	const { ciphertext, keyVersion } = await encryptOrKeepSecret({
+		plaintext: input.webhookUrl,
+		existing: existing
+			? { ciphertext: existing.ciphertext, keyVersion: existing.key_version }
+			: null,
+		env,
+		aad: `${userId}:zheto.webhook_url`,
+		validate: (u) => assertZhetoWebhookUrl(u, allowHosts),
+		onMissing: () => {
+			throw new IntegrationValidationError("webhookUrl required");
+		},
+	});
 
-	let folder: string | null = null;
-	if (input.folder !== undefined) {
-		folder = input.folder?.trim().slice(0, 50) || null;
-	} else if (existing?.meta_json) {
-		try {
-			const meta = JSON.parse(existing.meta_json) as { folder?: string };
-			folder = typeof meta.folder === "string" ? meta.folder : null;
-		} catch {
-			folder = null;
-		}
-	}
-	const metaJson = JSON.stringify({ folder });
-	const now = Date.now();
+	const folder =
+		input.folder !== undefined
+			? input.folder?.trim().slice(0, 50) || null
+			: parseFolder(existing?.meta_json);
 	await db
 		.prepare(
 			`INSERT INTO integration_secrets
@@ -163,7 +136,7 @@ export async function upsertZhetoSettings(
          meta_json=excluded.meta_json,
          updated_at_ms=excluded.updated_at_ms`,
 		)
-		.bind(userId, ZHETO, ciphertext, keyVersion, metaJson, now)
+		.bind(userId, ZHETO, ciphertext, keyVersion, JSON.stringify({ folder }), Date.now())
 		.run();
 	return getZhetoSettings(db, userId);
 }
@@ -177,23 +150,14 @@ export async function decryptZhetoWebhookUrl(
 		XRAY_SECRETS_KEY_VERSION?: string;
 	},
 ): Promise<{ webhookUrl: string; folder: string | null } | null> {
-	const row = await db
-		.prepare(`SELECT * FROM integration_secrets WHERE user_id = ? AND integration = ? LIMIT 1`)
-		.bind(userId, ZHETO)
-		.first<IntegrationSecretRow>();
+	const row = await getZhetoRow(db, userId);
 	if (!row) return null;
-	const keks = resolveKeks(env);
-	const { plaintext } = await decryptSecret(row.ciphertext, keks, `${userId}:zheto.webhook_url`);
-	let folder: string | null = null;
-	if (row.meta_json) {
-		try {
-			const meta = JSON.parse(row.meta_json) as { folder?: string };
-			folder = typeof meta.folder === "string" ? meta.folder : null;
-		} catch {
-			folder = null;
-		}
-	}
-	return { webhookUrl: plaintext, folder };
+	const { plaintext } = await decryptSecret(
+		row.ciphertext,
+		resolveKeks(env),
+		`${userId}:zheto.webhook_url`,
+	);
+	return { webhookUrl: plaintext, folder: parseFolder(row.meta_json) };
 }
 
 export class IntegrationValidationError extends Error {

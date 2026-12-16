@@ -1,4 +1,7 @@
-import { isSourceType, type SourceType } from "@xray/shared";
+import { type ItemDto, isSourceType, type SourceType } from "@xray/shared";
+import { b64UrlToStr, strToB64Url } from "../lib/encoding.js";
+
+export type { ItemDto };
 
 export type ItemRow = {
 	id: number;
@@ -19,25 +22,6 @@ export type ItemRow = {
 	quoted_translated_text?: string | null;
 	summary_text: string | null;
 	translation_error: string | null;
-};
-
-export type ItemDto = {
-	id: number;
-	watchlistId: number;
-	sourceType: SourceType;
-	externalId: string;
-	memberId: number | null;
-	authorUsername: string | null;
-	title: string | null;
-	text: string;
-	createdAtMs: number;
-	ingestedAtMs: number;
-	payload: unknown;
-	aiStatus: string;
-	translatedText: string | null;
-	quotedTranslatedText?: string | null;
-	summaryText: string | null;
-	translationError: string | null;
 };
 
 function toItemDto(row: ItemRow): ItemDto {
@@ -70,16 +54,12 @@ function toItemDto(row: ItemRow): ItemDto {
 
 /** Opaque cursor: base64url(created_at_ms:id) */
 export function encodeItemCursor(createdAtMs: number, id: number): string {
-	const raw = `${createdAtMs}:${id}`;
-	return btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+	return strToB64Url(`${createdAtMs}:${id}`);
 }
 
 export function decodeItemCursor(cursor: string): { createdAtMs: number; id: number } | null {
 	try {
-		const pad = cursor.length % 4 === 0 ? "" : "=".repeat(4 - (cursor.length % 4));
-		const b64 = cursor.replace(/-/g, "+").replace(/_/g, "/") + pad;
-		const raw = atob(b64);
-		const [a, b] = raw.split(":");
+		const [a, b] = b64UrlToStr(cursor).split(":");
 		const createdAtMs = Number(a);
 		const id = Number(b);
 		if (!Number.isFinite(createdAtMs) || !Number.isInteger(id) || id <= 0) return null;

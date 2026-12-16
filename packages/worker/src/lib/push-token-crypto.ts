@@ -1,23 +1,12 @@
+import { bytesToB64Url, bytesToHex } from "./encoding.js";
+
 /** Push token format: xray_pt_<8-char-prefix>_<32-byte-base64url-secret> */
 
 const PREFIX = "xray_pt_";
 
-function bytesToB64Url(bytes: Uint8Array): string {
-	let s = "";
-	for (const b of bytes) s += String.fromCharCode(b);
-	return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function randomBytes(n: number): Uint8Array {
-	const out = new Uint8Array(n);
-	crypto.getRandomValues(out);
-	return out;
-}
-
 export async function sha256Hex(input: string): Promise<string> {
-	const data = new TextEncoder().encode(input);
-	const digest = await crypto.subtle.digest("SHA-256", data);
-	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+	return bytesToHex(digest);
 }
 
 export async function mintPushToken(): Promise<{
@@ -25,12 +14,10 @@ export async function mintPushToken(): Promise<{
 	tokenPrefix: string;
 	tokenHash: string;
 }> {
-	const prefixBytes = randomBytes(6);
-	const tokenPrefix = bytesToB64Url(prefixBytes).slice(0, 8);
-	const secret = bytesToB64Url(randomBytes(32));
+	const tokenPrefix = bytesToB64Url(crypto.getRandomValues(new Uint8Array(6))).slice(0, 8);
+	const secret = bytesToB64Url(crypto.getRandomValues(new Uint8Array(32)));
 	const plaintext = `${PREFIX}${tokenPrefix}_${secret}`;
-	const tokenHash = await sha256Hex(plaintext);
-	return { plaintext, tokenPrefix, tokenHash };
+	return { plaintext, tokenPrefix, tokenHash: await sha256Hex(plaintext) };
 }
 
 export function parseBearerToken(header: string | undefined): string | null {

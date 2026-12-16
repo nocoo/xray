@@ -1,6 +1,7 @@
 import type { LinkPreview } from "@xray/shared";
 import { decodeHTML, decodeHTMLAttribute } from "entities";
 import { readResponseBounded } from "./ai-endpoint.js";
+import { bytesToHex } from "./encoding.js";
 import { type ExternalEnv, externalFetch } from "./external.js";
 import { hasPublicDns, publicPreviewUrl } from "./link-preview-url.js";
 
@@ -96,8 +97,5 @@ export async function previewCacheKey(tenantId: string, url: string): Promise<Re
 		"SHA-256",
 		new TextEncoder().encode(JSON.stringify([tenantId, url])),
 	);
-	const key = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(
-		"",
-	);
-	return new Request(`https://xray.hexly.ai/__link-preview/v1/${key}`);
+	return new Request(`https://xray.hexly.ai/__link-preview/v1/${bytesToHex(digest)}`);
 }

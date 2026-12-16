@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
+import { translateAndSummarize } from "../lib/ai-client.js";
 import { createSqliteD1, seedUsers } from "../test/sqlite-d1.js";
 import {
-	defaultTranslateFn,
 	loadExistingTranslations,
 	markTranslateResult,
 	resetStalePending,
@@ -11,7 +11,7 @@ import {
 } from "./translate.js";
 import { createWatchlist } from "./watchlists.js";
 
-describe("defaultTranslateFn summary", () => {
+describe("translateAndSummarize summary", () => {
 	test("fills summaryText when summaryPrompt set", async () => {
 		let calls = 0;
 		const orig = globalThis.fetch;
@@ -25,7 +25,7 @@ describe("defaultTranslateFn summary", () => {
 			);
 		}) as typeof fetch;
 		try {
-			const out = await defaultTranslateFn({
+			const out = await translateAndSummarize({
 				text: "hello",
 				apiKey: "k",
 				provider: "openai",
@@ -50,7 +50,7 @@ describe("defaultTranslateFn summary", () => {
 				status: 200,
 			})) as typeof fetch;
 		try {
-			const out = await defaultTranslateFn({
+			const out = await translateAndSummarize({
 				text: "hello",
 				apiKey: "k",
 				provider: "openai",
@@ -78,7 +78,7 @@ describe("defaultTranslateFn summary", () => {
 			}) as unknown as Response) as typeof fetch;
 		try {
 			await expect(
-				defaultTranslateFn({
+				translateAndSummarize({
 					text: "hello",
 					apiKey: "k",
 					provider: "openai",
@@ -108,7 +108,7 @@ describe("defaultTranslateFn summary", () => {
 		}) as typeof fetch;
 		try {
 			await expect(
-				defaultTranslateFn({
+				translateAndSummarize({
 					text: "hello",
 					apiKey: "k",
 					provider: "openai",
@@ -138,7 +138,7 @@ describe("defaultTranslateFn summary", () => {
 		}) as typeof fetch;
 		try {
 			await expect(
-				defaultTranslateFn({
+				translateAndSummarize({
 					text: "hello",
 					apiKey: "k",
 					provider: "openai",

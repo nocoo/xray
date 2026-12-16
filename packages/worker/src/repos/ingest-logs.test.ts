@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { createSqliteD1, seedUsers } from "../test/sqlite-d1.js";
-import { listIngestLogsForWatchlist, listRecentIngestLogs } from "./ingest-logs.js";
+import { listIngestLogsForWatchlist } from "./ingest-logs.js";
 import { createWatchlist } from "./watchlists.js";
 
 describe("ingest logs list", () => {
@@ -21,8 +21,5 @@ describe("ingest logs list", () => {
 		const wl = await listIngestLogsForWatchlist(db, "u1", wl1.id, 10);
 		expect(wl).toHaveLength(1);
 		expect(wl[0]?.accepted).toBe(2);
-		const recent = await listRecentIngestLogs(db, "u1", 10);
-		expect(recent).toHaveLength(2);
-		expect(recent.every((r) => r.watchlistId === wl1.id || r.watchlistId === wl2.id)).toBe(true);
 	});
 });

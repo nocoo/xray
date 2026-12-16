@@ -10,7 +10,7 @@ import {
 	listPushTokens,
 	renamePushToken,
 	revokePushToken,
-} from "../repos/push-tokens.js";
+} from "../repos/tokens.js";
 import type { AppEnv } from "../types.js";
 
 const INGEST_SCOPES = new Set(["ingest:read", "ingest:push"]);

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+	parseChannelBody,
 	parseGroupBody,
 	parseIdParam,
 	parseMemberCreateBody,
@@ -9,62 +10,104 @@ import {
 } from "./http.js";
 
 describe("parseIdParam", () => {
-	test("accepts positive ints", () => {
+	test("accepts positive ints and rejects invalid inputs", () => {
 		expect(parseIdParam("12")).toBe(12);
-	});
-	test("rejects junk", () => {
-		expect(parseIdParam("0")).toBeNull();
-		expect(parseIdParam("-1")).toBeNull();
-		expect(parseIdParam("x")).toBeNull();
+		for (const bad of [undefined, "0", "-1", "x"]) expect(parseIdParam(bad)).toBeNull();
 	});
 });
 
-describe("parseWatchlistBody", () => {
-	test("create requires name", () => {
-		expect(parseWatchlistBody({}, "create").ok).toBe(false);
-		const r = parseWatchlistBody({ name: "  A  " }, "create");
-		expect(r.ok).toBe(true);
-		if (r.ok) expect(r.value.name).toBe("A");
-	});
-	test("rejects non-string description", () => {
-		const r = parseWatchlistBody({ name: "a", description: 1 }, "create");
-		expect(r.ok).toBe(false);
-	});
-	test("patch empty fails", () => {
-		expect(parseWatchlistBody({}, "patch").ok).toBe(false);
-	});
-});
-
-describe("parseGroupBody", () => {
-	test("create ok", () => {
-		const r = parseGroupBody({ name: "g", icon: "users" }, "create");
-		expect(r.ok).toBe(true);
-	});
-});
-
-describe("parseMember bodies", () => {
-	test("create requires handle+sourceType", () => {
-		expect(parseMemberCreateBody({ handle: "a" }).ok).toBe(false);
-		const r = parseMemberCreateBody({ sourceType: "x.com", handle: "Elon" });
-		expect(r.ok).toBe(true);
-	});
-	test("rejects bad tagIds", () => {
-		const r = parseMemberCreateBody({
-			sourceType: "custom",
-			handle: "h",
-			tagIds: ["1"],
+describe("parseWatchlistBody / parseGroupBody / parseChannelBody", () => {
+	test("watchlist create/patch matrix", () => {
+		for (const bad of [
+			null,
+			{},
+			{ name: null },
+			{ name: 1 },
+			{ name: "x".repeat(200) },
+			{ name: "   " },
+			{ name: "a", description: 1 },
+			{ name: "a", icon: 1 },
+			{ name: "a", translateEnabled: "yes" },
+		]) {
+			expect(parseWatchlistBody(bad, "create").ok).toBe(false);
+		}
+		expect(
+			parseWatchlistBody(
+				{ name: "  A  ", description: "d", icon: "eye", translateEnabled: true },
+				"create",
+			),
+		).toMatchObject({
+			ok: true,
+			value: { name: "A", description: "d", icon: "eye", translateEnabled: true },
 		});
-		expect(r.ok).toBe(false);
+		expect(parseWatchlistBody({ name: "a", description: null }, "create").ok).toBe(true);
+		expect(parseWatchlistBody({ name: "a", description: "  " }, "create").ok).toBe(true);
+		expect(parseWatchlistBody({}, "patch").ok).toBe(false);
+		for (const ok of [
+			{ name: "n" },
+			{ description: null },
+			{ icon: "x" },
+			{ translateEnabled: false },
+		]) {
+			expect(parseWatchlistBody(ok, "patch").ok).toBe(true);
+		}
 	});
-	test("patch empty fails", () => {
-		expect(parseMemberPatchBody({}).ok).toBe(false);
+
+	test("group and channel create/patch matrix", () => {
+		expect(parseGroupBody(null, "create").ok).toBe(false);
+		expect(parseGroupBody({ name: "   " }, "create").ok).toBe(false);
+		expect(parseGroupBody({ name: 1 }, "create").ok).toBe(false);
+		expect(parseGroupBody({ name: "g", description: null, icon: "users" }, "create").ok).toBe(true);
+		expect(parseGroupBody({}, "patch").ok).toBe(false);
+		for (const ok of [{ name: "g" }, { description: "d" }, { icon: "i" }]) {
+			expect(parseGroupBody(ok, "patch").ok).toBe(true);
+		}
+		expect(parseChannelBody({ name: "c" }, "create").ok).toBe(true);
+		expect(parseChannelBody({}, "patch").ok).toBe(false);
+		expect(parseChannelBody({ description: null }, "patch").ok).toBe(true);
 	});
 });
 
-describe("parseTagBody", () => {
-	test("defaults color", () => {
-		const r = parseTagBody({ name: "t" });
-		expect(r.ok).toBe(true);
-		if (r.ok) expect(r.value.color).toContain("hsl");
+describe("parseMember bodies & parseTagBody", () => {
+	test("member create/patch matrix", () => {
+		for (const bad of [
+			null,
+			{ handle: "a" },
+			{ sourceType: "x.com" },
+			{ sourceType: "x.com", handle: "   " },
+			{ sourceType: "custom", handle: "h", tagIds: ["1"] },
+			{ sourceType: "x.com", handle: "a", tagIds: [0] },
+			{ sourceType: "x.com", handle: "a", tagIds: Array.from({ length: 51 }, (_, i) => i + 1) },
+			{ sourceType: "x.com", handle: "a", displayName: 1 },
+		]) {
+			expect(parseMemberCreateBody(bad).ok).toBe(false);
+		}
+		expect(
+			parseMemberCreateBody({
+				sourceType: "x.com",
+				handle: "Elon",
+				displayName: null,
+				note: null,
+				externalAuthorId: null,
+				tagIds: [1, 2],
+			}).ok,
+		).toBe(true);
+		expect(parseMemberPatchBody(null).ok).toBe(false);
+		expect(parseMemberPatchBody({}).ok).toBe(false);
+		expect(parseMemberPatchBody({ note: 1 }).ok).toBe(false);
+		for (const ok of [{ note: "n" }, { displayName: null }, { tagIds: [3] }]) {
+			expect(parseMemberPatchBody(ok).ok).toBe(true);
+		}
+	});
+
+	test("parseTagBody defaults color and validates fields", () => {
+		const def = parseTagBody({ name: "t" });
+		expect(def.ok).toBe(true);
+		if (def.ok) expect(def.value.color).toContain("hsl");
+		expect(parseTagBody({ name: "t", color: "  " }).ok).toBe(true);
+		expect(parseTagBody({ name: "t", color: "#fff" }).ok).toBe(true);
+		for (const bad of [null, { name: "   " }, { name: "t", color: 1 }]) {
+			expect(parseTagBody(bad).ok).toBe(false);
+		}
 	});
 });

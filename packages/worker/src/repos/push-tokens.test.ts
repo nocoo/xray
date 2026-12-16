@@ -14,7 +14,7 @@ import {
 	revokeChannelKey,
 	revokePushToken,
 	touchPushToken,
-} from "./push-tokens.js";
+} from "./tokens.js";
 
 describe("push-tokens repo", () => {
 	test("create list revoke touch", async () => {

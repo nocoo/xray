@@ -1,11 +1,14 @@
+import type { AiConfigPublic } from "@xray/shared";
 import { resolveAiBaseUrl } from "../lib/ai-endpoint.js";
 import {
 	decryptSecret,
-	encryptSecret,
+	encryptOrKeepSecret,
 	type KekMaterial,
 	maskSecret,
 	resolveKeks,
 } from "../lib/secrets-crypto.js";
+
+export type { AiConfigPublic };
 
 export type AiConfigRow = {
 	user_id: string;
@@ -17,18 +20,6 @@ export type AiConfigRow = {
 	translation_prompt: string | null;
 	summary_prompt: string | null;
 	updated_at_ms: number;
-};
-
-export type AiConfigPublic = {
-	provider: string;
-	model: string | null;
-	baseUrl: string | null;
-	apiKeyMasked: string;
-	hasApiKey: boolean;
-	apiKeyKeyVersion: number;
-	translationPrompt: string | null;
-	summaryPrompt: string | null;
-	updatedAtMs: number;
 };
 
 function toPublic(row: AiConfigRow | null): AiConfigPublic | null {
@@ -47,11 +38,7 @@ function toPublic(row: AiConfigRow | null): AiConfigPublic | null {
 }
 
 export async function getAiConfig(db: D1Database, userId: string): Promise<AiConfigPublic | null> {
-	const row = await db
-		.prepare(`SELECT * FROM ai_configs WHERE user_id = ? LIMIT 1`)
-		.bind(userId)
-		.first<AiConfigRow>();
-	return toPublic(row);
+	return toPublic(await getAiConfigRow(db, userId));
 }
 
 export async function getAiConfigRow(db: D1Database, userId: string): Promise<AiConfigRow | null> {
@@ -81,21 +68,17 @@ export async function upsertAiConfig(
 	const provider = input.provider.trim();
 	if (!provider) throw new AiConfigValidationError("provider required");
 	const existing = await getAiConfigRow(db, userId);
-	const now = Date.now();
-	let ciphertext: Uint8Array;
-	let keyVersion: number;
-	if (input.apiKey?.trim()) {
-		const keks = resolveKeks(env);
-		const current = keks[0];
-		if (!current) throw new Error("KEK missing");
-		ciphertext = await encryptSecret(input.apiKey.trim(), current, `${userId}:ai.api_key`);
-		keyVersion = current.version;
-	} else if (existing) {
-		ciphertext = new Uint8Array(existing.api_key_ciphertext);
-		keyVersion = existing.api_key_key_version;
-	} else {
-		throw new AiConfigValidationError("apiKey required");
-	}
+	const { ciphertext, keyVersion } = await encryptOrKeepSecret({
+		plaintext: input.apiKey,
+		existing: existing
+			? { ciphertext: existing.api_key_ciphertext, keyVersion: existing.api_key_key_version }
+			: null,
+		env,
+		aad: `${userId}:ai.api_key`,
+		onMissing: () => {
+			throw new AiConfigValidationError("apiKey required");
+		},
+	});
 
 	const model = input.model !== undefined ? input.model?.trim() || null : (existing?.model ?? null);
 	let baseUrl =
@@ -139,14 +122,12 @@ export async function upsertAiConfig(
 			keyVersion,
 			translationPrompt,
 			summaryPrompt,
-			now,
+			Date.now(),
 		)
 		.run();
 
-	const row = await getAiConfigRow(db, userId);
-	if (!row) throw new Error("failed to load ai config");
-	const pub = toPublic(row);
-	if (!pub) throw new Error("failed to map ai config");
+	const pub = await getAiConfig(db, userId);
+	if (!pub) throw new Error("failed to load ai config");
 	return pub;
 }
 

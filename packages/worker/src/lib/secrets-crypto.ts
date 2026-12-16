@@ -1,3 +1,5 @@
+import { b64UrlToBytes } from "./encoding.js";
+
 /** Versioned AES-256-GCM secret envelope (docs/02 §7, R2-07). */
 
 const NONCE_LEN = 12;
@@ -18,10 +20,7 @@ export function parseKek(raw: string | undefined, version: number): KekMaterial 
 		bytes = new TextEncoder().encode(raw);
 	} else {
 		try {
-			const b64 = raw.replace(/-/g, "+").replace(/_/g, "/");
-			const pad = b64.length % 4 === 0 ? "" : "=".repeat(4 - (b64.length % 4));
-			const bin = atob(b64 + pad);
-			bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+			bytes = b64UrlToBytes(raw);
 		} catch {
 			throw new Error("KEK must be exactly 32 bytes");
 		}
@@ -112,4 +111,37 @@ export function resolveKeks(env: {
 
 export function maskSecret(has: boolean): string {
 	return has ? "••••••••" : "";
+}
+
+export async function encryptOrKeepSecret(opts: {
+	plaintext: string | null | undefined;
+	existing: { ciphertext: ArrayBuffer | Uint8Array; keyVersion: number } | null;
+	env: {
+		XRAY_SECRETS_KEK?: string;
+		XRAY_SECRETS_KEK_PREV?: string;
+		XRAY_SECRETS_KEY_VERSION?: string;
+	};
+	aad: string;
+	validate?: (trimmed: string) => void;
+	onMissing: () => never;
+}): Promise<{ ciphertext: Uint8Array; keyVersion: number }> {
+	const trimmed = opts.plaintext?.trim();
+	if (trimmed) {
+		opts.validate?.(trimmed);
+		const keks = resolveKeks(opts.env);
+		const current = keks[0];
+		if (!current) throw new Error("KEK missing");
+		return {
+			ciphertext: await encryptSecret(trimmed, current, opts.aad),
+			keyVersion: current.version,
+		};
+	}
+	if (opts.existing) {
+		const c = opts.existing.ciphertext;
+		return {
+			ciphertext: c instanceof Uint8Array ? c : new Uint8Array(c),
+			keyVersion: opts.existing.keyVersion,
+		};
+	}
+	return opts.onMissing();
 }

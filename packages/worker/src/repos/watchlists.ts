@@ -1,3 +1,7 @@
+import type { WatchlistDto } from "@xray/shared";
+
+export type { WatchlistDto };
+
 export type WatchlistRow = {
 	id: number;
 	user_id: string;
@@ -7,16 +11,6 @@ export type WatchlistRow = {
 	translate_enabled: number;
 	created_at_ms: number;
 	member_count?: number;
-};
-
-export type WatchlistDto = {
-	id: number;
-	name: string;
-	description: string | null;
-	icon: string;
-	translateEnabled: boolean;
-	createdAtMs: number;
-	memberCount: number;
 };
 
 export function toWatchlistDto(row: WatchlistRow): WatchlistDto {

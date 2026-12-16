@@ -158,11 +158,7 @@ export async function accessAuth(c: Context<AppEnv>, next: Next) {
 	}
 
 	if (kind === "ingest") {
-		if (!isIngestAllowedPath(method, path)) {
-			return c.json({ error: "Not found" }, 404);
-		}
-		if (path === "/api/live") return next();
-		return next();
+		return isIngestAllowedPath(method, path) ? next() : c.json({ error: "Not found" }, 404);
 	}
 
 	// browser + local
@@ -176,6 +172,5 @@ export async function accessAuth(c: Context<AppEnv>, next: Next) {
 	}
 
 	c.set("authUser", resolved.user);
-	c.set("accessAuthenticated", true);
 	return next();
 }

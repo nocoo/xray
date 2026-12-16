@@ -14,9 +14,8 @@ import {
 	updateChannel,
 	updateChannelArticle,
 } from "./channels.js";
-import { createChannelKey, revokeChannelKey } from "./push-tokens.js";
-
 import { createTag, deleteTag, renameTag, replaceChannelTags } from "./tags.js";
+import { createChannelKey, revokeChannelKey } from "./tokens.js";
 
 const U1 = "user-1";
 const U2 = "user-2";

@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { findActiveTokenByHash, touchPushToken } from "../repos/push-tokens.js";
+import { findActiveTokenByHash, touchPushToken } from "../repos/tokens.js";
 import type { AppEnv, AuthUser } from "../types.js";
 import { parseBearerToken, sha256Hex, timingSafeEqual } from "./push-token-crypto.js";
 import { checkIngestRateLimit } from "./rate-limit.js";

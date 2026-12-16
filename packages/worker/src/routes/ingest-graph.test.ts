@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { mintPushToken, sha256Hex } from "../lib/push-token-crypto.js";
 import { addMember } from "../repos/members.js";
-import { createPushToken } from "../repos/push-tokens.js";
+import { createPushToken } from "../repos/tokens.js";
 import { createWatchlist } from "../repos/watchlists.js";
 import { createWorkerHarness } from "../test/http-harness.js";
 import { seedUsers } from "../test/sqlite-d1.js";
