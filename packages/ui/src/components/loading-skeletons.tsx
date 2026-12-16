@@ -1,13 +1,5 @@
 import { LayerCard } from "@nocoo/basalt";
 import { Skeleton } from "@nocoo/basalt/components/skeleton";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@nocoo/basalt/components/table";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -60,44 +52,6 @@ export function OptionsSkeleton({ label }: { label: string }) {
 	);
 }
 
-export function TableSkeleton({
-	label,
-	columns,
-}: {
-	label: string;
-	columns: { label: string; className?: string }[];
-}) {
-	return (
-		<LoadingSkeleton label={label}>
-			<Table>
-				<TableHeader>
-					<TableRow>
-						{columns.map((column) => (
-							<TableHead key={column.label} className={column.className}>
-								{column.label}
-							</TableHead>
-						))}
-					</TableRow>
-				</TableHeader>
-				<TableBody>
-					{[1, 2, 3, 4, 5].map((id) => (
-						<TableRow key={id}>
-							{columns.map((column, index) => (
-								<TableCell key={column.label} className={column.className}>
-									<div className="min-w-12 space-y-2 py-2">
-										<Skeleton className="h-4" width="70%" />
-										{index === 0 && <Skeleton className="h-3" width="40%" />}
-									</div>
-								</TableCell>
-							))}
-						</TableRow>
-					))}
-				</TableBody>
-			</Table>
-		</LoadingSkeleton>
-	);
-}
-
 export function CardsSkeleton({
 	label,
 	feed = false,
@@ -110,7 +64,7 @@ export function CardsSkeleton({
 	return (
 		<LoadingSkeleton label={label} className={className}>
 			{[1, 2, 3, 4, 5, 6].map((id) => (
-				<LayerCard key={id} className={feed ? "space-y-5 bg-basalt-bright!" : "space-y-3"}>
+				<LayerCard key={id} className={feed ? "space-y-5" : "space-y-3"}>
 					<div className="flex items-center gap-3">
 						<Skeleton
 							className="h-10 shrink-0 rounded-basalt-md"

@@ -6,6 +6,7 @@ import {
 	cartesianAxisProps,
 	chartTooltipProps,
 	GRID_PROPS,
+	getChartColor,
 	RESPONSIVE_CONTAINER_PROPS,
 } from "@nocoo/basalt/components/chart";
 import {
@@ -29,17 +30,16 @@ import {
 import type { DashboardVm } from "@/viewmodels/dashboard-vm";
 
 const totalSeries = { key: "total", label: "Total", color: "hsl(var(--basalt-foreground))" };
-const channelSwatches = [9, 4, 6, 10, 3, 7, 11, 5, 8, 2];
 
 export function ContentTrendChart({ activity }: { activity: ReturnType<DashboardVm["activity"]> }) {
 	const valueFormatter = (value: number) =>
 		Number.isInteger(value) ? value.toLocaleString("en-US") : "";
 	const series = [
-		{ key: "watchlists", label: "Watchlists", color: "hsl(var(--basalt-chart-blue))" },
+		{ key: "watchlists", label: "Watchlists", color: getChartColor(0) },
 		...activity.channelSeries.map(([id, label], index) => ({
 			key: `channelCounts.${id}`,
 			label,
-			color: `hsl(var(--basalt-accent-${channelSwatches[index % channelSwatches.length]}))`,
+			color: getChartColor(index + 1),
 		})),
 	];
 

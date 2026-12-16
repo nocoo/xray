@@ -1,67 +1,28 @@
-import type { SourceType } from "@xray/shared";
+import type {
+	ColoredTag,
+	IngestLogDto,
+	ItemDto,
+	MemberDto,
+	SourceType,
+	WatchlistDto,
+} from "@xray/shared";
 import { apiDelete, apiGet, apiPatch, apiPost } from "./client";
 
-export type Watchlist = {
-	id: number;
-	name: string;
-	description: string | null;
-	icon: string;
-	translateEnabled: boolean;
-	createdAtMs: number;
-	memberCount: number;
-};
+export type Watchlist = WatchlistDto;
+export type Tag = ColoredTag;
+export type Member = MemberDto;
+export type TimelineItem = ItemDto;
+export type IngestLog = IngestLogDto;
 
-export type Tag = { id: number; name: string; color: string };
-
-export type Member = {
-	id: number;
-	watchlistId: number;
-	sourceType: SourceType;
-	externalAuthorId: string | null;
-	handle: string;
-	displayName: string | null;
-	note: string | null;
-	addedAtMs: number;
-	tags: Tag[];
-};
-
-export type TimelineItem = {
-	id: number;
-	watchlistId: number;
-	sourceType: SourceType;
-	externalId: string;
-	memberId: number | null;
-	authorUsername: string | null;
-	title: string | null;
-	text: string;
-	createdAtMs: number;
-	ingestedAtMs: number;
-	payload: unknown;
-	aiStatus: string;
-	translatedText: string | null;
-	quotedTranslatedText?: string | null;
-	summaryText: string | null;
-	translationError: string | null;
-};
-
-export function fetchWatchlists() {
-	return apiGet<Watchlist[]>("/api/watchlists");
-}
-
-export function createWatchlist(input: {
+export const fetchWatchlists = () => apiGet<Watchlist[]>("/api/watchlists");
+export const createWatchlist = (input: {
 	name: string;
 	description?: string | null;
 	icon?: string;
 	translateEnabled?: boolean;
-}) {
-	return apiPost<Watchlist>("/api/watchlists", input);
-}
-
-export function fetchWatchlist(id: number) {
-	return apiGet<Watchlist>(`/api/watchlists/${id}`);
-}
-
-export function updateWatchlist(
+}) => apiPost<Watchlist>("/api/watchlists", input);
+export const fetchWatchlist = (id: number) => apiGet<Watchlist>(`/api/watchlists/${id}`);
+export const updateWatchlist = (
 	id: number,
 	input: Partial<{
 		name: string;
@@ -69,19 +30,12 @@ export function updateWatchlist(
 		icon: string;
 		translateEnabled: boolean;
 	}>,
-) {
-	return apiPatch<Watchlist>(`/api/watchlists/${id}`, input);
-}
-
-export function deleteWatchlist(id: number) {
-	return apiDelete<{ deleted: boolean }>(`/api/watchlists/${id}`);
-}
-
-export function fetchMembers(watchlistId: number) {
-	return apiGet<Member[]>(`/api/watchlists/${watchlistId}/members`);
-}
-
-export function addMember(
+) => apiPatch<Watchlist>(`/api/watchlists/${id}`, input);
+export const deleteWatchlist = (id: number) =>
+	apiDelete<{ deleted: boolean }>(`/api/watchlists/${id}`);
+export const fetchMembers = (watchlistId: number) =>
+	apiGet<Member[]>(`/api/watchlists/${watchlistId}/members`);
+export const addMember = (
 	watchlistId: number,
 	input: {
 		sourceType: SourceType;
@@ -90,25 +44,14 @@ export function addMember(
 		note?: string | null;
 		tagIds?: number[];
 	},
-) {
-	return apiPost<Member>(`/api/watchlists/${watchlistId}/members`, input);
-}
-
-export function patchMember(
+) => apiPost<Member>(`/api/watchlists/${watchlistId}/members`, input);
+export const patchMember = (
 	watchlistId: number,
 	memberId: number,
-	input: {
-		displayName?: string | null;
-		note?: string | null;
-		tagIds?: number[];
-	},
-) {
-	return apiPatch<Member>(`/api/watchlists/${watchlistId}/members/${memberId}`, input);
-}
-
-export function deleteMember(watchlistId: number, memberId: number) {
-	return apiDelete<{ deleted: boolean }>(`/api/watchlists/${watchlistId}/members/${memberId}`);
-}
+	input: { displayName?: string | null; note?: string | null; tagIds?: number[] },
+) => apiPatch<Member>(`/api/watchlists/${watchlistId}/members/${memberId}`, input);
+export const deleteMember = (watchlistId: number, memberId: number) =>
+	apiDelete<{ deleted: boolean }>(`/api/watchlists/${watchlistId}/members/${memberId}`);
 
 export function fetchItems(
 	watchlistId: number,
@@ -124,25 +67,8 @@ export function fetchItems(
 	);
 }
 
-export function fetchTags() {
-	return apiGet<Tag[]>("/api/tags");
-}
-
-export function createTag(name: string, color: string) {
-	return apiPost<Tag>("/api/tags", { name, color });
-}
-
-export type IngestLog = {
-	id: number;
-	watchlistId: number;
-	attempted: number;
-	accepted: number;
-	deduped: number;
-	rejected: number;
-	errorsJson: string | null;
-	createdAtMs: number;
-};
-
-export function fetchWatchlistIngestLogs(watchlistId: number, limit = 20) {
-	return apiGet<IngestLog[]>(`/api/watchlists/${watchlistId}/ingest-logs?limit=${limit}`);
-}
+export const fetchTags = () => apiGet<Tag[]>("/api/tags");
+export const createTag = (name: string, color: string) =>
+	apiPost<Tag>("/api/tags", { name, color });
+export const fetchWatchlistIngestLogs = (watchlistId: number, limit = 20) =>
+	apiGet<IngestLog[]>(`/api/watchlists/${watchlistId}/ingest-logs?limit=${limit}`);

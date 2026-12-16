@@ -34,8 +34,8 @@ export function SourceChip({
 						? "size-5 p-1"
 						: "size-6 p-1.5"
 					: size === "sm"
-						? "px-1.5 py-0 text-[10px] leading-4 uppercase"
-						: "px-2 py-0.5 text-[11px] leading-5 uppercase",
+						? "px-1.5 py-0 text-xs leading-4 uppercase"
+						: "px-2 py-0.5 text-xs leading-5 uppercase",
 				CHIP_STYLES[sourceType],
 				className,
 			)}

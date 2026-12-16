@@ -1,6 +1,6 @@
 import type { Group, GroupMember } from "@/api/groups";
 import type { Watchlist } from "@/api/watchlists";
-import { createStore, errMsg } from "./store";
+import { createSequencer, createStore, errMsg, runSequenced } from "./store";
 
 export type GroupsApi = {
 	fetchGroups: () => Promise<Group[]>;
@@ -52,12 +52,12 @@ export function createGroupsVm(api: GroupsApi, initialSelectedId: number | null 
 		copyBusy: false,
 	});
 
-	let membersLoadSeq = 0;
+	const membersSeq = createSequencer();
 	const vm = {
 		...store,
 		selectGroup(id: number | null) {
 			if (id === store.getState().selectedId) return;
-			membersLoadSeq++;
+			membersSeq.invalidate();
 			store.setState({
 				selectedId: id,
 				members: [],
@@ -82,16 +82,14 @@ export function createGroupsVm(api: GroupsApi, initialSelectedId: number | null 
 		},
 		async loadMembers(id: number) {
 			if (id !== store.getState().selectedId) return;
-			const seq = ++membersLoadSeq;
 			store.setState({ membersLoading: true, membersError: null, error: null });
-			try {
-				const members = await api.fetchGroupMembers(id);
-				if (seq !== membersLoadSeq) return;
-				store.setState({ members, membersLoading: false });
-			} catch (e) {
-				if (seq !== membersLoadSeq) return;
-				store.setState({ membersError: errMsg(e), error: errMsg(e), membersLoading: false });
-			}
+			await runSequenced(
+				membersSeq,
+				() => api.fetchGroupMembers(id),
+				(members) => store.setState({ members, membersLoading: false }),
+				(message) =>
+					store.setState({ membersError: message, error: message, membersLoading: false }),
+			);
 		},
 		async deleteGroup(g: Group) {
 			try {

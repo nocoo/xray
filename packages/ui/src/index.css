@@ -3,14 +3,13 @@
 
 :root {
 	--font-inter: "Inter", system-ui, -apple-system, sans-serif;
-	--font-dm-sans: "DM Sans", system-ui, sans-serif;
 }
 
 @layer base {
 	html,
 	body,
 	#root {
-		height: 100%;
+		min-height: 100%;
 	}
 	* {
 		@apply border-basalt-border;
@@ -19,14 +18,6 @@
 		@apply bg-basalt-background text-basalt-foreground antialiased;
 		font-family: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
 	}
-}
-
-@utility rounded-card {
-	border-radius: var(--basalt-radius-lg);
-}
-
-@utility font-display {
-	font-family: var(--font-dm-sans), "DM Sans", system-ui, sans-serif;
 }
 
 @keyframes fade-up {
@@ -40,33 +31,14 @@
 	}
 }
 
-@utility fade-up-stagger-1 {
-	animation: fade-up 0.18s ease-out both;
-	animation-delay: 0ms;
-}
-
-@utility fade-up-stagger-2 {
-	animation: fade-up 0.18s ease-out both;
-	animation-delay: 30ms;
-}
-
-@utility fade-up-stagger-3 {
-	animation: fade-up 0.18s ease-out both;
-	animation-delay: 60ms;
-}
-
-@utility fade-up-stagger-4 {
-	animation: fade-up 0.18s ease-out both;
-	animation-delay: 90ms;
-}
-
-@utility fade-up-stagger-5 {
-	animation: fade-up 0.18s ease-out both;
-	animation-delay: 120ms;
-}
-
 @utility animate-fade-up {
 	animation: fade-up 0.18s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.animate-fade-up {
+		animation: none;
+	}
 }
 
 .channel-page {

@@ -6,7 +6,7 @@ import {
 	type TokenKind,
 } from "@xray/shared";
 import type * as tokensApi from "@/api/tokens";
-import { createStore, errMsg } from "./store";
+import { createSequencer, createStore, runMutation, runSequenced } from "./store";
 
 export function filterTokens(tokens: ManagedToken[], query: string, kind: TokenKind | "all") {
 	const search = query.trim().toLocaleLowerCase();
@@ -41,37 +41,24 @@ export function createTokensVm(api: typeof tokensApi) {
 		error: null as string | null,
 		secret: null as string | null,
 	});
-	let revision = 0;
-	async function mutate<T>(operation: () => Promise<T>) {
-		if (store.getState().busy) return;
-		++revision;
-		store.setState({ busy: true, loading: false, error: null });
-		try {
-			return await operation();
-		} catch (error) {
-			store.setState({ error: errMsg(error) });
-		} finally {
-			store.setState({ busy: false });
-		}
-	}
+	const seq = createSequencer();
+	const mutate = <T>(operation: () => Promise<T>) =>
+		runMutation(store, operation, () => {
+			seq.invalidate();
+			return { loading: false };
+		});
 	return {
 		...store,
 		async load() {
 			if (store.getState().busy) return;
-			const request = ++revision;
 			store.setState({ loading: true, error: null });
-			try {
-				const [tokens, watchlists, channels] = await Promise.all([
-					api.fetchTokens(),
-					api.fetchWatchlists(),
-					api.fetchChannels(),
-				]);
-				if (request === revision) store.setState({ tokens, watchlists, channels });
-			} catch (error) {
-				if (request === revision) store.setState({ error: errMsg(error) });
-			} finally {
-				if (request === revision) store.setState({ loading: false });
-			}
+			await runSequenced(
+				seq,
+				() => Promise.all([api.fetchTokens(), api.fetchWatchlists(), api.fetchChannels()]),
+				([tokens, watchlists, channels]) => store.setState({ tokens, watchlists, channels }),
+				(error) => store.setState({ error }),
+				() => store.setState({ loading: false }),
+			);
 		},
 		clearSecret() {
 			store.setState({ secret: null });
@@ -145,7 +132,7 @@ export function createTokensVm(api: typeof tokensApi) {
 			});
 		},
 		setTags(id: number, tags: Tag[]) {
-			++revision;
+			seq.invalidate();
 			store.setState((s) => ({
 				loading: false,
 				tokens: s.tokens.map((item) => (item.id === id ? { ...item, tags } : item)),

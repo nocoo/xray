@@ -17,17 +17,18 @@ import type { Group } from "@/api/groups";
 import * as groupsApi from "@/api/groups";
 import * as watchlistsApi from "@/api/watchlists";
 import { useCreateDialogs } from "@/components/dialogs/create-dialogs-context";
-import { RenameDialog } from "@/components/dialogs/rename-dialog";
+import { NameDialog } from "@/components/dialogs/name-dialog";
 import { InlineAction } from "@/components/inline-action";
-import { useBreadcrumbs } from "@/components/layout/breadcrumbs-context";
+import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { CardsSkeleton, RowsSkeleton } from "@/components/loading-skeletons";
 import { SectionLabel } from "@/components/section-label";
 import { cn, getAvatarColor } from "@/lib/utils";
+import { resolveIcon } from "@/lib/watchlist-icons";
 import { createGroupsVm } from "@/viewmodels/groups-vm";
 import { useVm } from "@/viewmodels/use-vm";
 
 export function GroupsPage() {
-	const { setBreadcrumbs } = useBreadcrumbs();
+	usePageBreadcrumbs([{ label: "Groups" }]);
 	const { openCreateGroup, openAddMember, listVersion, notifyListsChanged } = useCreateDialogs();
 	const [searchParams, setSearchParams] = useSearchParams();
 	const vm = useMemo(
@@ -48,11 +49,6 @@ export function GroupsPage() {
 	const [renameTarget, setRenameTarget] = useState<Group | null>(null);
 	const [deleteTarget, setDeleteTarget] = useState<Group | null>(null);
 	const [deleteBusy, setDeleteBusy] = useState(false);
-
-	useEffect(() => {
-		setBreadcrumbs([{ label: "Groups" }]);
-		return () => setBreadcrumbs([]);
-	}, [setBreadcrumbs]);
 
 	useEffect(() => {
 		const raw = searchParams.get("id");
@@ -159,52 +155,55 @@ export function GroupsPage() {
 				</LayerCard>
 			)}
 			<ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-				{s.groups.map((g) => (
-					<li key={g.id}>
-						<LayerCard className="animate-fade-up">
-							<Button
-								type="button"
-								variant="ghost"
-								onClick={() => selectGroup(g.id)}
-								aria-pressed={s.selectedId === g.id}
-								className="h-auto w-full items-center justify-start gap-3 p-0 text-left"
-							>
-								<div
-									className={cn(
-										"flex h-10 w-10 items-center justify-center rounded-lg",
-										getAvatarColor(g.name),
-									)}
+				{s.groups.map((g) => {
+					const GroupIcon = resolveIcon(g.icon);
+					return (
+						<li key={g.id}>
+							<LayerCard className="animate-fade-up">
+								<Button
+									type="button"
+									variant="ghost"
+									onClick={() => selectGroup(g.id)}
+									aria-pressed={s.selectedId === g.id}
+									className="h-auto w-full items-center justify-start gap-3 p-0 text-left"
 								>
-									<Users className="h-5 w-5 text-white" strokeWidth={1.5} />
-								</div>
-								<div className="min-w-0 flex-1">
-									<p className="truncate text-sm font-medium">{g.name}</p>
-									<p className="text-xs text-basalt-muted-foreground">{g.memberCount} members</p>
-								</div>
-								{s.selectedId === g.id && (
-									<Check className="h-4 w-4 shrink-0" aria-hidden="true" strokeWidth={1.5} />
-								)}
-							</Button>
-						</LayerCard>
-						<div className="mt-2 flex justify-end gap-1">
-							<InlineAction
-								aria-label={`Rename ${g.name}`}
-								title="Rename group"
-								onClick={() => setRenameTarget(g)}
-							>
-								<Pencil aria-hidden="true" />
-							</InlineAction>
-							<InlineAction
-								destructive
-								aria-label={`Delete ${g.name}`}
-								title="Delete group"
-								onClick={() => setDeleteTarget(g)}
-							>
-								<Trash2 aria-hidden="true" />
-							</InlineAction>
-						</div>
-					</li>
-				))}
+									<div
+										className={cn(
+											"flex h-10 w-10 items-center justify-center rounded-lg",
+											getAvatarColor(g.name),
+										)}
+									>
+										<GroupIcon className="h-5 w-5 text-white" strokeWidth={1.5} />
+									</div>
+									<div className="min-w-0 flex-1">
+										<p className="truncate text-sm font-medium">{g.name}</p>
+										<p className="text-xs text-basalt-muted-foreground">{g.memberCount} members</p>
+									</div>
+									{s.selectedId === g.id && (
+										<Check className="h-4 w-4 shrink-0" aria-hidden="true" strokeWidth={1.5} />
+									)}
+								</Button>
+							</LayerCard>
+							<div className="mt-2 flex justify-end gap-1">
+								<InlineAction
+									aria-label={`Rename ${g.name}`}
+									title="Rename group"
+									onClick={() => setRenameTarget(g)}
+								>
+									<Pencil aria-hidden="true" />
+								</InlineAction>
+								<InlineAction
+									destructive
+									aria-label={`Delete ${g.name}`}
+									title="Delete group"
+									onClick={() => setDeleteTarget(g)}
+								>
+									<Trash2 aria-hidden="true" />
+								</InlineAction>
+							</div>
+						</li>
+					);
+				})}
 			</ul>
 
 			<ConfirmDialog
@@ -220,7 +219,7 @@ export function GroupsPage() {
 				onConfirm={() => void onDelete()}
 			/>
 
-			<RenameDialog
+			<NameDialog
 				open={renameTarget != null}
 				onOpenChange={(o) => {
 					if (!o) setRenameTarget(null);
@@ -228,9 +227,10 @@ export function GroupsPage() {
 				title="Rename group"
 				initialName={renameTarget?.name ?? ""}
 				onSubmit={async (name) => {
-					if (!renameTarget) return;
+					if (!renameTarget) return false;
 					await vm.rename(renameTarget.id, name);
 					notifyListsChanged();
+					return true;
 				}}
 			/>
 
@@ -269,7 +269,7 @@ export function GroupsPage() {
 								{s.members.map((m) => (
 									<li
 										key={m.id}
-										className="flex items-center justify-between rounded-md bg-basalt-bright px-3 py-2 text-sm"
+										className="flex items-center justify-between rounded-md bg-basalt-muted/40 px-3 py-2 text-sm"
 									>
 										<span>
 											<span className="text-basalt-muted-foreground">{m.sourceType}</span> · @

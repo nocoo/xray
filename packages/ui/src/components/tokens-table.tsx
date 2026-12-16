@@ -119,6 +119,8 @@ export function TokensTable({
 	loading,
 	busy,
 	tagsVm,
+	showAccess = true,
+	empty,
 	onTags,
 	onRename,
 	onRevoke,
@@ -129,6 +131,8 @@ export function TokensTable({
 	loading: boolean;
 	busy: boolean;
 	tagsVm: TagsVm;
+	showAccess?: boolean;
+	empty?: React.ReactNode;
 	onTags: (id: number, tags: Tag[]) => void;
 	onRename: (token: ManagedToken, event: MouseEvent<HTMLButtonElement>) => void;
 	onRevoke: (token: ManagedToken, event: MouseEvent<HTMLButtonElement>) => void;
@@ -192,9 +196,11 @@ export function TokensTable({
 								</div>
 							</div>
 						</div>
-						<div className="@min-[36rem]/tokens:hidden">
-							<TokenAccess token={token} compact sources={sources} />
-						</div>
+						{showAccess && (
+							<div className="@min-[36rem]/tokens:hidden">
+								<TokenAccess token={token} compact sources={sources} />
+							</div>
+						)}
 						{channel && (
 							<div className="hidden @min-[48rem]/tokens:block @min-[60rem]/tokens:hidden">
 								{assignment(token)}
@@ -319,10 +325,18 @@ export function TokensTable({
 	return (
 		<div className="@container/tokens">
 			<DataTable
-				aria-label={`${kind === "query" ? "Query" : kind === "channel" ? "Channel" : "Watchlist"} tokens`}
+				aria-label={
+					showAccess
+						? `${kind === "query" ? "Query" : kind === "channel" ? "Channel" : "Watchlist"} tokens`
+						: "Push tokens"
+				}
 				loading={loading}
+				empty={empty}
 				data={tokens}
-				columns={columns.filter((column) => column.id !== "tags" || kind === "channel")}
+				columns={columns.filter(
+					(column) =>
+						(column.id !== "tags" || kind === "channel") && (column.id !== "access" || showAccess),
+				)}
 				edge="attached"
 				getRowId={(token) => String(token.id)}
 				className="table-fixed"

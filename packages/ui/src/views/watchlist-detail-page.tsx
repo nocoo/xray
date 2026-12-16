@@ -20,11 +20,12 @@ import * as aiApi from "@/api/ai";
 import type { Member } from "@/api/watchlists";
 import * as watchlistsApi from "@/api/watchlists";
 import { CustomItemCard } from "@/components/cards/custom-item-card";
+import { type LightboxMediaItem, MediaLightbox } from "@/components/cards/media-lightbox";
 import { MemberCard } from "@/components/cards/member-card";
 import { TweetCard } from "@/components/cards/tweet-card";
 import { useCreateDialogs } from "@/components/dialogs/create-dialogs-context";
-import { EditMemberDialog } from "@/components/dialogs/edit-member-dialog";
-import { useBreadcrumbs } from "@/components/layout/breadcrumbs-context";
+import { MemberDialog } from "@/components/dialogs/member-dialog";
+import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { PageAside } from "@/components/layout/page-aside";
 import { CardsSkeleton, RowsSkeleton } from "@/components/loading-skeletons";
 import { PostsColumnsPages } from "@/components/posts-columns-pages";
@@ -46,9 +47,9 @@ import {
 export function WatchlistDetailPage() {
 	const { id } = useParams();
 	const watchlistId = Number(id);
-	const { setBreadcrumbs } = useBreadcrumbs();
 	const { openAddMember } = useCreateDialogs();
 	const [editMember, setEditMember] = useState<Member | null>(null);
+	const [lightboxMedia, setLightboxMedia] = useState<LightboxMediaItem | null>(null);
 	const [panel, setPanel] = useState<"settings" | "activity" | null>(null);
 	useRestoreDialogFocus(panel != null);
 	const isMobile = useIsMobile();
@@ -80,13 +81,10 @@ export function WatchlistDetailPage() {
 		void vm.load();
 	}, [vm]);
 
-	useEffect(() => {
-		setBreadcrumbs([
-			{ label: "Watchlists", href: "/watchlist" },
-			{ label: s.wl?.name ?? `#${watchlistId}` },
-		]);
-		return () => setBreadcrumbs([]);
-	}, [setBreadcrumbs, s.wl?.name, watchlistId]);
+	usePageBreadcrumbs([
+		{ label: "Watchlists", href: "/watchlist" },
+		{ label: s.wl?.name ?? `#${watchlistId}` },
+	]);
 
 	useEffect(() => {
 		if (s.activeTab !== "posts" || !s.nextCursor) return;
@@ -364,7 +362,8 @@ export function WatchlistDetailPage() {
 										/>
 									</LayerCard>
 								)}
-								<EditMemberDialog
+								<MemberDialog
+									mode="edit"
 									open={editMember != null}
 									onOpenChange={(o) => {
 										if (!o) setEditMember(null);
@@ -460,6 +459,7 @@ export function WatchlistDetailPage() {
 															: undefined
 													}
 													onTranslated={(result) => vm.onItemTranslated(item.id, result)}
+													onOpenMedia={setLightboxMedia}
 												/>
 											</div>
 										);
@@ -498,6 +498,7 @@ export function WatchlistDetailPage() {
 				{usePushDock ? null : dock}
 			</div>
 			{usePushDock ? <PageAside open={panel != null}>{dock}</PageAside> : null}
+			<MediaLightbox media={lightboxMedia} onClose={() => setLightboxMedia(null)} />
 		</>
 	);
 }

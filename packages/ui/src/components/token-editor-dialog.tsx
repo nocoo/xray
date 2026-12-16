@@ -26,18 +26,22 @@ import { QueryTokenAccessFields } from "./query-token-access";
 export function TokenEditorDialog({
 	vm,
 	editing,
+	fixedChannel,
 	onClose,
 	onRestoreFocus,
 }: {
 	vm: ReturnType<typeof createTokensVm>;
 	editing: ManagedToken | null;
+	fixedChannel?: { id: number; name: string };
 	onClose: () => void;
 	onRestoreFocus: () => void;
 }) {
 	const state = useVm(vm);
-	const [kind, setKind] = useState<TokenKind>(editing ? "query" : "watchlist");
+	const [kind, setKind] = useState<TokenKind>(
+		fixedChannel ? "channel" : editing ? "query" : "watchlist",
+	);
 	const [label, setLabel] = useState(editing?.label ?? "");
-	const [channelId, setChannelId] = useState("");
+	const [channelId, setChannelId] = useState(fixedChannel ? String(fixedChannel.id) : "");
 	const initialAccess: QueryTokenAccess = editing?.queryAccess ?? {
 		mode: "all",
 		watchlistIds: [],
@@ -45,7 +49,8 @@ export function TokenEditorDialog({
 	};
 	const [access, setAccess] = useState(initialAccess);
 	const secretInput = useRef<HTMLInputElement>(null);
-	const selectedChannel = state.channels.find((channel) => channel.id === Number(channelId));
+	const selectedChannel =
+		fixedChannel ?? state.channels.find((channel) => channel.id === Number(channelId));
 	const count = access.watchlistIds.length + access.channelIds.length;
 	const invalidAccess =
 		kind === "query" && access.mode === "selected" && (count === 0 || count > 100);
@@ -54,8 +59,8 @@ export function TokenEditorDialog({
 			(!state.secret &&
 				(label !== (editing?.label ?? "") ||
 					JSON.stringify(access) !== JSON.stringify(initialAccess) ||
-					channelId !== "" ||
-					(!editing && kind !== "watchlist"))),
+					(!fixedChannel && channelId !== "") ||
+					(!editing && !fixedChannel && kind !== "watchlist"))),
 	);
 	useEffect(() => {
 		if (state.secret) secretInput.current?.focus();
@@ -84,7 +89,13 @@ export function TokenEditorDialog({
 			>
 				<DialogHeader>
 					<DialogTitle>
-						{state.secret ? "Token created" : editing ? "Edit query token" : "Create token"}
+						{state.secret
+							? "Token created"
+							: editing
+								? "Edit query token"
+								: fixedChannel
+									? "Create push token"
+									: "Create token"}
 					</DialogTitle>
 					{(state.secret || editing) && (
 						<DialogDescription>
@@ -134,7 +145,7 @@ export function TokenEditorDialog({
 								placeholder="Daily research agent"
 							/>
 						</Field>
-						{!editing && (
+						{!editing && !fixedChannel && (
 							<Field
 								label="Token type"
 								htmlFor="token-type"
@@ -156,7 +167,7 @@ export function TokenEditorDialog({
 								</Select>
 							</Field>
 						)}
-						{kind === "channel" && (
+						{kind === "channel" && !fixedChannel && (
 							<Field
 								label="Channel"
 								htmlFor="token-channel"

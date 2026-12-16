@@ -1,5 +1,6 @@
 import { Button, Field, Input, LayerCard } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
+import { DataTable, type DataTableColumn } from "@nocoo/basalt/components/data-table";
 import {
 	Dialog,
 	DialogContent,
@@ -9,16 +10,6 @@ import {
 	DialogTrigger,
 } from "@nocoo/basalt/components/dialog";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { Skeleton } from "@nocoo/basalt/components/skeleton";
-import { StatCard, StatGrid } from "@nocoo/basalt/components/stat-card";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@nocoo/basalt/components/table";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import {
 	ArrowDown,
@@ -32,21 +23,22 @@ import {
 	RefreshCw,
 	Settings,
 } from "@nocoo/basalt/icons";
+import type { Channel } from "@xray/shared";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useChannels } from "@/components/channels-context";
 import { InlineAction } from "@/components/inline-action";
-import { useBreadcrumbs } from "@/components/layout/breadcrumbs-context";
-import { TableSkeleton } from "@/components/loading-skeletons";
+import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { SectionLabel } from "@/components/section-label";
+import { StatsRow } from "@/components/stats-row";
 import { TagLabels } from "@/components/tag-labels";
 import { useUnsavedDraft } from "@/hooks/use-unsaved-draft";
 import { useVm } from "@/viewmodels/use-vm";
 
 export function ChannelsManagePage() {
+	usePageBreadcrumbs([{ label: "Channels" }]);
 	const vm = useChannels();
 	const state = useVm(vm);
-	const { setBreadcrumbs } = useBreadcrumbs();
 	const [search, setSearch] = useSearchParams();
 	const navigate = useNavigate();
 	const [query, setQuery] = useState("");
@@ -60,10 +52,8 @@ export function ChannelsManagePage() {
 			.includes(query.trim().toLocaleLowerCase()),
 	);
 	useEffect(() => {
-		setBreadcrumbs([{ label: "Channels" }]);
 		void vm.loadChannels();
-		return () => setBreadcrumbs([]);
-	}, [setBreadcrumbs, vm]);
+	}, [vm]);
 
 	function setCreating(open: boolean) {
 		if (state.busy) return;
@@ -75,6 +65,106 @@ export function ChannelsManagePage() {
 			return next;
 		});
 	}
+
+	const columns: DataTableColumn<Channel>[] = [
+		{
+			id: "channel",
+			header: "Channel",
+			sortable: false,
+			wrap: true,
+			cellClassName: "w-full max-w-0",
+			accessor: (channel) => (
+				<>
+					<Link
+						to={`/channels/${channel.id}`}
+						className="block truncate font-medium hover:underline"
+						title={channel.name}
+					>
+						{channel.name}
+					</Link>
+					<TagLabels tags={channel.tags} />
+					{channel.description && (
+						<p
+							className="mt-1 truncate text-xs text-basalt-muted-foreground"
+							title={channel.description}
+						>
+							{channel.description}
+						</p>
+					)}
+					<p className="mt-1 text-xs text-basalt-muted-foreground md:hidden">
+						{channel.articleCount} reports · {channel.activeKeyCount} tokens
+					</p>
+				</>
+			),
+		},
+		{
+			id: "reports",
+			header: "Reports",
+			sortable: false,
+			textAlign: "end",
+			headerClassName: "hidden md:table-cell",
+			cellClassName: "hidden tabular-nums md:table-cell",
+			accessor: (channel) => channel.articleCount,
+		},
+		{
+			id: "tokens",
+			header: "Tokens",
+			sortable: false,
+			textAlign: "end",
+			headerClassName: "hidden lg:table-cell",
+			cellClassName: "hidden tabular-nums lg:table-cell",
+			accessor: (channel) => channel.activeKeyCount,
+		},
+		{
+			id: "latest",
+			header: "Latest report",
+			sortable: false,
+			headerClassName: "hidden xl:table-cell",
+			cellClassName: "hidden whitespace-nowrap text-basalt-muted-foreground xl:table-cell",
+			accessor: (channel) => channel.latestReportDate ?? "No reports",
+		},
+		{
+			id: "actions",
+			header: "Actions",
+			sortable: false,
+			textAlign: "end",
+			headerClassName: "w-px whitespace-nowrap",
+			accessor: (channel) => {
+				const index = state.channels.findIndex((item) => item.id === channel.id);
+				return (
+					<div className="grid grid-cols-2 justify-end gap-1 sm:flex sm:items-center">
+						<InlineAction
+							aria-label={`Move ${channel.name} up`}
+							title="Move up in sidebar"
+							disabled={state.busy || state.catalogLoading || index === 0}
+							onClick={() => void vm.move(channel.id, -1)}
+						>
+							<ArrowUp aria-hidden="true" />
+						</InlineAction>
+						<InlineAction
+							aria-label={`Move ${channel.name} down`}
+							title="Move down in sidebar"
+							disabled={state.busy || state.catalogLoading || index === state.channels.length - 1}
+							onClick={() => void vm.move(channel.id, 1)}
+						>
+							<ArrowDown aria-hidden="true" />
+						</InlineAction>
+						<InlineAction asChild aria-label={`Read ${channel.name}`} title="Read reports">
+							<Link to={`/channels/${channel.id}`}>
+								<BookOpen aria-hidden="true" />
+							</Link>
+						</InlineAction>
+						<InlineAction asChild aria-label={`Manage ${channel.name}`} title="Channel settings">
+							<Link to={`/channels/${channel.id}/settings`}>
+								<Settings aria-hidden="true" />
+							</Link>
+						</InlineAction>
+					</div>
+				);
+			},
+		},
+	];
+
 	return (
 		<Dialog open={creating} onOpenChange={setCreating}>
 			<div className="space-y-basalt-layout-lg">
@@ -104,8 +194,11 @@ export function ChannelsManagePage() {
 					}
 				/>
 				{!creating && state.error && <Banner tone="danger" size="sm" description={state.error} />}
-				<StatGrid columns={3} className="grid-cols-3 gap-2 sm:gap-3">
-					{[
+				<StatsRow
+					columns={3}
+					gridClassName="grid-cols-3 gap-2 sm:gap-3"
+					loading={state.catalogLoading && !state.channels.length}
+					items={[
 						{ label: "Channels", value: state.channels.length, icon: Radio },
 						{
 							label: "Reports",
@@ -117,24 +210,9 @@ export function ChannelsManagePage() {
 							value: state.channels.reduce((total, channel) => total + channel.activeKeyCount, 0),
 							icon: KeyRound,
 						},
-					].map((stat) => (
-						<StatCard
-							key={stat.label}
-							label={stat.label}
-							value={stat.value}
-							icon={<stat.icon aria-hidden="true" strokeWidth={1.5} />}
-							iconColor="hidden text-basalt-muted-foreground sm:block"
-							className="bg-basalt-bright! p-3 sm:p-4 [&_[data-slot=stat-card-heading]]:gap-2 [&_[data-slot=stat-card-value]]:text-xl sm:[&_[data-slot=stat-card-value]]:text-4xl"
-							status={
-								state.catalogLoading && !state.channels.length ? (
-									<span role="status" aria-label={`Loading ${stat.label.toLowerCase()}`}>
-										<Skeleton className="h-6 w-10" />
-									</span>
-								) : undefined
-							}
-						/>
-					))}
-				</StatGrid>
+					]}
+					cardClassName="[&_[data-slot=stat-card-heading]]:gap-2 sm:[&_[data-slot=stat-card-value]]:text-4xl"
+				/>
 				<DialogContent size="lg" disablePointerDismissal aria-describedby={undefined}>
 					<DialogHeader>
 						<DialogTitle>New channel</DialogTitle>
@@ -207,125 +285,20 @@ export function ChannelsManagePage() {
 							onChange={(event) => setQuery(event.target.value)}
 						/>
 					</LayerCard.Header>
-					{state.catalogLoading && !state.channels.length ? (
-						<TableSkeleton
-							label="Loading channels"
-							columns={[
-								{ label: "Channel", className: "px-4 w-full" },
-								{ label: "Reports", className: "px-4 hidden md:table-cell" },
-								{ label: "Tokens", className: "px-4 hidden lg:table-cell" },
-								{ label: "Latest report", className: "px-4 hidden xl:table-cell" },
-								{ label: "Actions", className: "px-4 text-right" },
-							]}
-						/>
-					) : !channels.length ? (
-						<LayerCard.Empty
-							icon={<Radio className="h-6 w-6" aria-hidden="true" strokeWidth={1.5} />}
-							title={query ? "No matching channels" : "No channels yet"}
-						/>
-					) : (
-						<Table
-							aria-label="Channels"
-							className="[&_tr>:first-child]:ps-basalt-table-edge [&_tr>:last-child]:pe-basalt-table-edge"
-						>
-							<TableHeader>
-								<TableRow>
-									<TableHead>Channel</TableHead>
-									<TableHead textAlign="end" className="hidden md:table-cell">
-										Reports
-									</TableHead>
-									<TableHead textAlign="end" className="hidden lg:table-cell">
-										Tokens
-									</TableHead>
-									<TableHead className="hidden xl:table-cell">Latest report</TableHead>
-									<TableHead textAlign="end" className="w-px whitespace-nowrap">
-										Actions
-									</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{channels.map((channel) => {
-									const index = state.channels.findIndex((item) => item.id === channel.id);
-									return (
-										<TableRow key={channel.id} data-channel-id={channel.id}>
-											<TableCell className="w-full max-w-0">
-												<Link
-													to={`/channels/${channel.id}`}
-													className="block truncate font-medium hover:underline"
-													title={channel.name}
-												>
-													{channel.name}
-												</Link>
-												<TagLabels tags={channel.tags} />
-												{channel.description && (
-													<p
-														className="mt-1 truncate text-xs text-basalt-muted-foreground"
-														title={channel.description}
-													>
-														{channel.description}
-													</p>
-												)}
-												<p className="mt-1 text-xs text-basalt-muted-foreground md:hidden">
-													{channel.articleCount} reports · {channel.activeKeyCount} tokens
-												</p>
-											</TableCell>
-											<TableCell textAlign="end" className="hidden tabular-nums md:table-cell">
-												{channel.articleCount}
-											</TableCell>
-											<TableCell textAlign="end" className="hidden tabular-nums lg:table-cell">
-												{channel.activeKeyCount}
-											</TableCell>
-											<TableCell className="hidden whitespace-nowrap text-basalt-muted-foreground xl:table-cell">
-												{channel.latestReportDate ?? "No reports"}
-											</TableCell>
-											<TableCell textAlign="end">
-												<div className="grid grid-cols-2 justify-end gap-1 sm:flex sm:items-center">
-													<InlineAction
-														aria-label={`Move ${channel.name} up`}
-														title="Move up in sidebar"
-														disabled={state.busy || state.catalogLoading || index === 0}
-														onClick={() => void vm.move(channel.id, -1)}
-													>
-														<ArrowUp aria-hidden="true" />
-													</InlineAction>
-													<InlineAction
-														aria-label={`Move ${channel.name} down`}
-														title="Move down in sidebar"
-														disabled={
-															state.busy ||
-															state.catalogLoading ||
-															index === state.channels.length - 1
-														}
-														onClick={() => void vm.move(channel.id, 1)}
-													>
-														<ArrowDown aria-hidden="true" />
-													</InlineAction>
-													<InlineAction
-														asChild
-														aria-label={`Read ${channel.name}`}
-														title="Read reports"
-													>
-														<Link to={`/channels/${channel.id}`}>
-															<BookOpen aria-hidden="true" />
-														</Link>
-													</InlineAction>
-													<InlineAction
-														asChild
-														aria-label={`Manage ${channel.name}`}
-														title="Channel settings"
-													>
-														<Link to={`/channels/${channel.id}/settings`}>
-															<Settings aria-hidden="true" />
-														</Link>
-													</InlineAction>
-												</div>
-											</TableCell>
-										</TableRow>
-									);
-								})}
-							</TableBody>
-						</Table>
-					)}
+					<DataTable
+						aria-label="Channels"
+						loading={state.catalogLoading && !state.channels.length}
+						data={channels}
+						columns={columns}
+						edge="attached"
+						getRowId={(channel) => String(channel.id)}
+						empty={
+							<LayerCard.Empty
+								icon={<Radio className="h-6 w-6" aria-hidden="true" strokeWidth={1.5} />}
+								title={query ? "No matching channels" : "No channels yet"}
+							/>
+						}
+					/>
 				</LayerCard>
 			</div>
 		</Dialog>

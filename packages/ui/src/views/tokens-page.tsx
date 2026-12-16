@@ -7,8 +7,6 @@ import {
 } from "@nocoo/basalt/components/collapsible";
 import { InputGroup } from "@nocoo/basalt/components/input-group";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { Skeleton } from "@nocoo/basalt/components/skeleton";
-import { StatCard, StatGrid } from "@nocoo/basalt/components/stat-card";
 import {
 	BookOpen,
 	Eye,
@@ -21,18 +19,18 @@ import {
 } from "@nocoo/basalt/icons";
 import type { ManagedToken, TokenKind } from "@xray/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
-import * as tagsApi from "@/api/tags";
 import * as tokensApi from "@/api/tokens";
 import { useChannels } from "@/components/channels-context";
 import { CopyTextButton } from "@/components/copy-text-button";
-import { useBreadcrumbs } from "@/components/layout/breadcrumbs-context";
+import { NameDialog } from "@/components/dialogs/name-dialog";
+import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { SectionLabel } from "@/components/section-label";
+import { StatsRow } from "@/components/stats-row";
+import { useTags } from "@/components/tags-context";
 import { TokenEditorDialog } from "@/components/token-editor-dialog";
-import { TokenRenameDialog } from "@/components/token-rename-dialog";
 import { TokensTable } from "@/components/tokens-table";
 import { ingestBase } from "@/lib/environment";
 import { tokenAgentGuide } from "@/lib/token-agent-guide";
-import { createTagsVm } from "@/viewmodels/tags-vm";
 import { createTokensVm, filterTokens } from "@/viewmodels/tokens-vm";
 import { useVm } from "@/viewmodels/use-vm";
 
@@ -67,11 +65,11 @@ const sections = [
 }[];
 
 export function TokensPage() {
+	usePageBreadcrumbs([{ label: "Tokens" }]);
 	const vm = useMemo(() => createTokensVm(tokensApi), []);
-	const tagsVm = useMemo(() => createTagsVm(tagsApi), []);
+	const tagsVm = useTags();
 	const channelsVm = useChannels();
 	const state = useVm(vm);
-	const { setBreadcrumbs } = useBreadcrumbs();
 	const [query, setQuery] = useState("");
 	const [creating, setCreating] = useState(false);
 	const [editing, setEditing] = useState<ManagedToken | null>(null);
@@ -79,14 +77,11 @@ export function TokensPage() {
 	const createButton = useRef<HTMLButtonElement>(null);
 	const actionButton = useRef<HTMLButtonElement | null>(null);
 	useEffect(() => {
-		setBreadcrumbs([{ label: "Tokens" }]);
 		void vm.load();
-		void tagsVm.load();
 		return () => {
 			vm.clearSecret();
-			setBreadcrumbs([]);
 		};
-	}, [vm, tagsVm, setBreadcrumbs]);
+	}, [vm]);
 	const sources = new Map([
 		...state.watchlists.map((source) => [`watchlist:${source.id}`, source.name] as const),
 		...state.channels.map((source) => [`channel:${source.id}`, source.name] as const),
@@ -156,19 +151,18 @@ export function TokensPage() {
 					</div>
 				}
 			/>
-			<StatGrid columns={3} className="grid-cols-3 sm:grid-cols-3">
-				{sections.map((section) => (
-					<StatCard
-						key={section.kind}
-						label={section.label}
-						value={state.tokens.filter((token) => token.kind === section.kind).length}
-						icon={<section.icon aria-hidden="true" strokeWidth={1.5} />}
-						iconColor={`hidden xl:block ${section.tone}`}
-						className="bg-basalt-bright! max-sm:p-3 max-sm:[&_[data-slot=stat-card-heading]]:min-h-basalt-control-lg max-sm:[&_[data-slot=stat-card-heading]_p]:text-xs max-sm:[&_[data-slot=stat-card-value]]:text-2xl"
-						status={state.loading && !state.tokens.length ? <Skeleton /> : undefined}
-					/>
-				))}
-			</StatGrid>
+			<StatsRow
+				columns={3}
+				gridClassName="grid-cols-3 sm:grid-cols-3"
+				loading={state.loading && !state.tokens.length}
+				items={sections.map((section) => ({
+					label: section.label,
+					value: state.tokens.filter((token) => token.kind === section.kind).length,
+					icon: section.icon,
+					iconColor: `hidden xl:block ${section.tone}`,
+				}))}
+				cardClassName="max-sm:[&_[data-slot=stat-card-heading]]:min-h-basalt-control-lg"
+			/>
 			{state.error && !creating && !editing && !revoking && (
 				<Banner role="alert" tone="danger" size="sm" description={state.error} />
 			)}
@@ -268,13 +262,20 @@ export function TokensPage() {
 				/>
 			)}
 			{editing && editing.kind !== "query" && (
-				<TokenRenameDialog
+				<NameDialog
 					key={editing.id}
-					label={editing.label}
+					title="Rename token"
+					description="Existing reports keep their source label."
+					fieldLabel="Token name"
+					submitLabel="Save name"
+					maxLength={64}
+					initialName={editing.label}
 					busy={state.busy}
 					error={state.error}
-					onSave={(name) => vm.rename(editing, name)}
-					onClose={closeEditor}
+					onSubmit={(name) => vm.rename(editing, name)}
+					onOpenChange={(open) => {
+						if (!open) closeEditor();
+					}}
 					onRestoreFocus={restoreFocus}
 				/>
 			)}

@@ -1,4 +1,4 @@
-import type { Channel, ChannelArticle, ChannelKey } from "@xray/shared";
+import type { Channel, ChannelArticle } from "@xray/shared";
 import { describe, expect, test, vi } from "vitest";
 import { createChannelsVm } from "./channels-vm";
 
@@ -29,15 +29,6 @@ const article: ChannelArticle = {
 	createdAtMs: 1,
 	markdown: "## Hello",
 };
-const key: ChannelKey = {
-	tags: [],
-	id: 3,
-	channelId: 1,
-	label: "Agent",
-	tokenPrefix: "prefix",
-	createdAtMs: 1,
-	lastUsedAtMs: null,
-};
 function setup() {
 	const api = {
 		markArticleRead: vi.fn().mockResolvedValue({ read: true }),
@@ -51,12 +42,8 @@ function setup() {
 		fetchArticle: vi.fn().mockResolvedValue(article),
 		updateArticle: vi.fn().mockResolvedValue({ ...article, title: "Edited" }),
 		deleteArticle: vi.fn().mockResolvedValue({ deleted: true }),
-		fetchChannelKeys: vi.fn().mockResolvedValue([key]),
-		createChannelKey: vi.fn().mockResolvedValue({ ...key, id: 4, token: "one-time" }),
-		renameChannelKey: vi.fn().mockResolvedValue({ updated: true }),
-		revokeChannelKey: vi.fn().mockResolvedValue({ revoked: true }),
 	};
-	return { api, vm: createChannelsVm(api) };
+	return { api, vm: createChannelsVm(api as unknown as Parameters<typeof createChannelsVm>[0]) };
 }
 function deferred<T>() {
 	let resolve!: (value: T) => void;
@@ -149,58 +136,6 @@ describe("channels VM", () => {
 		expect(vm.getState()).toMatchObject({ article, articleLoading: false, error: "missing" });
 		await vm.selectArticle(0, 0);
 		expect(vm.getState()).toMatchObject({ article: null, articleLoading: false });
-	});
-	test("keys are active metadata only; plaintext disappears on close and revocation", async () => {
-		const { vm, api } = setup();
-		await vm.manage(1);
-		expect(vm.getState().keys).toEqual([key]);
-		await vm.createKey(" Agent ");
-		expect(api.createChannelKey).toHaveBeenCalledWith(1, "Agent");
-		expect(vm.getState().token).toBe("one-time");
-		expect(vm.getState().keys[1]).not.toHaveProperty("token");
-		await vm.revoke(3);
-		expect(vm.getState().keys.map((k) => k.id)).toEqual([4]);
-		expect(vm.getState().token).toBeNull();
-		await vm.manage(0);
-		expect(vm.getState()).toMatchObject({ keys: [], token: null, managerId: 0 });
-		api.fetchChannelKeys.mockRejectedValue(Error("keys"));
-		await vm.manage(1);
-		expect(vm.getState().error).toBe("keys");
-	});
-	test("leaving settings invalidates key list, create and revoke responses, and serializes mutations", async () => {
-		const { vm, api } = setup();
-		const slow = deferred<ChannelKey[]>();
-		api.fetchChannelKeys.mockReturnValueOnce(slow.promise);
-		const opening = vm.manage(1);
-		await vm.manage(0);
-		slow.resolve([key]);
-		await opening;
-		expect(vm.getState().keys).toEqual([]);
-		const failure = deferred<never>();
-		api.fetchChannelKeys.mockReturnValueOnce(failure.promise);
-		const failed = vm.manage(1);
-		await vm.manage(0);
-		failure.reject(Error("late"));
-		await failed;
-		expect(vm.getState().error).toBeNull();
-		await vm.manage(1);
-		const issue = deferred<ChannelKey & { token: string }>();
-		api.createChannelKey.mockReturnValueOnce(issue.promise);
-		const creating = vm.createKey("Agent");
-		expect(await vm.create("duplicate", "")).toBeUndefined();
-		expect(api.createChannel).not.toHaveBeenCalled();
-		await vm.manage(0);
-		issue.resolve({ ...key, token: "secret" });
-		await creating;
-		expect(vm.getState().token).toBeNull();
-		await vm.manage(1);
-		const revoke = deferred<{ revoked: true }>();
-		api.revokeChannelKey.mockReturnValueOnce(revoke.promise);
-		const revoking = vm.revoke(3);
-		await vm.manage(0);
-		revoke.resolve({ revoked: true });
-		await revoking;
-		expect(vm.getState().keys).toEqual([]);
 	});
 });
 
@@ -336,30 +271,22 @@ test("moves adjacent channels using server order, guards boundaries and preserve
 	expect(api.reorderChannels).toHaveBeenLastCalledWith([1, 9]);
 });
 
-test("deletion clears matching reader and manager state and invalidates all their pending responses", async () => {
+test("deletion clears matching reader state and invalidates pending responses", async () => {
 	const { vm, api } = setup();
 	const other = { ...channel, id: 9 };
-	vm.setState({ channels: [channel, other], token: "secret" });
+	vm.setState({ channels: [channel, other] });
 	const catalog = deferred<Channel[]>();
 	const list = deferred<{ items: ChannelArticle[]; nextCursor: null }>();
 	const detail = deferred<ChannelArticle>();
-	const keys = deferred<ChannelKey[]>();
 	api.fetchChannels.mockReturnValueOnce(catalog.promise);
 	api.fetchArticles.mockReturnValueOnce(list.promise);
 	api.fetchArticle.mockReturnValueOnce(detail.promise);
-	api.fetchChannelKeys.mockReturnValueOnce(keys.promise);
-	const requests = [
-		vm.loadChannels(),
-		vm.loadArticles(1, "q=today"),
-		vm.selectArticle(1, 2),
-		vm.manage(1),
-	];
+	const requests = [vm.loadChannels(), vm.loadArticles(1, "q=today"), vm.selectArticle(1, 2)];
 	expect(await vm.remove(1)).toBe(true);
 	expect(api.deleteChannel).toHaveBeenCalledWith(1);
 	catalog.resolve([channel, other]);
 	list.resolve({ items: [article], nextCursor: null });
 	detail.resolve(article);
-	keys.resolve([key]);
 	await Promise.all(requests);
 	expect(vm.getState()).toMatchObject({
 		channels: [other],
@@ -372,27 +299,20 @@ test("deletion clears matching reader and manager state and invalidates all thei
 		loading: false,
 		article: null,
 		articleLoading: false,
-		managerId: 0,
-		keys: [],
-		token: null,
-		keysLoading: false,
 		busy: false,
 	});
 });
 
-test("deleting an unrelated channel preserves the active reader and manager", async () => {
+test("deleting an unrelated channel preserves the active reader", async () => {
 	const { vm } = setup();
 	await vm.loadArticles(1, "q=today");
 	await vm.selectArticle(1, 2);
-	await vm.manage(1);
 	await vm.remove(9);
 	expect(vm.getState()).toMatchObject({
 		channelId: 1,
 		filterQuery: "q=today",
 		items: [article],
 		article,
-		managerId: 1,
-		keys: [key],
 	});
 });
 
@@ -409,48 +329,6 @@ test("deletion clears retained old content while preserving a new channel's pend
 	await selecting;
 	expect(vm.getState()).toMatchObject({ article: next, articleLoading: false });
 });
-
-test("key mutations wait for a valid loaded manager, and latest key requests own loading", async () => {
-	const { vm, api } = setup();
-	await vm.createKey("Agent");
-	await vm.revoke(3);
-	const old = deferred<ChannelKey[]>();
-	const latest = deferred<ChannelKey[]>();
-	api.fetchChannelKeys.mockReturnValueOnce(old.promise).mockReturnValueOnce(latest.promise);
-	const first = vm.manage(1);
-	await vm.createKey("Agent");
-	await vm.revoke(3);
-	expect(api.createChannelKey).not.toHaveBeenCalled();
-	expect(api.revokeChannelKey).not.toHaveBeenCalled();
-	const second = vm.manage(9);
-	old.resolve([key]);
-	await first;
-	expect(vm.getState()).toMatchObject({ managerId: 9, keys: [], keysLoading: true });
-	latest.resolve([{ ...key, channelId: 9 }]);
-	await second;
-	expect(vm.getState()).toMatchObject({ keys: [{ ...key, channelId: 9 }], keysLoading: false });
-});
-
-test.each(["createKey", "revoke"] as const)(
-	"%s errors belong only to the requesting settings page",
-	async (operation) => {
-		const { vm, api } = setup();
-		await vm.manage(1);
-		const failure = deferred<never>();
-		if (operation === "createKey") api.createChannelKey.mockReturnValueOnce(failure.promise);
-		else api.revokeChannelKey.mockReturnValueOnce(failure.promise);
-		const mutation = operation === "createKey" ? vm.createKey("Agent") : vm.revoke(3);
-		await vm.manage(9);
-		failure.reject(Error("stale mutation"));
-		await mutation;
-		expect(vm.getState()).toMatchObject({ error: null, busy: false, managerId: 9 });
-		api.createChannelKey.mockRejectedValue(Error("current mutation"));
-		api.revokeChannelKey.mockRejectedValue(Error("current mutation"));
-		if (operation === "createKey") await vm.createKey("Agent");
-		else await vm.revoke(3);
-		expect(vm.getState()).toMatchObject({ error: "current mutation", busy: false });
-	},
-);
 
 const editInput = { title: "Edited", report_date: "2026-09-22", markdown: "# Updated" };
 
@@ -694,37 +572,5 @@ test("a pending read acknowledgement preserves edits and a deleted article", asy
 		await selected;
 		if (deleted) expect(vm.getState().article).toBeNull();
 		else expect(vm.getState().article).toMatchObject({ title: "Edited", isRead: true });
-	}
-});
-
-test("channel token renames validate input and preserve unrelated keys", async () => {
-	const { api, vm } = setup();
-	expect(vm.renameKey(3, "New")).toBeUndefined();
-	await vm.manage(1);
-	vm.setState({ keys: [key, { ...key, id: 9, label: "Other" }] });
-	expect(await vm.renameKey(3, " New ")).toBe(true);
-	expect(api.renameChannelKey).toHaveBeenCalledWith(1, 3, "New");
-	expect(vm.getState().keys.map((item) => item.label)).toEqual(["New", "Other"]);
-	expect(await vm.renameKey(3, " ")).toBeUndefined();
-	expect(vm.getState().error).toContain("1 and 64");
-	api.renameChannelKey.mockRejectedValueOnce(new Error("Offline"));
-	await vm.renameKey(3, "Next");
-	expect(vm.getState().error).toBe("Offline");
-	vm.setState({ keysLoading: true });
-	expect(vm.renameKey(3, "New")).toBeUndefined();
-});
-
-test("channel token renames ignore completions and failures after changing channel", async () => {
-	for (const fail of [false, true]) {
-		const { api, vm } = setup();
-		await vm.manage(1);
-		const pending = deferred<{ updated: true }>();
-		api.renameChannelKey.mockReturnValueOnce(pending.promise);
-		const rename = vm.renameKey(3, "Late");
-		await vm.manage(0);
-		if (fail) pending.reject(new Error("Old error"));
-		else pending.resolve({ updated: true });
-		await rename;
-		expect(vm.getState()).toMatchObject({ keys: [], error: null, busy: false });
 	}
 });

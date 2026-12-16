@@ -3,21 +3,24 @@ import {
 	AvatarFallback,
 	AvatarImage,
 	Sidebar as BasaltSidebar,
-	Button,
+	SidebarBrand,
 	SidebarFooter,
 	SidebarGroup,
 	SidebarHeader,
+	SidebarIconItem,
 	SidebarItem,
 	SidebarNav,
+	SidebarToggle,
 	SidebarUser,
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
 } from "@nocoo/basalt";
-import { PanelLeft, Plus } from "@nocoo/basalt/icons";
+import { useSidebar } from "@nocoo/basalt/components/sidebar";
+import { Plus } from "@nocoo/basalt/icons";
 import { XRAY_VERSION } from "@xray/shared";
 import { useCallback, useEffect, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { fetchGroups, type Group } from "@/api/groups";
 import { fetchWatchlists, type Watchlist } from "@/api/watchlists";
 import { useChannels } from "@/components/channels-context";
@@ -71,30 +74,6 @@ function useSidebarGroups(listVersion: number) {
 	return { groups };
 }
 
-function XrayMark() {
-	return <img src="/logo-24.png" alt="X-Ray" width={20} height={20} className="h-5 w-5 shrink-0" />;
-}
-
-function navItemClass(active: boolean, className?: string) {
-	return cn(
-		"flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-normal transition-colors",
-		active
-			? "bg-basalt-accent text-basalt-foreground"
-			: "text-basalt-muted-foreground hover:bg-basalt-accent hover:text-basalt-foreground",
-		className,
-	);
-}
-
-function navIconClass(active: boolean, className?: string) {
-	return cn(
-		"relative flex h-10 w-10 items-center justify-center rounded-lg transition-colors",
-		active
-			? "bg-basalt-accent text-basalt-foreground"
-			: "text-basalt-muted-foreground hover:bg-basalt-accent hover:text-basalt-foreground",
-		className,
-	);
-}
-
 function EntityNavItem({
 	href,
 	name,
@@ -116,12 +95,7 @@ function EntityNavItem({
 			(pathname === href.split("?")[0] && search.includes(href.split("?")[1] ?? ""))
 		: isActivePath(pathname, href);
 	return (
-		<Link
-			to={href}
-			aria-current={active ? "page" : undefined}
-			data-nav-label={name}
-			className={navItemClass(active, "py-2")}
-		>
+		<SidebarItem href={href} active={active} data-nav-label={name}>
 			<div
 				className={cn(
 					"flex h-5 w-5 shrink-0 items-center justify-center rounded",
@@ -132,14 +106,14 @@ function EntityNavItem({
 			</div>
 			<span className="flex-1 truncate text-left">{name}</span>
 			{unread && <UnreadDot />}
-		</Link>
+		</SidebarItem>
 	);
 }
 
 function NewEntityItem({ label, onClick }: { label: string; onClick: () => void }) {
 	return (
-		<SidebarItem onClick={onClick} className="py-2 text-basalt-muted-foreground/60">
-			<div className="flex h-5 w-5 items-center justify-center rounded border border-dashed border-basalt-muted-foreground/30">
+		<SidebarItem onClick={onClick} className="text-basalt-muted-foreground/70">
+			<div className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-dashed border-basalt-muted-foreground/30">
 				<Plus className="h-3 w-3" strokeWidth={2} />
 			</div>
 			<span className="flex-1 text-left">{label}</span>
@@ -147,7 +121,14 @@ function NewEntityItem({ label, onClick }: { label: string; onClick: () => void 
 	);
 }
 
-export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+export function Sidebar({
+	inDrawer = false,
+	onDismiss,
+}: {
+	inDrawer?: boolean;
+	onDismiss?: () => void;
+}) {
+	const { collapsed } = useSidebar();
 	const { pathname, search } = useLocation();
 	const channelsVm = useChannels();
 	const { channels } = useVm(channelsVm);
@@ -168,161 +149,132 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
 		</Avatar>
 	);
 
-	const sidebarHeader = collapsed ? (
-		<SidebarHeader>
-			<XrayMark />
-		</SidebarHeader>
-	) : (
-		<SidebarHeader>
-			<div className="flex w-full items-center justify-between">
-				<div className="flex min-w-0 items-center gap-basalt-space-lg">
-					<XrayMark />
-					<span className="truncate text-lg font-semibold text-basalt-foreground md:text-xl">
-						X-Ray
-					</span>
-					<span className="shrink-0 rounded-md bg-basalt-secondary px-basalt-space-md py-basalt-space-xs text-basalt-xs leading-none font-medium text-basalt-muted-foreground">
-						v{XRAY_VERSION}
-					</span>
-				</div>
-				<Button variant="ghost" size="icon" onClick={onToggle} aria-label="Collapse sidebar">
-					<PanelLeft aria-hidden="true" strokeWidth={1.5} />
-				</Button>
-			</div>
-		</SidebarHeader>
-	);
-
-	const sidebarNav = collapsed ? (
-		<SidebarNav className="w-full items-center gap-1 pt-1">
-			{flatItems.map((item: UiNavItem) => (
-				<Tooltip key={item.href} delayDuration={0}>
-					<TooltipTrigger asChild>
-						<Link
-							to={item.href}
-							aria-label={item.label}
-							aria-current={isActivePath(pathname, item.href) ? "page" : undefined}
-							data-nav-label={item.label}
-							className={navIconClass(isActivePath(pathname, item.href), "self-center")}
-						>
-							<item.icon className="h-4 w-4" strokeWidth={1.5} />
-							{item.href === "/channels" && channels.some((channel) => channel.hasUnread) && (
-								<span className="absolute right-1 top-1">
-									<UnreadDot />
-								</span>
-							)}
-						</Link>
-					</TooltipTrigger>
-					<TooltipContent side="right" sideOffset={8}>
-						{item.label}
-					</TooltipContent>
-				</Tooltip>
-			))}
-		</SidebarNav>
-	) : (
-		<SidebarNav className="pt-1" data-testid="sidebar-nav">
-			{navGroups.map((group) => {
-				if (group.dynamic === "watchlists") {
-					return (
-						<SidebarGroup key={group.label} label={group.label} defaultOpen={group.defaultOpen}>
-							{watchlists.map((wl) => (
-								<EntityNavItem
-									key={wl.id}
-									href={`/watchlist/${wl.id}`}
-									name={wl.name}
-									icon={wl.icon}
-									pathname={pathname}
-								/>
-							))}
-							<NewEntityItem label="New watchlist" onClick={openCreateWatchlist} />
-						</SidebarGroup>
-					);
-				}
-				if (group.dynamic === "channels") {
-					return (
-						<SidebarGroup key={group.label} label={group.label} defaultOpen={group.defaultOpen}>
-							{channels.map((channel) => (
-								<EntityNavItem
-									key={channel.id}
-									href={`/channels/${channel.id}`}
-									name={channel.name}
-									unread={channel.hasUnread}
-									icon="radio"
-									pathname={pathname}
-								/>
-							))}
-							<NewEntityItem label="New channel" onClick={() => void navigate("/channels?new=1")} />
-						</SidebarGroup>
-					);
-				}
-				if (group.dynamic === "groups") {
-					return (
-						<SidebarGroup key={group.label} label={group.label} defaultOpen={group.defaultOpen}>
-							{entityGroups.map((g) => (
-								<EntityNavItem
-									key={g.id}
-									href={`/groups?id=${g.id}`}
-									name={g.name}
-									icon={g.icon}
-									pathname={pathname}
-									search={search}
-								/>
-							))}
-							<NewEntityItem label="New group" onClick={openCreateGroup} />
-						</SidebarGroup>
-					);
-				}
-				return (
-					<SidebarGroup key={group.label} label={group.label} defaultOpen={group.defaultOpen}>
-						{group.items.map((item) => (
-							<Link
-								key={item.href}
-								to={item.href}
-								aria-current={isActivePath(pathname, item.href) ? "page" : undefined}
-								data-nav-label={item.label}
-								className={navItemClass(isActivePath(pathname, item.href))}
-							>
-								<item.icon className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-								<span className="flex-1 truncate text-left">{item.label}</span>
-							</Link>
-						))}
-					</SidebarGroup>
-				);
-			})}
-		</SidebarNav>
-	);
-
-	const sidebarFooter = collapsed ? (
-		<SidebarFooter>
-			<Tooltip delayDuration={0}>
-				<TooltipTrigger asChild>
-					<span className="inline-flex">{avatar}</span>
-				</TooltipTrigger>
-				<TooltipContent side="right" sideOffset={8}>
-					{user.name}
-				</TooltipContent>
-			</Tooltip>
-		</SidebarFooter>
-	) : (
-		<SidebarFooter>
-			<SidebarUser name={user.name} email={user.email} avatar={avatar} />
-		</SidebarFooter>
-	);
-
 	return (
-		<BasaltSidebar collapsed={collapsed} aria-label="Main navigation" data-testid="app-sidebar">
-			{sidebarHeader}
-			{collapsed ? (
-				<Button
-					variant="ghost"
-					size="icon"
-					className="mb-basalt-space-sm self-center"
-					onClick={onToggle}
-					aria-label="Expand sidebar"
-				>
-					<PanelLeft aria-hidden="true" strokeWidth={1.5} />
-				</Button>
-			) : null}
-			{sidebarNav}
-			{sidebarFooter}
+		<BasaltSidebar resizable={!inDrawer} aria-label="Main navigation" data-testid="app-sidebar">
+			<SidebarHeader>
+				<SidebarBrand
+					logo={<img src="/logo-24.png" alt="X-Ray" />}
+					name="X-Ray"
+					version={`v${XRAY_VERSION}`}
+					action={
+						<SidebarToggle
+							mode={inDrawer ? "dismiss" : "toggle"}
+							onDismiss={onDismiss}
+							dismissLabel="Collapse sidebar"
+						/>
+					}
+				/>
+			</SidebarHeader>
+
+			{collapsed && !inDrawer && (
+				<div className="flex justify-center pb-1">
+					<SidebarToggle mode="toggle" />
+				</div>
+			)}
+
+			{collapsed && !inDrawer ? (
+				<SidebarNav className="items-center gap-1 pt-1">
+					{flatItems.map((item: UiNavItem) => (
+						<Tooltip key={item.href} delayDuration={0}>
+							<TooltipTrigger asChild>
+								<SidebarIconItem
+									href={item.href}
+									active={isActivePath(pathname, item.href)}
+									aria-label={item.label}
+									data-nav-label={item.label}
+								>
+									<item.icon aria-hidden="true" strokeWidth={1.5} />
+									{item.href === "/channels" && channels.some((channel) => channel.hasUnread) && (
+										<span className="absolute right-1 top-1">
+											<UnreadDot />
+										</span>
+									)}
+								</SidebarIconItem>
+							</TooltipTrigger>
+							<TooltipContent side="right" sideOffset={8}>
+								{item.label}
+							</TooltipContent>
+						</Tooltip>
+					))}
+				</SidebarNav>
+			) : (
+				<SidebarNav className="pt-1" data-testid="sidebar-nav">
+					{navGroups.map((group) => {
+						if (group.dynamic === "watchlists") {
+							return (
+								<SidebarGroup key={group.label} label={group.label} defaultOpen={group.defaultOpen}>
+									{watchlists.map((wl) => (
+										<EntityNavItem
+											key={wl.id}
+											href={`/watchlist/${wl.id}`}
+											name={wl.name}
+											icon={wl.icon}
+											pathname={pathname}
+										/>
+									))}
+									<NewEntityItem label="New watchlist" onClick={openCreateWatchlist} />
+								</SidebarGroup>
+							);
+						}
+						if (group.dynamic === "channels") {
+							return (
+								<SidebarGroup key={group.label} label={group.label} defaultOpen={group.defaultOpen}>
+									{channels.map((channel) => (
+										<EntityNavItem
+											key={channel.id}
+											href={`/channels/${channel.id}`}
+											name={channel.name}
+											unread={channel.hasUnread}
+											icon="radio"
+											pathname={pathname}
+										/>
+									))}
+									<NewEntityItem
+										label="New channel"
+										onClick={() => void navigate("/channels?new=1")}
+									/>
+								</SidebarGroup>
+							);
+						}
+						if (group.dynamic === "groups") {
+							return (
+								<SidebarGroup key={group.label} label={group.label} defaultOpen={group.defaultOpen}>
+									{entityGroups.map((g) => (
+										<EntityNavItem
+											key={g.id}
+											href={`/groups?id=${g.id}`}
+											name={g.name}
+											icon={g.icon}
+											pathname={pathname}
+											search={search}
+										/>
+									))}
+									<NewEntityItem label="New group" onClick={openCreateGroup} />
+								</SidebarGroup>
+							);
+						}
+						return (
+							<SidebarGroup key={group.label} label={group.label} defaultOpen={group.defaultOpen}>
+								{group.items.map((item) => (
+									<SidebarItem
+										key={item.href}
+										href={item.href}
+										active={isActivePath(pathname, item.href)}
+										data-nav-label={item.label}
+									>
+										<item.icon aria-hidden="true" strokeWidth={1.5} />
+										<span className="flex-1 truncate text-left">{item.label}</span>
+									</SidebarItem>
+								))}
+							</SidebarGroup>
+						);
+					})}
+				</SidebarNav>
+			)}
+
+			<SidebarFooter>
+				<SidebarUser name={user.name} email={user.email} avatar={avatar} />
+			</SidebarFooter>
 		</BasaltSidebar>
 	);
 }

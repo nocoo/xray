@@ -3,7 +3,7 @@ import { Skeleton } from "@nocoo/basalt/components/skeleton";
 
 export function StatSkeleton() {
 	return (
-		<LayerCard className="bg-basalt-bright!">
+		<LayerCard>
 			<div className="flex items-center justify-between">
 				<Skeleton className="h-3" width="40%" />
 				<Skeleton className="h-4" style={{ width: "calc(var(--spacing) * 4)" }} />

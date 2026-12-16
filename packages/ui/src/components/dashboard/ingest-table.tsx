@@ -36,7 +36,7 @@ function Metric({
 
 export function IngestTable({ logs }: { logs: IngestLog[] }) {
 	if (logs.length === 0) {
-		return <Empty title="No ingest activity yet." />;
+		return <Empty className="py-8" title="No ingest activity yet." />;
 	}
 
 	return (

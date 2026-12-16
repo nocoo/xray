@@ -1,5 +1,5 @@
 import type { Watchlist } from "@/api/watchlists";
-import { createStore, errMsg } from "./store";
+import { createSequencer, createStore, runSequenced } from "./store";
 
 export type WatchlistsApi = {
 	fetchWatchlists: () => Promise<Watchlist[]>;
@@ -17,17 +17,18 @@ export function createWatchlistsVm(api: WatchlistsApi) {
 		loading: false,
 		error: null,
 	});
+	const seq = createSequencer();
 
 	return {
 		...store,
 		async load() {
 			store.setState({ loading: true, error: null });
-			try {
-				const watchlists = await api.fetchWatchlists();
-				store.setState({ watchlists, loading: false });
-			} catch (e) {
-				store.setState({ error: errMsg(e), loading: false });
-			}
+			await runSequenced(
+				seq,
+				api.fetchWatchlists,
+				(watchlists) => store.setState({ watchlists, loading: false }),
+				(error) => store.setState({ error, loading: false }),
+			);
 		},
 	};
 }

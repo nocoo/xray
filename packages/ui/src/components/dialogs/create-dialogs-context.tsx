@@ -1,7 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
-import { AddMemberDialog, type AddMemberTarget } from "@/components/dialogs/add-member-dialog";
-import { CreateGroupDialog } from "@/components/dialogs/create-group-dialog";
-import { CreateWatchlistDialog } from "@/components/dialogs/create-watchlist-dialog";
+import { CreateEntityDialog } from "@/components/dialogs/create-entity-dialog";
+import { type AddMemberTarget, MemberDialog } from "@/components/dialogs/member-dialog";
 
 type CreateDialogsApi = {
 	openCreateWatchlist: () => void;
@@ -47,24 +46,27 @@ export function CreateDialogsProvider({ children }: { children: ReactNode }) {
 	return (
 		<CreateDialogsContext.Provider value={api}>
 			{children}
-			<CreateWatchlistDialog
+			<CreateEntityDialog
+				kind="watchlist"
 				open={watchlistOpen}
 				onOpenChange={setWatchlistOpen}
 				onCreated={notifyListsChanged}
 			/>
-			<CreateGroupDialog
+			<CreateEntityDialog
+				kind="group"
 				open={groupOpen}
 				onOpenChange={setGroupOpen}
 				onCreated={notifyListsChanged}
 			/>
-			<AddMemberDialog
+			<MemberDialog
+				mode="add"
 				open={memberOpen}
 				onOpenChange={(o) => {
 					setMemberOpen(o);
 					if (!o) setMemberTarget(null);
 				}}
 				target={memberTarget}
-				onAdded={() => {
+				onSaved={() => {
 					memberCb?.();
 					notifyListsChanged();
 				}}

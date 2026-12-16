@@ -1,4 +1,4 @@
-import type { SourceType } from "@xray/shared";
+import type { SourceType, XMedia, XTweet, XUser } from "@xray/shared";
 import type { TranslateResult } from "@/api/ai";
 import type { IngestLog, Member, TimelineItem, Watchlist } from "@/api/watchlists";
 import { POST_TEXT_CLAMP_LINES } from "@/lib/expandable-text";
@@ -56,39 +56,9 @@ export type WatchlistDetailState = {
 	settingsError: string | null;
 };
 
-type PayloadTweet = {
-	id?: string;
-	text?: string;
-	author_id?: string;
-	created_at?: string;
-	lang?: string;
-	public_metrics?: {
-		retweet_count?: number;
-		like_count?: number;
-		reply_count?: number;
-		quote_count?: number;
-		impression_count?: number;
-		bookmark_count?: number;
-	};
-	attachments?: { media_keys?: string[] };
-	referenced_tweets?: Array<{ type?: string; id?: string }>;
-};
-
-type PayloadMedia = {
-	media_key?: string;
-	type?: string;
-	url?: string;
-	preview_image_url?: string;
-};
-
-type PayloadUser = {
-	id?: string;
-	username?: string;
-	name?: string;
-	profile_image_url?: string;
-	verified?: boolean;
-	public_metrics?: { followers_count?: number };
-};
+type PayloadTweet = Partial<XTweet>;
+type PayloadMedia = Partial<Omit<XMedia, "type">> & { type?: string };
+type PayloadUser = Partial<XUser>;
 
 /** Prefer post `created_at` (RFC3339); never fall back to ingest/collection time here. */
 function postCreatedAtIso(item: TimelineItem, tweetCreatedAt?: string): string {
