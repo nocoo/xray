@@ -35,7 +35,7 @@ Xray 是一个内容监测与阅读工具。你可以把账号分成关注列表
 
 ## 开发
 
-项目使用 Bun workspace，`packageManager` 指定 Bun 1.3.14。安装 Bun 后，从仓库根目录执行：
+项目使用 Bun workspace，`packageManager` 指定 Bun 1.4.0。安装 Bun 后，从仓库根目录执行：
 
 ```bash
 git clone https://github.com/nocoo/xray.git
