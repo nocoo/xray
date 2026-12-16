@@ -553,3 +553,7 @@ not rename itself, and the `gate` job in `quality-slots.yml` must be named
 renamed from `z1-gate` to `gate` to match that contract; the displayed check
 name is unchanged. Bumping base-ci now fails the release test until the
 contract is re-audited.
+
+## 2026-12-16 - Deleting .gitleaks.toml broke pre-push and CI secret scans
+
+Commit `9818dc8` removed `.gitleaks.toml` during dead-code cleanup, which broke `gitleaks detect` in `.husky/pre-push` and CI `G1: Secrets` on test fixtures and `.alma-snapshots/`. Always run `gitleaks detect --no-banner --source .` before deleting root dotfiles or allowlist configurations.
