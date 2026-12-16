@@ -39,7 +39,7 @@ If cwd is wrong, `cd` to repo root first. All commands below assume repo root.
 ## 1. What the script does (do not reimplement)
 
 ```
-resolve graph (members file OR browser API)
+resolve graph (GET /api/v1/ingest/graph, optional --members-file override)
   → unique x.com handles
   → twitter user-posts (paced; default 60m spread)
   → .cache/twitter-cli/raw/<handle>.json
@@ -81,7 +81,6 @@ XRAY_WINDOW_HOURS=24
 | ------------------- | --------- | ------------------------------------------------------------------------------------------------------------------- |
 | `XRAY_PUSH_TOKEN`   | **Yes**   | Graph read + push write (same token)                                                                                |
 | `XRAY_INGEST_BASE`  | **Yes**   | Prod `https://xray-ingest.worker.hexly.ai` or the current local descriptor `ingestBase`. Graph and push share this. |
-| `XRAY_MEMBERS_FILE` | Optional  | Override only if the file exists; default is token graph                                                            |
 | `XRAY_WINDOW_HOURS` | Optional  | Default 24                                                                                                          |
 
 Load into the shell (every run):
@@ -98,7 +97,7 @@ test -n "${XRAY_INGEST_BASE:-}" && echo "XRAY_INGEST_BASE=$XRAY_INGEST_BASE" || 
 ### 2.2 Mint a **production** token
 
 1. Open **https://xray.hexly.ai** → sign in (Cloudflare Access + app session).
-2. **Settings → Push tokens** → create with a label (e.g. `cli-refresh` / `cron-refresh`).
+2. **Tokens** → create a Watchlist Push token with a label (e.g. `cli-refresh` / `cron-refresh`).
 3. UI returns the **full secret once** (`xray_pt_…`). Copy immediately.
 4. Write/update `~/.config/xray/push.env`:
 
@@ -136,10 +135,10 @@ only when the user explicitly requests a producer operation.
 
 ## 3. Graph source (which watchlists / which ids)
 
-Script resolution order (target after XR-29):
+Script resolution order:
 
-1. If **`--members-file` / `XRAY_MEMBERS_FILE` exists on disk** → use file (override).
-2. Else `GET {XRAY_INGEST_BASE}/api/v1/ingest/graph` with `XRAY_PUSH_TOKEN`.
+1. `GET {XRAY_INGEST_BASE}/api/v1/ingest/graph` with `XRAY_PUSH_TOKEN` (required).
+2. If **`--members-file` exists on disk** → override graph with file.
 3. Else → error (missing token or graph 401/403).
 
 Do not call browser `/api/watchlists` or require `XRAY_CF_AUTHORIZATION`.
@@ -414,7 +413,7 @@ bun run refresh:watchlists -- 2>&1 | tee -a "$LOG_DIR/refresh-$(date -u +%Y%m%dT
 | Wrong/empty posts on a named WL                 | Snapshot **id** mismatch — re-export graph from **that** env |
 | Mass 429                                        | Prod: use default spread only; wait; do not tighten delay    |
 | exit 3 lock                                     | Wait for other run; check no crashed holder still alive      |
-| `config/members.json` overrides token graph     | Expected if `XRAY_MEMBERS_FILE` points at an existing file   |
+| `--members-file PATH` overrides token graph     | Expected when `--members-file` points at an existing file    |
 | `jq` fails on full dry-run log                  | Stream is multi-line JSON + human lines, not NDJSON (§4.2)   |
 
 ---
@@ -459,7 +458,6 @@ bun run refresh:watchlists -- --cache-only
 bun run refresh:watchlists -- --from-cache
 bun run refresh:watchlists -- --refresh-mode incremental
 bun run refresh:watchlists -- --members-file /path/to.json
-bun run refresh:watchlists -- --ingest-base "$XRAY_INGEST_BASE"
 bun run refresh:watchlists -- --ingest-base "$XRAY_INGEST_BASE"
 bun run refresh:watchlists -- --window-hours 24 --max 20
 bun run refresh:watchlists -- --spread-window-min 60 --min-gap-ms 12000

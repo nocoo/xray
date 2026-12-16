@@ -88,7 +88,7 @@ bun run typecheck
 echo "━━━ lint (L1) ━━━"
 bun run lint
 
-echo "━━━ L1 unit + coverage (≥95% lines/funcs/branches) ━━━"
+echo "━━━ L1 unit + coverage (≥90/90/85/90) ━━━"
 bun run test:coverage
 
 echo "━━━ release gate unit tests ━━━"
