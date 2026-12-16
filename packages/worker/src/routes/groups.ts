@@ -1,4 +1,4 @@
-import { isSourceType, parseMemberImportText } from "@xray/shared";
+import { isSourceType } from "@xray/shared";
 import type { Context } from "hono";
 import {
 	jsonErr,
@@ -8,6 +8,7 @@ import {
 	parseMemberCreateBody,
 	requireUser,
 } from "../lib/http.js";
+import { parseMemberImportText } from "../lib/twitter-export.js";
 import {
 	addGroupMember,
 	bulkImportGroupMembers,

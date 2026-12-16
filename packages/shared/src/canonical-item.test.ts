@@ -161,7 +161,6 @@ describe("parseCanonicalItem", () => {
 					author_id: "u1",
 					created_at: "2026-08-10T12:00:00Z",
 					lang: "en",
-					possibly_sensitive: false,
 					public_metrics: { like_count: 5, retweet_count: 2 },
 					entities: {
 						urls: [
@@ -170,10 +169,8 @@ describe("parseCanonicalItem", () => {
 						mentions: [{ start: 19, end: 23, username: "bob", id: "u2" }],
 						hashtags: [{ start: 24, end: 27, tag: "ai" }],
 					},
-					attachments: { media_keys: ["m1"], poll_ids: ["p1"] },
+					attachments: { media_keys: ["m1"] },
 					referenced_tweets: [{ type: "quoted", id: "199" }],
-					note_tweet: { text: "long note" },
-					edit_history_tweet_ids: ["200"],
 				},
 				includes: {
 					tweets: [{ id: "199", text: "quoted post", author_id: "u2" }],
@@ -219,6 +216,133 @@ describe("parseCanonicalItem", () => {
 				created_at: "2026-08-10T12:00:00Z",
 				body: { kind: "custom", text: "x", tags: [""] },
 			}).ok,
+		).toBe(false);
+	});
+
+	test("rejects malformed author, tweet fields, includes, and custom title/tags", () => {
+		const baseX = (tweet: unknown, includes?: unknown) =>
+			parseCanonicalItem({
+				source_type: "x.com",
+				external_id: "1",
+				created_at: "2026-08-10T12:00:00Z",
+				body: { kind: "x.post", tweet, ...(includes !== undefined ? { includes } : {}) },
+			}).ok;
+		expect(
+			parseCanonicalItem({
+				source_type: "custom",
+				external_id: "c1",
+				created_at: "2026-08-10T12:00:00Z",
+				author: "bad",
+				body: { kind: "custom", text: "x" },
+			}).ok,
+		).toBe(false);
+		expect(
+			parseCanonicalItem({
+				source_type: "custom",
+				external_id: "c1",
+				created_at: "2026-08-10T12:00:00Z",
+				author: { id: " " },
+				body: { kind: "custom", text: "x" },
+			}).ok,
+		).toBe(false);
+		expect(
+			parseCanonicalItem({
+				source_type: "custom",
+				external_id: "c1",
+				created_at: "2026-08-10T12:00:00Z",
+				author: { username: 1 },
+				body: { kind: "custom", text: "x" },
+			}).ok,
+		).toBe(false);
+		expect(
+			parseCanonicalItem({
+				source_type: "custom",
+				external_id: "c1",
+				created_at: "2026-08-10T12:00:00Z",
+				author: { display_name: 1 },
+				body: { kind: "custom", text: "x" },
+			}).ok,
+		).toBe(false);
+		expect(
+			parseCanonicalItem({
+				source_type: "custom",
+				external_id: "c1",
+				created_at: "2026-08-10T12:00:00Z",
+				meta: "bad",
+				body: { kind: "custom", text: "x" },
+			}).ok,
+		).toBe(false);
+		expect(
+			parseCanonicalItem({
+				source_type: "custom",
+				external_id: "c1",
+				created_at: "2026-08-10T12:00:00Z",
+				body: null,
+			}).ok,
+		).toBe(false);
+		expect(
+			parseCanonicalItem({
+				source_type: "custom",
+				external_id: "c1",
+				created_at: "2026-08-10T12:00:00Z",
+				body: { kind: "custom", text: "x", title: 123 },
+			}).ok,
+		).toBe(false);
+		expect(
+			parseCanonicalItem({
+				source_type: "custom",
+				external_id: "c1",
+				created_at: "2026-08-10T12:00:00Z",
+				body: { kind: "custom", text: "x", tags: "bad" },
+			}).ok,
+		).toBe(false);
+		expect(baseX(null)).toBe(false);
+		expect(baseX({ id: " ", text: "x" })).toBe(false);
+		expect(baseX({ id: "1", text: "x", created_at: "bad" })).toBe(false);
+		expect(baseX({ id: "1", text: "x", author_id: 1 })).toBe(false);
+		expect(baseX({ id: "1", text: "x", lang: 1 })).toBe(false);
+		expect(baseX({ id: "1", text: "x", public_metrics: "bad" })).toBe(false);
+		expect(baseX({ id: "1", text: "x", public_metrics: { like_count: "bad" } })).toBe(false);
+		expect(baseX({ id: "1", text: "x", entities: "bad" })).toBe(false);
+		expect(baseX({ id: "1", text: "x", entities: { urls: [{ start: 0, end: 1, url: 1 }] } })).toBe(
+			false,
+		);
+		expect(
+			baseX({ id: "1", text: "x", entities: { mentions: [{ start: 0, end: 1, username: 1 }] } }),
+		).toBe(false);
+		expect(
+			baseX({ id: "1", text: "x", entities: { hashtags: [{ start: 0, end: 1, tag: 1 }] } }),
+		).toBe(false);
+		expect(baseX({ id: "1", text: "x", attachments: "bad" })).toBe(false);
+		expect(baseX({ id: "1", text: "x", attachments: { media_keys: [1] } })).toBe(false);
+		expect(baseX({ id: "1", text: "x", referenced_tweets: "bad" })).toBe(false);
+		expect(baseX({ id: "1", text: "x", referenced_tweets: [{ type: "bad", id: "2" }] })).toBe(
+			false,
+		);
+		expect(baseX({ id: "1", text: "x" }, "bad")).toBe(false);
+		expect(baseX({ id: "1", text: "x" }, { tweets: "bad" })).toBe(false);
+		expect(baseX({ id: "1", text: "x" }, { users: [null] })).toBe(false);
+		expect(
+			baseX(
+				{ id: "1", text: "x" },
+				{ users: [{ id: "1", name: "a", username: "a", verified: "yes" }] },
+			),
+		).toBe(false);
+		expect(
+			baseX(
+				{ id: "1", text: "x" },
+				{ users: [{ id: "1", name: "a", username: "a", profile_image_url: "http://x" }] },
+			),
+		).toBe(false);
+		expect(baseX({ id: "1", text: "x" }, { media: [{ media_key: "m", type: "bad" }] })).toBe(false);
+		expect(
+			baseX(
+				{ id: "1", text: "x" },
+				{ media: [{ media_key: "m", type: "photo", preview_image_url: "http://x" }] },
+			),
+		).toBe(false);
+		expect(
+			baseX({ id: "1", text: "x" }, { media: [{ media_key: "m", type: "photo", width: "bad" }] }),
 		).toBe(false);
 	});
 });

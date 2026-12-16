@@ -14,7 +14,7 @@ export default defineConfig({
 				"src/index.ts",
 				// Type-only boundary / DTOs (no runtime)
 				"src/dashboard.ts",
-				"src/x-timeline-source.ts",
+				"src/dtos.ts",
 			],
 			reporter: ["text", "json-summary"],
 			thresholds: {

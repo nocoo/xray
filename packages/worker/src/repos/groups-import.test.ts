@@ -1,5 +1,5 @@
-import { parseMemberImportText } from "@xray/shared";
 import { describe, expect, test } from "vitest";
+import { parseMemberImportText } from "../lib/twitter-export.js";
 import { createSqliteD1, seedUsers } from "../test/sqlite-d1.js";
 import {
 	addGroupMember,
