@@ -377,11 +377,6 @@ export function ChannelsPage() {
 								</SectionLabel>
 							</span>
 						}
-						description={
-							<span className="channel-description" title={channel?.description ?? undefined}>
-								{channel?.description || "Published reports."}
-							</span>
-						}
 						actions={
 							<>
 								<div className="channel-action-group flex items-center gap-2">

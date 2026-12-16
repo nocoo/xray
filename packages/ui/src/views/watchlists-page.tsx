@@ -52,7 +52,6 @@ export function WatchlistsPage() {
 						Watchlists
 					</SectionLabel>
 				}
-				description="Collections of X and custom sources."
 				actions={
 					<Button size="sm" type="button" onClick={openCreateWatchlist}>
 						<Plus className="h-4 w-4" />

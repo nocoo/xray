@@ -269,13 +269,6 @@ export function WatchlistDetailPage() {
 				>
 					<PageHeader
 						title={<SectionLabel icon={Eye}>{title}</SectionLabel>}
-						description={
-							s.wl
-								? `${s.wl.translateEnabled ? "Translate on" : "Translate off"}${
-										s.logs[0] ? ` · last +${s.logs[0].accepted}/${s.logs[0].attempted}` : ""
-									}`
-								: "Members and posts from your tracked sources."
-						}
 						actions={
 							<>
 								<TabsList aria-label="Watchlist view" className="shrink-0">
