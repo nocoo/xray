@@ -44,10 +44,12 @@ test("producer guides document distinct limits and endpoints", () => {
 		"POST /api/v1/ingest/push",
 		"1..50",
 		"CanonicalItem",
-		"bun run refresh:watchlists",
+		"apply_window_hours",
+		"source_type",
 		"per-item",
 	])
 		expect(watchlist).toContain(term);
+	expect(watchlist).not.toContain("twitter-cli");
 	const channel = tokenAgentGuide("channel", "https://xray-ingest.worker.hexly.ai");
 	for (const term of [
 		"XRAY_CHANNEL_TOKEN",

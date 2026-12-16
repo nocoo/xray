@@ -13,9 +13,9 @@
 
 ## What it does
 
-Xray is a content monitoring and reading tool. Organize accounts into watchlists, send content from a local collector or another producer, then read, translate, and save links from a shared timeline.
+Xray is a content monitoring and reading tool. Organize accounts into watchlists, push content from external producers via the ingest API, then read, translate, and save links from a shared timeline.
 
-The current app runs on Cloudflare Workers and D1, with Cloudflare Access protecting the browser host. Content arrives through a separate ingest host; the Worker does not periodically fetch X. The repository includes a local collector built around `twitter-cli`. Custom sources need their own producer that follows the ingest protocol.
+The current app runs on Cloudflare Workers and D1, with Cloudflare Access protecting the browser host. Content is written through a dedicated ingest API by external producers; the Worker itself does not schedule or fetch external feeds.
 
 ## Features
 
@@ -30,19 +30,8 @@ The current app runs on Cloudflare Workers and D1, with Cloudflare Access protec
 
 1. Open the [website](https://xray.hexly.ai) and sign in through Cloudflare Access with an allowed account.
 2. Create a watchlist and add members, or organize accounts in Groups and copy them over.
-3. Create a channel under Channels, then create named push tokens in its settings to submit Markdown reports. The full token is shown only when created. Watchlist producer tokens remain available through the browser-authenticated API; see the [producer runbook](09-local-producer-twitter-cli.md).
-4. Read the resulting timeline. Configure AI Settings for translation and Integrations → zhe.to for saving links.
-
-The local X collector requires macOS / Linux, Bun, Python 3 for `fcntl` process locking, an installed and authenticated `twitter-cli`, and an Xray Push token. Follow the [local producer guide](09-local-producer-twitter-cli.md), then run from the repository root:
-
-```bash
-bun run build:shared
-bun run refresh:watchlists -- --help
-bun run refresh:watchlists -- --dry-run
-bun run refresh:watchlists --
-```
-
-`--dry-run` still reads membership from the ingest service, but does not contact X or push content. A full run spreads account requests over 60 minutes by default. Results depend on login state, upstream rate limits, and available timeline data. Custom producers use `GET /api/v1/ingest/graph` and `POST /api/v1/ingest/push`; see the [data model and ingest protocol](03-data-model-and-ingest.md).
+3. Create Watchlist / Channel Push tokens on the Tokens page (or inside Channel Settings) for external producers. The full token is shown only once upon creation.
+4. External producers push items via `GET /api/v1/ingest/graph` + `POST /api/v1/ingest/push` (watchlists) or `POST /api/v1/ingest/articles` (channels); see the [data model and ingest protocol](03-data-model-and-ingest.md). Read incoming items in the app, and optionally configure AI Settings or Integrations → zhe.to.
 
 ## Development
 
@@ -94,8 +83,8 @@ A self-hosted deployment needs your own D1 database, browser and ingest domains,
 ```text
 packages/ui/        React pages, components, and viewmodels
 packages/worker/    Hono API, D1 repositories, and migrations
-packages/shared/    Content protocol, collector adapters, and shared types
-scripts/           Local collection and data migration tools
+packages/shared/    Content protocol, DTOs, and shared types
+scripts/           Environment, gate, and release tooling
 e2e/               Browser end-to-end tests
 ```
 
@@ -126,7 +115,7 @@ On 2026-09-27, the full native L2 suite passed 41 tests across six files with cl
 | --- | --- |
 | Web UI | React, Vite, React Router, Tailwind CSS, Recharts |
 | API and data | Hono, Cloudflare Workers, D1; Cloudflare Access authentication |
-| Collection | Bun / TypeScript scripts, twitter-cli adapter, Python process lock |
+| Ingest & query | Dedicated Ingest / Query HTTP APIs (Bearer token auth) |
 | Development and testing | Bun workspaces, Turborepo, Biome, Vitest, Playwright |
 
 ## Documentation
@@ -135,8 +124,8 @@ On 2026-09-27, the full native L2 suite passed 41 tests across six files with cl
 - [Architecture and environment configuration](02-architecture.md)
 - [Data model and ingest protocol](03-data-model-and-ingest.md)
 - [Feature reference](04-features.md)
-- [Local collection producer](09-local-producer-twitter-cli.md)
-- [Collection scheduling](10-refresh-schedule.md)
+- [Channels](11-channels.md)
+- [Query tokens](16-query-tokens.md)
 - [Local environments](12-local-environments.md)
 - [Environment fixtures](13-environment-fixtures.md)
 - [Changelog](../CHANGELOG.md)
