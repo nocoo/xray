@@ -401,7 +401,7 @@ export function WatchlistDetailPage() {
 								aria-busy={s.loading || s.loadingMore}
 								className={cn(
 									"min-h-0 flex-1 overflow-y-auto scroll-smooth",
-									"-mx-3 -mb-3 px-3 md:-mx-5 md:-mb-5 md:px-5",
+									"-mx-3 -mt-2 -mb-3 px-3 pt-2 scroll-pt-2 md:-mx-5 md:-mt-2 md:-mb-5 md:px-5 md:pt-2",
 									columnCount === 1 && "snap-y snap-proximity",
 								)}
 							>
