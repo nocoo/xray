@@ -130,7 +130,6 @@ export function GroupsPage() {
 						Groups
 					</SectionLabel>
 				}
-				description="Member groups you can copy into watchlists."
 				actions={
 					<Button size="sm" type="button" onClick={openCreateGroup}>
 						<Plus className="h-4 w-4" />
