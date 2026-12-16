@@ -2,6 +2,88 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.10
+
+### Changed
+
+- Override semver to ^7.8.6
+- Unify views, vms and basalt 3.6
+- Unify http, repos, runtime and tests
+- Slim boundaries, producer and scripts
+- Migrate unit suites to sqlite d1
+- Bump vite from 8.2.4 to 8.4.2
+- Bump esbuild from 0.28.1 to 0.28.2
+- Bump turbo from 2.11.13 to 2.11.14
+- Bump jose from 6.2.19 to 6.3.1
+- Migrate from wrangler to cf cli 1.0
+- Bump base-ci to v2026.26
+- Normalize agents.md and repo skills to v3
+- Bump wrangler 4.156.0 -> 4.171.0
+- Bump tailwind-merge 3.7.2 -> 3.7.3
+- Bump @playwright/test 1.65.1 -> 1.65.2
+- Bump @biomejs/biome 2.6.9 -> 2.6.10
+- Override ws to ^8.23.0 for GHSA-37g9-w4hg-h9qr (#692)
+- Bump tailwind-merge from 3.7.1 to 3.7.2 (#691)
+- Bump jose from 6.2.18 to 6.2.19 (#689)
+- Bump recharts from 3.11.0 to 3.11.3 (#685)
+- Bump @cloudflare/workers-types from 5.20261024.1 to 5.20261129.1 (#642)
+- Upgrade @nocoo/basalt to 3.6.3
+- Bump @vitest/coverage-v8 from 5.1.1 to 5.1.2 (#686)
+- Bump vitest from 5.1.1 to 5.1.2 (#687)
+- Bump react-router from 8.5.2 to 8.5.3 (#684)
+- Bump hono from 4.13.19 to 4.13.23 (#683)
+- Bump @types/react from 19.3.0 to 19.3.3 (#682)
+- Bump @biomejs/biome from 2.6.8 to 2.6.9 (#681)
+- Bump tailwind-merge from 3.7.0 to 3.7.1 (#676)
+- Bump jose from 6.2.13 to 6.2.18 (#649)
+- Enable PR concurrency cancellation and upgrade base-ci to v2026.25
+- Migrate to unified pipeline.yml (base-ci v2026.24)
+- Enable fullyParallel with 3 workers to balance L4 shards
+- Shard L4 E2E with 2 workers and decouple L3 from B1
+- Upgrade base-ci to v2026.20
+- Migrate release workflow to base-ci v2026.19 and production env
+- Reuse B1 build artifact in L3/L4, adopt setup-playwright, and pin base-ci v2026.18
+- Enable B1 build, deduplicate L1 tests, set 80% floor
+- Align workflows to base-ci v2026.17
+- Run workspace coverage gates concurrently in check-coverage
+- Upgrade @nocoo/basalt to 3.6.0
+- Exclude comments in base-ci mentions and extract quality check name
+- Derive release check name from workflows
+- Harden base-ci pin contract checks
+- Bump vitest to 5.1.1
+- Bump react-router to 8.5.2
+- Bump @vitest/coverage-v8 to 5.1.1
+- Bump recharts to 3.11.0
+- Bump @playwright/test to 1.65.1
+- Bump turbo to 2.11.13
+- Bump hono to 4.13.19
+- Bump @biomejs/biome to 2.6.8
+- Normalize AGENTS.md to system1 v2 standard
+
+### Fixed
+
+- Restore gitleaks config
+- Polish card scroll clip and group picker
+- Restore missing browser url import
+- Extract xray-build artifact into packages/ directory
+- Fail closed when gitleaks is missing in pre-commit
+- Keep channel reading surface on basalt-bright after 3.6.0 upgrade
+- Upgrade base-ci pin to v2026.16
+- Ensure reliable subprocess timeout in Linux Bun runtime
+- Fail closed on unverified CI in tag recovery command
+- Prevent follow-tags and signal-terminated scanner bypasses
+- Harden release tag creation against review findings
+- Gate release tags on successful CI
+
+### Removed
+
+- Remove retired twitter-cli producer
+- Fix p0 ui bugs and remove dead code
+- Remove subtitles on content pages
+- Remove coverage-padding and view render tests, enforce 90/85 thresholds
+- Remove legacy/v1, exclude ui/dev, and enforce 4-metric L1 guards
+- Drop webkit and trim redundant L4 E2E specs
+
 ## v2.8.9
 
 ### Fixed
