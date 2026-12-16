@@ -161,7 +161,7 @@ export function ArticleFiltersBar({
 									{tags.loading && !tags.tags.length ? (
 										<OptionsSkeleton label="Loading filter tags" />
 									) : tags.error ? (
-										<div role="alert" className="text-sm text-basalt-destructive">
+										<div role="alert" className="text-sm text-basalt-danger">
 											{tags.error}
 											<Button variant="ghost" size="sm" onClick={() => void tagsVm.load()}>
 												Retry

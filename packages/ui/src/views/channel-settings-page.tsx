@@ -504,7 +504,7 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 				actions={
 					<Button
 						variant="outline"
-						className="text-basalt-destructive"
+						className="text-basalt-danger"
 						disabled={state.busy}
 						onClick={(event) => {
 							event.currentTarget.focus();
@@ -552,7 +552,7 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 							Existing reports will remain.
 						</span>
 						{state.error && (
-							<span role="alert" className="mt-2 block text-basalt-destructive">
+							<span role="alert" className="mt-2 block text-basalt-danger">
 								{state.error}
 							</span>
 						)}
@@ -578,7 +578,7 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 							stop working. This cannot be undone.
 						</span>
 						{state.error && (
-							<span role="alert" className="mt-2 block text-basalt-destructive">
+							<span role="alert" className="mt-2 block text-basalt-danger">
 								{state.error}
 							</span>
 						)}

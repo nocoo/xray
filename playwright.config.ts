@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
-if (process.env.XRAY_E2E_MANAGED !== "1") throw new Error("Start the managed stack with bun run test:l3");
+if (process.env.XRAY_E2E_MANAGED !== "1")
+	throw new Error("Start the managed stack with bun run test:l3");
 export default defineConfig({
 	testDir: "./e2e",
 	testMatch: "*.pw.ts",
@@ -13,7 +14,5 @@ export default defineConfig({
 		trace: "retain-on-failure",
 		screenshot: "only-on-failure",
 	},
-	projects: [
-		{ name: "chromium", use: { browserName: "chromium" } },
-	],
+	projects: [{ name: "chromium", use: { browserName: "chromium" } }],
 });

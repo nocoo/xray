@@ -281,7 +281,7 @@ export function TagsSettings() {
 														kept.
 													</span>
 													{state.error && (
-														<span role="alert" className="mt-3 block text-basalt-destructive">
+														<span role="alert" className="mt-3 block text-basalt-danger">
 															{state.error}
 														</span>
 													)}

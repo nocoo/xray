@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
+import type { DashboardAggregates } from "@xray/shared";
 import { installExternalMedia } from "../fixtures/e2e";
 import { canonicalArticle, canonicalPost, FIXTURE_ANCHOR_MS } from "../fixtures/primitives";
-import type { DashboardAggregates } from "../packages/shared/src/dashboard";
 import { startLocalServer } from "../packages/ui/dev/local-server";
 
 const chartName = "Daily content by watchlists and channels";
@@ -166,7 +166,9 @@ test("dashboard counts real channel and watchlist submissions equally, including
 		await expect(page.getByRole("img", { name: /^Added \(24h\) 3 / })).toBeVisible();
 		const log = result.recentIngestLogs[0];
 		expect(log).toBeDefined();
-		const logTime = page.locator(`time[datetime="${new Date(log.createdAtMs).toISOString()}"]`).first();
+		const logTime = page
+			.locator(`time[datetime="${new Date(log.createdAtMs).toISOString()}"]`)
+			.first();
 		await expect(logTime).toContainText("just now");
 		await expect(
 			page.getByText("3 added · Watchlists 2 · Channels 1", { exact: true }),
@@ -184,7 +186,9 @@ test("dashboard counts real channel and watchlist submissions equally, including
 		const cells = chart.getByRole("row").last().getByRole("cell");
 		await expect(cells.nth(0)).toHaveText("2026-09-27");
 		await expect(cells.nth(1)).toHaveText("2");
-		await expect(cells.nth(2).getByRole("list", { name: "Channel breakdown" })).toHaveText("Dashboard reports: 1");
+		await expect(cells.nth(2).getByRole("list", { name: "Channel breakdown" })).toHaveText(
+			"Dashboard reports: 1",
+		);
 		await expect(cells.nth(3)).toHaveText("3");
 		await page.setViewportSize({ width: 320, height: 844 });
 		await expectFits(page);

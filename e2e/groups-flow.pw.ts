@@ -1,8 +1,10 @@
-import { installExternalMedia } from "../fixtures/e2e";
 import { expect, test } from "@playwright/test";
-import { BROWSER, WORKER, browserApiHeaders, requireWorker } from "./helpers";
+import { installExternalMedia } from "../fixtures/e2e";
+import { BROWSER, browserApiHeaders, requireWorker, WORKER } from "./helpers";
 
-test.beforeEach(async ({ page }) => { await installExternalMedia(page); });
+test.beforeEach(async ({ page }) => {
+	await installExternalMedia(page);
+});
 
 test.describe("L3 groups flow", () => {
 	test("groups page shows created group", async ({ page, request }) => {
@@ -22,7 +24,9 @@ test.describe("L3 groups flow", () => {
 			timeout: 15_000,
 		});
 		await expect(
-			page.locator("[data-basalt-surface-root]").getByRole("button", { name: new RegExp(`^${name}`) }),
+			page
+				.locator("[data-basalt-surface-root]")
+				.getByRole("button", { name: new RegExp(`^${name}`) }),
 		).toBeVisible({
 			timeout: 15_000,
 		});

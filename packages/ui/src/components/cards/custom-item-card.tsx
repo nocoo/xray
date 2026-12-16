@@ -185,7 +185,7 @@ export function CustomItemCard({
 			)}
 
 			{translateError && !hasTranslation && (
-				<div className="border-t border-basalt-destructive/30 bg-basalt-danger-tint px-4 py-2">
+				<div className="border-t border-basalt-danger/30 bg-basalt-danger-tint px-4 py-2">
 					<p className="break-all text-xs text-basalt-danger">{translateError}</p>
 				</div>
 			)}

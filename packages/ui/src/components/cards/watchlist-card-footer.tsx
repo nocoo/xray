@@ -148,7 +148,7 @@ export function WatchlistCardFooter({
 											size="sm"
 											className={cn(
 												"justify-start max-sm:min-h-basalt-touch pointer-coarse:min-h-basalt-touch",
-												save.state === "error" && "text-basalt-destructive",
+												save.state === "error" && "text-basalt-danger",
 											)}
 											icon={
 												save.state === "saved" ? (
@@ -168,7 +168,7 @@ export function WatchlistCardFooter({
 										<Button
 											variant="ghost"
 											size="sm"
-											className="justify-start text-basalt-destructive hover:text-basalt-destructive max-sm:min-h-basalt-touch pointer-coarse:min-h-basalt-touch"
+											className="justify-start text-basalt-danger hover:text-basalt-danger max-sm:min-h-basalt-touch pointer-coarse:min-h-basalt-touch"
 											icon={<Trash2 aria-hidden="true" />}
 											onClick={onRemove}
 										>

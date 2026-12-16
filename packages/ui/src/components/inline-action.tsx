@@ -17,7 +17,7 @@ export function InlineAction({
 			size="icon-sm"
 			className={cn(
 				"text-basalt-muted-foreground max-sm:min-h-basalt-touch max-sm:min-w-basalt-touch [&_svg]:stroke-[1.5]",
-				destructive && "hover:text-basalt-destructive focus-visible:text-basalt-destructive",
+				destructive && "hover:text-basalt-danger focus-visible:text-basalt-danger",
 				className,
 			)}
 		/>

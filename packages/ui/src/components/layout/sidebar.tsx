@@ -15,6 +15,7 @@ import {
 	TooltipTrigger,
 } from "@nocoo/basalt";
 import { PanelLeft, Plus } from "@nocoo/basalt/icons";
+import { XRAY_VERSION } from "@xray/shared";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { fetchGroups, type Group } from "@/api/groups";
@@ -24,7 +25,6 @@ import { useCreateDialogs } from "@/components/dialogs/create-dialogs-context";
 import { UnreadDot } from "@/components/unread-dot";
 import { useAuthUser } from "@/hooks/me-context";
 import { cn, getAvatarColor } from "@/lib/utils";
-import { APP_VERSION } from "@/lib/version";
 import { resolveIcon } from "@/lib/watchlist-icons";
 import { useVm } from "@/viewmodels/use-vm";
 import { getV2NavGroups, isActivePath, type UiNavItem } from "./nav-config";
@@ -181,7 +181,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
 						X-Ray
 					</span>
 					<span className="shrink-0 rounded-md bg-basalt-secondary px-basalt-space-md py-basalt-space-xs text-basalt-xs leading-none font-medium text-basalt-muted-foreground">
-						v{APP_VERSION}
+						v{XRAY_VERSION}
 					</span>
 				</div>
 				<Button variant="ghost" size="icon" onClick={onToggle} aria-label="Collapse sidebar">

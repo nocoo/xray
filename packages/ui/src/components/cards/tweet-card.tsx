@@ -478,7 +478,7 @@ export const TweetCard = memo(function TweetCard({
 
 	const errorBanner =
 		translateError && !hasTranslation ? (
-			<div className="border-t border-basalt-destructive/30 bg-basalt-danger-tint px-4 py-2">
+			<div className="border-t border-basalt-danger/30 bg-basalt-danger-tint px-4 py-2">
 				<p className="break-all text-xs text-basalt-danger">{translateError}</p>
 			</div>
 		) : null;
@@ -875,7 +875,7 @@ function VideoMedia({
 		<div className="relative bg-black">
 			<button
 				type="button"
-				className="group relative block w-full cursor-pointer appearance-none border-0 bg-transparent p-0 outline-none"
+				className="group relative block w-full cursor-pointer appearance-none border-0 bg-transparent p-0 basalt-focus basalt-focus-inset"
 				onClick={(e) => {
 					e.stopPropagation();
 					e.preventDefault();
@@ -940,7 +940,7 @@ function PhotoItem({
 			{onClick ? (
 				<button
 					type="button"
-					className="relative block h-full w-full cursor-zoom-in appearance-none overflow-hidden border-0 bg-transparent p-0 outline-none"
+					className="relative block h-full w-full cursor-zoom-in appearance-none overflow-hidden border-0 bg-transparent p-0 basalt-focus basalt-focus-inset"
 					onClick={handleClick}
 					aria-label="Open image"
 				>
@@ -1102,6 +1102,7 @@ function ImageLightbox({
 			<DialogContent
 				ref={dialogRef}
 				size="xl"
+				showCloseButton={false}
 				aria-describedby={undefined}
 				className={LIGHTBOX_SHELL}
 				style={{ background: "transparent" }}
@@ -1236,6 +1237,7 @@ function VideoLightbox({
 		>
 			<DialogContent
 				size="xl"
+				showCloseButton={false}
 				aria-describedby={undefined}
 				className={LIGHTBOX_SHELL}
 				style={{ background: "transparent" }}

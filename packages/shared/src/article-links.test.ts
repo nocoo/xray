@@ -62,4 +62,37 @@ line](https://example.com/c)
 		]);
 		expect(extractArticleLinks("")).toEqual([]);
 	});
+
+	test("handles nested parens, tilde fences, indented code, multi-backtick spans and trailing punctuation", () => {
+		expect(
+			extractArticleLinks(`~~~ts
+[ignored](https://example.com/tilde)
+~~~
+
+    [indented](https://example.com/indented)
+
+\`\`[code \` with backtick](https://example.com/double-tick)\`\`
+\\[my ref]
+<!-- [comment](https://example.com/comment) -->
+[Wiki](https://en.wikipedia.org/wiki/Markdown_(markup))
+[Angle](<https://example.com/angle> "A title")
+[Esc\\*Label](https://example.com/esc-label (Paren 'title))
+[~~Strike~~ _em_](https://example.com/strike)
+See (https://example.com/paren?x=(1)), www.example.org/path; and [CASE][My Ref].
+[Missing][unknown] and ![broken img][img] and ![unclosed](/bad and [unclosed
+[bad angle](<bad) and [unclosed title](/path "nope)
+<unclosed angle and \`unclosed tick
+
+[my ref]: <https://example.com/case> "Title"
+`),
+		).toEqual([
+			{ url: "https://en.wikipedia.org/wiki/Markdown_(markup)", label: "Wiki" },
+			{ url: "https://example.com/angle", label: "Angle" },
+			{ url: "https://example.com/esc-label", label: "Esc*Label" },
+			{ url: "https://example.com/strike", label: "Strike em" },
+			{ url: "https://example.com/paren?x=(1)", label: "https://example.com/paren?x=(1)" },
+			{ url: "http://www.example.org/path", label: "www.example.org/path" },
+			{ url: "https://example.com/case", label: "CASE" },
+		]);
+	});
 });

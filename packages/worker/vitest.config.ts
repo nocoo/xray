@@ -15,12 +15,7 @@ export default defineConfig({
 				"src/repos/**/*.ts",
 				"src/routes/**/*.ts",
 			],
-			exclude: [
-				"src/**/*.test.ts",
-				"src/test/**",
-				// Pure re-export of @xray/shared (zero local statements)
-				"src/lib/handle.ts",
-			],
+			exclude: ["src/**/*.test.ts", "src/test/**"],
 			reporter: ["text", "json-summary"],
 			// Enforce the same four-metric contract as shared and UI.
 			thresholds: {

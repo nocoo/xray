@@ -1,4 +1,5 @@
 import { Button, LayerCard } from "@nocoo/basalt";
+import { Banner } from "@nocoo/basalt/components/banner";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { Brain, Eye, Languages, Plus, Server, TrendingUp, Users } from "@nocoo/basalt/icons";
@@ -61,7 +62,19 @@ export function WatchlistsPage() {
 			/>
 
 			{loading && !watchlists.length && <CardsSkeleton label="Loading watchlists" />}
-			{error && <p className="text-sm text-basalt-destructive">{error}</p>}
+			{error && (
+				<Banner
+					role="alert"
+					tone="danger"
+					size="sm"
+					description={error}
+					action={
+						<Button size="sm" variant="outline" type="button" onClick={() => void vm.load()}>
+							Retry
+						</Button>
+					}
+				/>
+			)}
 
 			{!loading && watchlists.length === 0 && !error && (
 				<LayerCard>

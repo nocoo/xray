@@ -40,7 +40,6 @@ import {
 	estimateItemHeight,
 	filterMembers,
 	itemToTweet,
-	memberToCard,
 	sourceCounts,
 } from "@/viewmodels/watchlist-detail-vm";
 
@@ -351,7 +350,7 @@ export function WatchlistDetailPage() {
 										{filteredMembers.map((m) => (
 											<MemberCard
 												key={m.id}
-												member={memberToCard(m)}
+												member={m}
 												onEdit={() => setEditMember(m)}
 												onDelete={() => void vm.removeMember(m.id)}
 											/>

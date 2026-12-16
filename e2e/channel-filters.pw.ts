@@ -1,20 +1,10 @@
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { installExternalMedia } from "../fixtures/e2e";
 import { FIXTURE_ANCHOR_ISO } from "../fixtures/primitives";
-import { expect, type APIRequestContext, type Locator, type Page, test } from "@playwright/test";
-import { BROWSER, browserApiHeaders, INGEST, WORKER } from "./helpers";
+import { browserApiHeaders, INGEST, WORKER } from "./helpers";
 
-test.beforeEach(async ({ page }) => { await installExternalMedia(page); });
-
-test.beforeAll(() => {
-	for (const url of [BROWSER, WORKER, INGEST]) {
-		const parsed = new URL(url);
-		if (
-			!["127.0.0.1", "localhost"].includes(parsed.hostname) ||
-			["7007", "37007"].includes(parsed.port)
-		) {
-			throw new Error("Channel filters L3 requires explicit, isolated loopback test servers");
-		}
-	}
+test.beforeEach(async ({ page }) => {
+	await installExternalMedia(page);
 });
 
 async function seed(request: APIRequestContext) {
@@ -124,33 +114,6 @@ async function filters(page: Page) {
 	return dialog;
 }
 
-async function fits(page: Page, overlay: Locator) {
-	await expect(overlay).toBeVisible();
-	await expect
-		.poll(() =>
-			overlay.evaluate((node) => {
-				const r = node.getBoundingClientRect();
-				return {
-					left: r.left >= 0,
-					right: r.right <= innerWidth,
-					top: r.top >= 0,
-					bottom: r.bottom <= innerHeight,
-					content: node.scrollWidth <= node.clientWidth,
-					bounds: `${r.x},${r.y} ${r.width}x${r.height}; scroll ${node.scrollWidth}/${node.clientWidth}`,
-				};
-			}),
-		)
-		.toMatchObject({ left: true, right: true, top: true, bottom: true, content: true });
-	await expect
-		.poll(() =>
-			page.evaluate(
-				() =>
-					Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) <= innerWidth,
-			),
-		)
-		.toBe(true);
-}
-
 test("server filters find unloaded reports and preserve combined filters through reader history", async ({
 	page,
 	request,
@@ -258,7 +221,11 @@ test("server filters find unloaded reports and preserve combined filters through
 		await search(page, "missing phrase xyz");
 		await expect(list.getByText("No matching reports", { exact: true })).toBeVisible();
 		await expect(list.getByRole("status").locator("svg")).toBeVisible();
-		await expect(page.getByRole("document", { name: "Article content" }).getByText("No matching reports", { exact: true })).toBeVisible();
+		await expect(
+			page
+				.getByRole("document", { name: "Article content" })
+				.getByText("No matching reports", { exact: true }),
+		).toBeVisible();
 		await page.getByRole("button", { name: "Clear filters", exact: true }).click();
 		await expect(page).toHaveURL(
 			(url) =>

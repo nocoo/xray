@@ -295,7 +295,7 @@ export function TokensPage() {
 							will remain.
 						</span>
 						{state.error && (
-							<span role="alert" className="mt-2 block text-basalt-destructive">
+							<span role="alert" className="mt-2 block text-basalt-danger">
 								{state.error}
 							</span>
 						)}

@@ -29,9 +29,7 @@ export default defineConfig({
 				// React binder (useSyncExternalStore glue)
 				"src/viewmodels/use-vm.ts",
 				// Types / static mock fixtures (not executable product logic)
-				"src/lib/content-types.ts",
 				"src/lib/tweet-types.ts",
-				"src/lib/version.ts",
 				"src/lib/watchlist-icons.ts",
 				// React context shells
 				"src/hooks/me-context.tsx",
