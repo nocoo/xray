@@ -1,8 +1,10 @@
-import { installExternalMedia } from "../fixtures/e2e";
 import { expect, test } from "@playwright/test";
+import { installExternalMedia } from "../fixtures/e2e";
 import { BROWSER, requireWorker } from "./helpers";
 
-test.beforeEach(async ({ page }) => { await installExternalMedia(page); });
+test.beforeEach(async ({ page }) => {
+	await installExternalMedia(page);
+});
 
 test.describe("L3 watchlists flow", () => {
 	test("create via dialog, open detail, see empty timeline + logs", async ({ page, request }) => {
@@ -22,7 +24,9 @@ test.describe("L3 watchlists flow", () => {
 		await dialog.getByRole("button", { name: "Create watchlist", exact: true }).click();
 		await expect(dialog).toHaveCount(0);
 		await expect(page).toHaveURL(/\/watchlist\/\d+$/);
-		await expect(page.locator("header[aria-labelledby]").getByRole("heading", { name, exact: true })).toBeVisible();
+		await expect(
+			page.locator("header[aria-labelledby]").getByRole("heading", { name, exact: true }),
+		).toBeVisible();
 		await page.getByRole("button", { name: "Open activity panel" }).click();
 		await expect(page.getByTestId("ingest-logs")).toBeVisible();
 	});

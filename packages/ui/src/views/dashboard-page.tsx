@@ -1,4 +1,5 @@
-import { LayerCard } from "@nocoo/basalt";
+import { Button, LayerCard } from "@nocoo/basalt";
+import { Banner } from "@nocoo/basalt/components/banner";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { SectionRule } from "@nocoo/basalt/components/section-rule";
 import { StatCard, StatGrid } from "@nocoo/basalt/components/stat-card";
@@ -36,9 +37,17 @@ export function DashboardPage() {
 				description="Content across your watchlists and channels."
 			/>
 			{error && (
-				<p role="alert" className="text-sm text-basalt-destructive">
-					{error}
-				</p>
+				<Banner
+					role="alert"
+					tone="danger"
+					size="sm"
+					description={error}
+					action={
+						<Button size="sm" variant="outline" type="button" onClick={() => void vm.load()}>
+							Retry
+						</Button>
+					}
+				/>
 			)}
 			{loading && !data ? (
 				<DashboardSkeleton />

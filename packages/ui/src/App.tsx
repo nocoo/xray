@@ -2,7 +2,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router";
 import { AppProviders } from "@/components/app-providers";
 import { ChannelsProvider } from "@/components/channels-context";
 import { CreateDialogsProvider } from "@/components/dialogs/create-dialogs-context";
-import { AppShell } from "@/components/layout";
+import { AppShell } from "@/components/layout/app-shell";
 import { SessionGate } from "@/components/session-gate";
 import { ChannelSettingsPage } from "@/views/channel-settings-page";
 import { ChannelsManagePage } from "@/views/channels-manage-page";

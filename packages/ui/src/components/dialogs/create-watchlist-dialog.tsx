@@ -111,7 +111,7 @@ export function CreateWatchlistDialog({
 						<Field label="Icon">
 							<WatchlistIconPicker value={icon} onValueChange={setIcon} />
 						</Field>
-						{error && <p className="text-sm text-basalt-destructive">{error}</p>}
+						{error && <p className="text-sm text-basalt-danger">{error}</p>}
 					</div>
 
 					<DialogFooter>

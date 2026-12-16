@@ -1,7 +1,6 @@
 import type { SourceType } from "@xray/shared";
 import type { TranslateResult } from "@/api/ai";
 import type { IngestLog, Member, TimelineItem, Watchlist } from "@/api/watchlists";
-import type { WatchlistMemberCard } from "@/lib/content-types";
 import { POST_TEXT_CLAMP_LINES } from "@/lib/expandable-text";
 import { ITEMS_PAGE_LIMIT } from "@/lib/feed-columns";
 import type { Tweet, TweetMedia } from "@/lib/tweet-types";
@@ -56,24 +55,6 @@ export type WatchlistDetailState = {
 	settingsSaving: boolean;
 	settingsError: string | null;
 };
-
-export function memberToCard(m: Member): WatchlistMemberCard {
-	return {
-		id: m.id,
-		sourceType: m.sourceType,
-		handle: m.handle,
-		note: m.note,
-		profile: m.displayName
-			? {
-					displayName: m.displayName,
-					profileImageUrl: "",
-					followersCount: 0,
-					isVerified: false,
-				}
-			: null,
-		tags: m.tags,
-	};
-}
 
 type PayloadTweet = {
 	id?: string;

@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { MOTION_BASE64, SVG_MEDIA } from "./media.js";
 import {
 	AI_BASE_URL,
 	AI_MODEL,
@@ -10,17 +11,19 @@ import {
 	ZHETO_WEBHOOK_URL,
 } from "./primitives.js";
 
+const MOTION_BODY = Buffer.from(MOTION_BASE64, "base64");
+
 export const EXTERNAL_MEDIA_FIXTURES = [
-	{ url: MEDIA_URLS.desk, path: "fixtures/media/desk.svg", contentType: "image/svg+xml" },
-	{ url: MEDIA_URLS.landscape, path: "fixtures/media/landscape.svg", contentType: "image/svg+xml" },
-	{ url: MEDIA_URLS.motion, path: "fixtures/media/motion.mp4", contentType: "video/mp4" },
+	{ url: MEDIA_URLS.desk, body: SVG_MEDIA.desk, contentType: "image/svg+xml" },
+	{ url: MEDIA_URLS.landscape, body: SVG_MEDIA.landscape, contentType: "image/svg+xml" },
+	{ url: MEDIA_URLS.motion, body: MOTION_BODY, contentType: "video/mp4" },
 ] as const;
 
 export async function installExternalMedia(page: Page) {
 	for (const media of EXTERNAL_MEDIA_FIXTURES) {
 		await page.route(
 			(url) => url.href === media.url,
-			(route) => route.fulfill({ path: media.path, contentType: media.contentType }),
+			(route) => route.fulfill({ body: media.body, contentType: media.contentType }),
 		);
 	}
 }

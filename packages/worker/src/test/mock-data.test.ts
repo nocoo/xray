@@ -5,7 +5,6 @@ import { build } from "esbuild";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { EXTERNAL_MEDIA_FIXTURES, e2eCatalog } from "../../../../fixtures/e2e.js";
-import { MOTION_BASE64, SVG_MEDIA } from "../../../../fixtures/media.js";
 import {
 	DEMO_IDENTITY,
 	FIXTURE_ANCHOR_MS,
@@ -264,18 +263,6 @@ test("focused E2E primitives are fresh, canonical and limited to approved extern
 			({ url }) => url.startsWith("https://") && !url.includes("/api/"),
 		),
 	).toBe(true);
-	for (const [name, svg] of Object.entries(SVG_MEDIA))
-		expect(
-			readFileSync(
-				new URL(`../../../../fixtures/media/${name}.svg`, import.meta.url),
-				"utf8",
-			).trim(),
-		).toBe(svg);
-	expect(
-		readFileSync(new URL("../../../../fixtures/media/motion.mp4", import.meta.url)).toString(
-			"base64",
-		),
-	).toBe(MOTION_BASE64);
 });
 
 const completion = (

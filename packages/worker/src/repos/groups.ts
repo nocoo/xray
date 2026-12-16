@@ -1,5 +1,4 @@
-import { isSourceType, type SourceType } from "@xray/shared";
-import { normalizeHandle } from "../lib/handle.js";
+import { isSourceType, normalizeHandle, type SourceType } from "@xray/shared";
 
 export type GroupRow = {
 	id: number;

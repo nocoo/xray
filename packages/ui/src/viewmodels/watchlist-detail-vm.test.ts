@@ -5,7 +5,6 @@ import {
 	estimateItemHeight,
 	filterMembers,
 	itemToTweet,
-	memberToCard,
 	sourceCounts,
 } from "./watchlist-detail-vm";
 
@@ -53,12 +52,7 @@ const item: TimelineItem = {
 };
 
 describe("watchlist-detail pure helpers", () => {
-	test("memberToCard + itemToTweet + filters", () => {
-		const card = memberToCard(member);
-		expect(card.handle).toBe("alice");
-		expect(card.profile?.displayName).toBe("Alice");
-		const noName = memberToCard({ ...member, displayName: null, sourceType: "custom" });
-		expect(noName.profile).toBeNull();
+	test("itemToTweet + filters", () => {
 		expect(itemToTweet({ ...item, sourceType: "custom" })).toBeNull();
 		const tweet = itemToTweet(item);
 		expect(tweet?.id).toBe("t1");

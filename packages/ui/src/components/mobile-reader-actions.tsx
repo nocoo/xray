@@ -181,7 +181,7 @@ export function MobileReaderActions({
 						</Button>
 						<Button
 							variant="ghost"
-							className={`${actionClassName} text-basalt-destructive`}
+							className={`${actionClassName} text-basalt-danger`}
 							disabled={disabled}
 							onClick={() => select(onDelete)}
 						>

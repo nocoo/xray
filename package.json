@@ -23,7 +23,6 @@
 		"test:l2:unit": "bun run --filter @xray/worker test",
 		"check:cf-version": "bun run scripts/check-cf-version-sync.ts",
 		"gate:routes": "bun run scripts/check-route-coverage.ts",
-		"migrate:v1": "bun run scripts/migrate-v1-to-d1.ts",
 		"refresh:watchlists": "bun run scripts/refresh-watchlists.ts",
 		"release": "bun scripts/release.ts",
 		"test:l3": "bun run build && bun scripts/test-l3.ts",

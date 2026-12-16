@@ -1,5 +1,6 @@
 {
 	"$schema": "https://turbo.build/schema.json",
+	"globalPassThroughEnv": ["XRAY_E2E_MANAGED"],
 	"tasks": {
 		"build": {
 			"dependsOn": ["^build"],

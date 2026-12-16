@@ -85,7 +85,7 @@ export function RenameDialog({
 								maxLength={80}
 							/>
 						</div>
-						{error && <p className="text-sm text-basalt-destructive">{error}</p>}
+						{error && <p className="text-sm text-basalt-danger">{error}</p>}
 					</div>
 
 					<DialogFooter>

@@ -410,7 +410,7 @@ export function ChannelsPage() {
 										<Button
 											variant="outline"
 											size="icon"
-											className="h-8 w-8 text-basalt-destructive"
+											className="h-8 w-8 text-basalt-danger"
 											aria-label="Delete article"
 											ref={deleteButton}
 											disabled={
@@ -543,7 +543,7 @@ export function ChannelsPage() {
 				<p className="px-4 py-2 text-sm text-basalt-muted-foreground">{channel.description}</p>
 			)}
 			{state.error && !editing && !deleting && (
-				<p role="alert" className="px-3 py-2 text-sm text-basalt-destructive">
+				<p role="alert" className="px-3 py-2 text-sm text-basalt-danger">
 					{state.error}
 				</p>
 			)}
@@ -851,7 +851,7 @@ export function ChannelsPage() {
 									submit it again.
 								</span>
 								{state.error && (
-									<span role="alert" className="mt-2 block text-basalt-destructive">
+									<span role="alert" className="mt-2 block text-basalt-danger">
 										{state.error}
 									</span>
 								)}

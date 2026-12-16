@@ -1,29 +1,22 @@
-import { Button, LayerCard } from "@nocoo/basalt";
-import { TagBadge } from "@nocoo/basalt/components/tag-badge";
-import { Pencil, RefreshCw, Trash2, Users } from "@nocoo/basalt/icons";
+import { Avatar, AvatarFallback, LayerCard } from "@nocoo/basalt";
+import { Pencil, Trash2 } from "@nocoo/basalt/icons";
 import { memo } from "react";
-import { XVerified } from "@/components/icons/x-verified";
+import type { Member } from "@/api/watchlists";
+import { InlineAction } from "@/components/inline-action";
 import { SourceChip } from "@/components/source-chip";
-import type { WatchlistMemberCard } from "@/lib/content-types";
-import { formatCount } from "@/lib/utils";
+import { TagLabels } from "@/components/tag-labels";
 
 export const MemberCard = memo(function MemberCard({
 	member,
 	onEdit,
 	onDelete,
-	onRefresh,
-	refreshing,
 }: {
-	member: WatchlistMemberCard;
+	member: Member;
 	onEdit?: () => void;
 	onDelete?: () => void;
-	onRefresh?: () => void;
-	refreshing?: boolean;
 }) {
-	const p = member.profile;
-	const displayName = p?.displayName ?? null;
+	const displayName = member.displayName ?? null;
 	const isX = member.sourceType === "x.com";
-	const avatarUrl = p?.profileImageUrl ?? "";
 	const profileHref = isX ? `https://x.com/${member.handle}` : undefined;
 	const handleLabel = isX ? `@${member.handle}` : member.handle;
 	const letter = (displayName ?? member.handle)[0]?.toUpperCase() ?? "?";
@@ -33,7 +26,6 @@ export const MemberCard = memo(function MemberCard({
 			<span className="truncate text-sm font-semibold leading-tight">
 				{displayName ?? handleLabel}
 			</span>
-			{p?.isVerified && <XVerified className="h-3.5 w-3.5 shrink-0" />}
 		</div>
 	);
 
@@ -55,39 +47,36 @@ export const MemberCard = memo(function MemberCard({
 		)
 	) : null;
 
+	const avatar = (
+		<Avatar className="h-11 w-11">
+			<AvatarFallback className="bg-basalt-muted text-sm font-medium">{letter}</AvatarFallback>
+		</Avatar>
+	);
+
 	return (
 		<LayerCard
 			className="group relative flex animate-fade-up items-start gap-3"
 			padding="sm"
 			data-source-type={member.sourceType}
 		>
-			{/* Avatar */}
 			{profileHref ? (
 				<a
 					href={profileHref}
 					target="_blank"
 					rel="noopener noreferrer"
 					className="shrink-0"
+					aria-label={handleLabel}
 					onClick={(e) => e.stopPropagation()}
 				>
-					<MemberAvatar url={avatarUrl} letter={letter} />
+					{avatar}
 				</a>
 			) : (
-				<div className="shrink-0">
-					<MemberAvatar url={avatarUrl} letter={letter} />
-				</div>
+				<div className="shrink-0">{avatar}</div>
 			)}
 
-			{/* Body */}
 			<div className="min-w-0 flex-1 pr-6">
 				<div className="mb-1 flex flex-wrap items-center gap-1.5">
 					<SourceChip sourceType={member.sourceType} />
-					{p && isX && p.followersCount > 0 && (
-						<span className="inline-flex items-center gap-0.5 text-[11px] text-basalt-muted-foreground">
-							<Users className="h-3 w-3" />
-							{formatCount(p.followersCount)}
-						</span>
-					)}
 				</div>
 
 				{profileHref && displayName ? (
@@ -106,95 +95,37 @@ export const MemberCard = memo(function MemberCard({
 				{handleBlock}
 
 				{member.tags.length > 0 && (
-					<div className="mt-1.5 flex flex-wrap gap-1">
-						{member.tags.slice(0, 4).map((t) => (
-							<TagBadge key={t.id} name={t.name} size="sm" className="[overflow-wrap:anywhere]" />
-						))}
-						{member.tags.length > 4 && (
-							<span className="text-xs text-basalt-muted-foreground">
-								+{member.tags.length - 4}
-							</span>
-						)}
+					<div className="mt-1.5">
+						<TagLabels tags={member.tags} />
 					</div>
 				)}
 
-				{p?.description && (
-					<p className="mt-1 line-clamp-2 text-[11px] leading-snug text-basalt-muted-foreground">
-						{p.description}
-					</p>
-				)}
-
 				{member.note && (
-					<p className="mt-0.5 line-clamp-1 text-[11px] text-basalt-muted-foreground/70 italic">
+					<p className="mt-0.5 line-clamp-1 text-basalt-xs text-basalt-muted-foreground/70 italic">
 						{member.note}
 					</p>
 				)}
 			</div>
 
-			{/* Actions — inside card, top-right */}
-			{(onRefresh || onEdit || onDelete) && (
-				<div className="absolute top-2 right-2 flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-					{onRefresh && isX && (
-						<Button
-							variant="ghost"
-							size="icon"
-							className="h-6 w-6 focus-visible:ring-offset-0"
-							onClick={onRefresh}
-							disabled={refreshing}
-							title="Refresh profile"
-						>
-							<RefreshCw className={`h-3 w-3 ${refreshing ? "animate-spin" : ""}`} />
-						</Button>
-					)}
+			{(onEdit || onDelete) && (
+				<div className="absolute top-2 right-2 flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 max-sm:opacity-100">
 					{onEdit && (
-						<Button
-							variant="ghost"
-							size="icon"
-							className="h-6 w-6 focus-visible:ring-offset-0"
-							onClick={onEdit}
-							title="Edit"
-						>
-							<Pencil className="h-3 w-3" />
-						</Button>
+						<InlineAction aria-label={`Edit ${handleLabel}`} title="Edit" onClick={onEdit}>
+							<Pencil aria-hidden="true" className="h-3.5 w-3.5" />
+						</InlineAction>
 					)}
 					{onDelete && (
-						<Button
-							variant="ghost"
-							size="icon"
-							className="h-6 w-6 text-basalt-muted-foreground focus-visible:ring-offset-0 hover:text-basalt-destructive"
-							onClick={onDelete}
+						<InlineAction
+							destructive
+							aria-label={`Remove ${handleLabel}`}
 							title="Remove"
+							onClick={onDelete}
 						>
-							<Trash2 className="h-3 w-3" />
-						</Button>
+							<Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+						</InlineAction>
 					)}
 				</div>
 			)}
 		</LayerCard>
 	);
 });
-
-function MemberAvatar({ url, letter }: { url: string; letter: string }) {
-	if (!url) {
-		return (
-			<div className="flex h-11 w-11 items-center justify-center rounded-full bg-basalt-muted text-sm font-medium">
-				{letter}
-			</div>
-		);
-	}
-	return (
-		<img
-			src={url}
-			alt=""
-			className="h-11 w-11 rounded-full bg-basalt-muted object-cover"
-			onError={(e) => {
-				const target = e.target as HTMLImageElement;
-				const fallback = document.createElement("div");
-				fallback.className =
-					"flex h-11 w-11 items-center justify-center rounded-full bg-basalt-muted text-sm font-medium";
-				fallback.textContent = letter;
-				target.replaceWith(fallback);
-			}}
-		/>
-	);
-}

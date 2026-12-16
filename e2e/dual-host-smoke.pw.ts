@@ -1,16 +1,17 @@
-import { installExternalMedia } from "../fixtures/e2e";
 import { expect, test } from "@playwright/test";
-
-import { BROWSER, WORKER, INGEST, browserApiHeaders, requireWorker } from "./helpers";
+import { installExternalMedia } from "../fixtures/e2e";
 import { canonicalArticle } from "../fixtures/primitives";
+import { BROWSER, browserApiHeaders, INGEST, requireWorker, WORKER } from "./helpers";
 
-test.beforeEach(async ({ page }) => { await installExternalMedia(page); });
+test.beforeEach(async ({ page }) => {
+	await installExternalMedia(page);
+});
 
 test.describe("dual-host smoke", () => {
 	test("browser shell verifies its signed identity and shows dashboard", async ({ page }) => {
 		await requireWorker(page.request);
 
-		await page.goto(BROWSER + "/");
+		await page.goto(`${BROWSER}/`);
 		await expect(
 			page.locator("[data-basalt-surface-root]").getByRole("heading", { name: /Dashboard/i }),
 		).toBeVisible({
