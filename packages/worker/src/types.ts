@@ -50,7 +50,6 @@ export type AuthUser = {
 
 export type Variables = {
 	authUser?: AuthUser;
-	accessAuthenticated?: boolean;
 };
 
 export type AppEnv = { Bindings: Bindings; Variables: Variables };

@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { type ExternalEnv, externalFetch } from "../lib/external.js";
-import { jsonErr, jsonOk, requireUser } from "../lib/http.js";
+import { jsonErr, jsonOk, mapKekError, readJsonObject, requireUser } from "../lib/http.js";
 import {
 	decryptZhetoWebhookUrl,
 	getZhetoSettings,
@@ -37,11 +37,8 @@ export async function getZhetoSettingsRoute(c: Context<AppEnv>) {
 export async function putZhetoSettingsRoute(c: Context<AppEnv>) {
 	const user = requireUser(c);
 	if (user instanceof Response) return user;
-	const raw = await c.req.json().catch(() => null);
-	if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-		return jsonErr(c, "invalid body", 400);
-	}
-	const body = raw as Record<string, unknown>;
+	const body = await readJsonObject(c);
+	if (!body) return jsonErr(c, "invalid body", 400);
 	try {
 		const data = await upsertZhetoSettings(
 			c.env.DB,
@@ -56,14 +53,8 @@ export async function putZhetoSettingsRoute(c: Context<AppEnv>) {
 		return jsonOk(c, data);
 	} catch (e) {
 		if (e instanceof IntegrationValidationError) return jsonErr(c, e.message, 400);
-		if (e instanceof Error && /KEK/i.test(e.message)) {
-			const msg = e.message;
-			if (/missing/i.test(msg)) return jsonErr(c, "secrets KEK not configured", 500);
-			if (/32 bytes|exactly/i.test(msg)) {
-				return jsonErr(c, "secrets KEK invalid (need 32-byte raw or base64)", 500);
-			}
-			return jsonErr(c, `secrets KEK error: ${msg}`, 500);
-		}
+		const kekErr = mapKekError(c, e);
+		if (kekErr) return kekErr;
 		throw e;
 	}
 }
@@ -71,11 +62,8 @@ export async function putZhetoSettingsRoute(c: Context<AppEnv>) {
 export async function zhetoSaveRoute(c: Context<AppEnv>) {
 	const user = requireUser(c);
 	if (user instanceof Response) return user;
-	const raw = await c.req.json().catch(() => null);
-	if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-		return jsonErr(c, "invalid body", 400);
-	}
-	const body = raw as Record<string, unknown>;
+	const body = await readJsonObject(c);
+	if (!body) return jsonErr(c, "invalid body", 400);
 	if (typeof body.url !== "string" || !body.url.trim()) {
 		return jsonErr(c, "url required", 400);
 	}

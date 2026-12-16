@@ -18,8 +18,19 @@ export type ChatCompletionInput = {
 	messages: ChatMessage[];
 	temperature?: number;
 	maxTokens?: number;
+	bodyMaxBytes?: number;
 	signal?: AbortSignal;
 };
+
+export class UpstreamHttpError extends Error {
+	constructor(
+		readonly status: number,
+		readonly bodyError: string,
+	) {
+		super(`upstream ${status}: ${bodyError.slice(0, 200)}`);
+		this.name = "UpstreamHttpError";
+	}
+}
 
 export type ChatCompletionResult = {
 	content: string;
@@ -55,9 +66,12 @@ export async function chatCompletion(
 		signal: input.signal,
 	});
 
-	const bodyText = await readResponseBounded(res, BODY_MAX);
+	const bodyText = await readResponseBounded(res, input.bodyMaxBytes ?? BODY_MAX);
 	if (!res.ok) {
-		throw new Error(`upstream ${res.status}: ${bodyText.slice(0, 200) || res.statusText}`);
+		throw new UpstreamHttpError(
+			res.status,
+			bodyText.slice(0, 300) || res.statusText || `HTTP ${res.status}`,
+		);
 	}
 
 	let json: {

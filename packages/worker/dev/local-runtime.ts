@@ -370,13 +370,13 @@ export async function startLocalRuntime(
 	};
 	const stop = () =>
 		(stopping ??= (async () => {
+			await validateOwned(state);
+			if (markerCreated) await verifyMarker();
 			if (mf) {
 				const active = mf;
 				mf = undefined;
 				await active.dispose();
 			}
-			await validateOwned(state);
-			if (markerCreated) await verifyMarker();
 			await rm(lock, { force: true });
 			if (mode === "e2e") await removeOwned(state);
 		})().catch((error: unknown) => {

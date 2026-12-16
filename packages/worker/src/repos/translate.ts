@@ -17,34 +17,6 @@ export type TranslateItemResult = {
 
 export type { TranslateFn };
 
-/** Default translator via worker AI client (OpenAI-compatible / next-ai-style). */
-export const defaultTranslateFn: TranslateFn = async ({
-	text,
-	quotedText,
-	apiKey,
-	model,
-	baseUrl,
-	translationPrompt,
-	summaryPrompt,
-	signal,
-}) => {
-	const out = await translateAndSummarize({
-		text,
-		quotedText,
-		apiKey,
-		model,
-		baseUrl,
-		translationPrompt,
-		summaryPrompt,
-		signal,
-	});
-	return {
-		translatedText: out.translatedText,
-		quotedTranslatedText: out.quotedTranslatedText,
-		summaryText: out.summaryText,
-	};
-};
-
 type PayloadRef = { type?: string; id?: string };
 type PayloadTweet = { id?: string; text?: string; referenced_tweets?: PayloadRef[] };
 
@@ -78,7 +50,6 @@ export async function resetStalePending(
 	watchlistId: number,
 	nowMs: number,
 ): Promise<number> {
-	const cutoff = nowMs - STALE_PENDING_MS;
 	const result = await db
 		.prepare(
 			`UPDATE items
@@ -87,12 +58,11 @@ export async function resetStalePending(
          AND ai_status = 'pending'
          AND ai_status_updated_at_ms < ?`,
 		)
-		.bind(nowMs, userId, watchlistId, cutoff)
+		.bind(nowMs, userId, watchlistId, nowMs - STALE_PENDING_MS)
 		.run();
 	return result.meta.changes ?? 0;
 }
 
-/** Snapshot of succeeded/pending rows for explicit item_ids (one query). */
 export async function loadExistingTranslations(
 	db: D1Database,
 	userId: string,
@@ -101,15 +71,14 @@ export async function loadExistingTranslations(
 ): Promise<TranslateItemResult[]> {
 	const ids = itemIds.filter((n) => Number.isInteger(n) && n > 0).slice(0, TRANSLATE_MAX);
 	if (!ids.length) return [];
-	const ph = ids.map(() => "?").join(",");
 	const { results } = await db
 		.prepare(
 			`SELECT id, ai_status, translated_text, quoted_translated_text, summary_text FROM items
        WHERE user_id = ? AND watchlist_id = ?
-         AND id IN (${ph})
+         AND id IN (SELECT value FROM json_each(?))
          AND ai_status IN ('succeeded', 'pending')`,
 		)
-		.bind(userId, watchlistId, ...ids)
+		.bind(userId, watchlistId, JSON.stringify(ids))
 		.all<{
 			id: number;
 			ai_status: string;
@@ -121,9 +90,7 @@ export async function loadExistingTranslations(
 	for (const r of results ?? []) {
 		if (r.ai_status === "pending") {
 			out.push({ id: r.id, ai_status: "pending" });
-			continue;
-		}
-		if (r.ai_status === "succeeded" && r.translated_text) {
+		} else if (r.ai_status === "succeeded" && r.translated_text) {
 			out.push({
 				id: r.id,
 				ai_status: "succeeded",
@@ -146,17 +113,16 @@ export async function selectTranslateCandidates(
 	if (opts.itemIds?.length) {
 		const ids = opts.itemIds.filter((n) => Number.isInteger(n) && n > 0).slice(0, limit);
 		if (!ids.length) return [];
-		const ph = ids.map(() => "?").join(",");
 		const { results } = await db
 			.prepare(
 				`SELECT id, text, payload_json FROM items
          WHERE user_id = ? AND watchlist_id = ?
-           AND id IN (${ph})
+           AND id IN (SELECT value FROM json_each(?))
            AND ai_status IN ('not_requested', 'failed')
          ORDER BY created_at_ms DESC, id DESC
          LIMIT ?`,
 			)
-			.bind(userId, watchlistId, ...ids, limit)
+			.bind(userId, watchlistId, JSON.stringify(ids), limit)
 			.all<{ id: number; text: string; payload_json: string }>();
 		return results ?? [];
 	}
@@ -180,16 +146,15 @@ export async function claimTranslateItems(
 	claimMs: number,
 ): Promise<Array<{ id: number; text: string; payload_json: string }>> {
 	if (!ids.length) return [];
-	const ph = ids.map(() => "?").join(",");
 	const { results } = await db
 		.prepare(
 			`UPDATE items
        SET ai_status = 'pending', ai_status_updated_at_ms = ?
-       WHERE user_id = ? AND id IN (${ph})
+       WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))
          AND ai_status IN ('not_requested', 'failed')
        RETURNING id, text, payload_json`,
 		)
-		.bind(claimMs, userId, ...ids)
+		.bind(claimMs, userId, JSON.stringify(ids))
 		.all<{ id: number; text: string; payload_json: string }>();
 	const claimed = results ?? [];
 	const order = new Map(ids.map((id, i) => [id, i]));
@@ -216,21 +181,16 @@ export async function markTranslateResult(
 		await db
 			.prepare(
 				`UPDATE items
-         SET ai_status = 'succeeded',
-             ai_status_updated_at_ms = ?,
-             translated_text = ?,
-             summary_text = ?,
-             quoted_translated_text = ?,
+         SET ai_status = 'succeeded', ai_status_updated_at_ms = ?,
+             translated_text = ?, quoted_translated_text = ?, summary_text = ?,
              translation_error = NULL
-         WHERE user_id = ? AND id = ?
-           AND ai_status = 'pending'
-           AND ai_status_updated_at_ms = ?`,
+         WHERE user_id = ? AND id = ? AND ai_status = 'pending' AND ai_status_updated_at_ms = ?`,
 			)
 			.bind(
 				nowMs,
 				result.translatedText,
-				result.summaryText ?? null,
 				result.quotedTranslatedText ?? null,
+				result.summaryText ?? null,
 				userId,
 				id,
 				claimMs,
@@ -241,14 +201,25 @@ export async function markTranslateResult(
 	await db
 		.prepare(
 			`UPDATE items
-       SET ai_status = 'failed',
-           ai_status_updated_at_ms = ?,
-           translation_error = ?
-       WHERE user_id = ? AND id = ?
-         AND ai_status = 'pending'
-         AND ai_status_updated_at_ms = ?`,
+       SET ai_status = 'failed', ai_status_updated_at_ms = ?, translation_error = ?
+       WHERE user_id = ? AND id = ? AND ai_status = 'pending' AND ai_status_updated_at_ms = ?`,
 		)
 		.bind(nowMs, result.error.slice(0, 500), userId, id, claimMs)
+		.run();
+}
+
+async function resetPendingItem(
+	db: D1Database,
+	userId: string,
+	itemId: number,
+	claimMs: number,
+): Promise<void> {
+	await db
+		.prepare(
+			`UPDATE items SET ai_status = 'not_requested', ai_status_updated_at_ms = ?
+       WHERE user_id = ? AND id = ? AND ai_status = 'pending' AND ai_status_updated_at_ms = ?`,
+		)
+		.bind(Date.now(), userId, itemId, claimMs)
 		.run();
 }
 
@@ -267,12 +238,10 @@ export async function runTranslateBatch(
 	},
 ): Promise<{ results: TranslateItemResult[]; timed_out: boolean }> {
 	const nowMs = opts.nowMs ?? Date.now();
-	const deadlineMs = opts.deadlineMs ?? TRANSLATE_DEADLINE_MS;
-	const deadlineAt = nowMs + deadlineMs;
-	const translateFn = opts.translateFn ?? defaultTranslateFn;
+	const deadlineAt = nowMs + (opts.deadlineMs ?? TRANSLATE_DEADLINE_MS);
+	const translateFn: TranslateFn = opts.translateFn ?? ((input) => translateAndSummarize(input));
 
 	await resetStalePending(db, userId, watchlistId, nowMs);
-
 	const candidates = await selectTranslateCandidates(db, userId, watchlistId, {
 		limit: opts.limit ?? TRANSLATE_MAX,
 		itemIds: opts.itemIds,
@@ -284,11 +253,12 @@ export async function runTranslateBatch(
 		nowMs,
 	);
 	if (!claimed.length) {
-		if (opts.itemIds?.length) {
-			const existing = await loadExistingTranslations(db, userId, watchlistId, opts.itemIds);
-			return { results: existing, timed_out: false };
-		}
-		return { results: [], timed_out: false };
+		return opts.itemIds?.length
+			? {
+					results: await loadExistingTranslations(db, userId, watchlistId, opts.itemIds),
+					timed_out: false,
+				}
+			: { results: [], timed_out: false };
 	}
 
 	const results: TranslateItemResult[] = [];
@@ -299,14 +269,7 @@ export async function runTranslateBatch(
 		const remaining = deadlineAt - Date.now();
 		if (remaining <= 0) {
 			timedOut = true;
-			await db
-				.prepare(
-					`UPDATE items SET ai_status = 'not_requested', ai_status_updated_at_ms = ?
-           WHERE user_id = ? AND id = ? AND ai_status = 'pending'
-             AND ai_status_updated_at_ms = ?`,
-				)
-				.bind(Date.now(), userId, item.id, nowMs)
-				.run();
+			await resetPendingItem(db, userId, item.id, nowMs);
 			results.push({ id: item.id, ai_status: "not_requested", error: "timed_out" });
 			continue;
 		}
@@ -323,7 +286,6 @@ export async function runTranslateBatch(
 				summaryPrompt: opts.config.summary_prompt,
 				signal: controller.signal,
 			});
-			const doneAt = Date.now();
 			await markTranslateResult(
 				db,
 				userId,
@@ -334,7 +296,7 @@ export async function runTranslateBatch(
 					quotedTranslatedText: out.quotedTranslatedText,
 					summaryText: out.summaryText,
 				},
-				doneAt,
+				Date.now(),
 				nowMs,
 			);
 			results.push({
@@ -346,21 +308,19 @@ export async function runTranslateBatch(
 			});
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e);
-			const isAbort = /abort/i.test(msg);
-			if (isAbort) {
+			if (/abort/i.test(msg)) {
 				timedOut = true;
-				await db
-					.prepare(
-						`UPDATE items SET ai_status = 'not_requested', ai_status_updated_at_ms = ?
-             WHERE user_id = ? AND id = ? AND ai_status = 'pending'
-               AND ai_status_updated_at_ms = ?`,
-					)
-					.bind(Date.now(), userId, item.id, nowMs)
-					.run();
+				await resetPendingItem(db, userId, item.id, nowMs);
 				results.push({ id: item.id, ai_status: "not_requested", error: "timed_out" });
 			} else {
-				const doneAt = Date.now();
-				await markTranslateResult(db, userId, item.id, { ok: false, error: msg }, doneAt, nowMs);
+				await markTranslateResult(
+					db,
+					userId,
+					item.id,
+					{ ok: false, error: msg },
+					Date.now(),
+					nowMs,
+				);
 				results.push({ id: item.id, ai_status: "failed", error: msg });
 			}
 		} finally {

@@ -2,6 +2,8 @@ import {
 	type CanonicalItem,
 	canonicalText,
 	canonicalTitle,
+	FUTURE_SKEW_MS,
+	INGEST_MAX_ITEMS,
 	normalizeHandle,
 	parseCanonicalItem,
 	resolveAuthorId,
@@ -17,8 +19,7 @@ import { getWatchlist } from "../repos/watchlists.js";
 import type { AppEnv } from "../types.js";
 
 const MAX_BODY_BYTES = 1_048_576;
-const MAX_ITEMS = 50;
-const FUTURE_SKEW_MS = 5 * 60_000;
+const MAX_ITEMS = INGEST_MAX_ITEMS;
 
 type ItemError = { index: number; code: string; message: string };
 

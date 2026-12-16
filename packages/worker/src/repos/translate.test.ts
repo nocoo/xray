@@ -1,11 +1,7 @@
 import { describe, expect, test } from "vitest";
+import { translateAndSummarize } from "../lib/ai-client.js";
 import { createSqliteD1, seedUsers } from "../test/sqlite-d1.js";
-import {
-	defaultTranslateFn,
-	referencedCardText,
-	resetStalePending,
-	TRANSLATE_MAX,
-} from "./translate.js";
+import { referencedCardText, resetStalePending, TRANSLATE_MAX } from "./translate.js";
 import { createWatchlist } from "./watchlists.js";
 
 describe("translate helpers", () => {
@@ -13,7 +9,7 @@ describe("translate helpers", () => {
 		expect(TRANSLATE_MAX).toBe(20);
 	});
 
-	test("defaultTranslateFn posts chat completions", async () => {
+	test("translateAndSummarize posts chat completions", async () => {
 		const orig = globalThis.fetch;
 		globalThis.fetch = (async () =>
 			new Response(JSON.stringify({ choices: [{ message: { content: " 你好 " } }] }), {
@@ -21,10 +17,9 @@ describe("translate helpers", () => {
 				headers: { "content-type": "application/json" },
 			})) as typeof fetch;
 		try {
-			const out = await defaultTranslateFn({
+			const out = await translateAndSummarize({
 				text: "hi",
 				apiKey: "sk",
-				provider: "openai",
 				model: "m",
 				baseUrl: "https://api.example.com/v1",
 				translationPrompt: null,
@@ -37,15 +32,14 @@ describe("translate helpers", () => {
 		}
 	});
 
-	test("defaultTranslateFn fails on upstream error", async () => {
+	test("translateAndSummarize fails on upstream error", async () => {
 		const orig = globalThis.fetch;
 		globalThis.fetch = (async () => new Response("nope", { status: 500 })) as typeof fetch;
 		try {
 			await expect(
-				defaultTranslateFn({
+				translateAndSummarize({
 					text: "hi",
 					apiKey: "sk",
-					provider: "openai",
 					model: null,
 					baseUrl: null,
 					translationPrompt: null,

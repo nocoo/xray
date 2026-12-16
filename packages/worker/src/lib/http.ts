@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import type { AppEnv, AuthUser } from "../types.js";
+import { readStreamBounded } from "./ai-endpoint.js";
 
 export function requireUser(c: Context<AppEnv>): AuthUser | Response {
 	const user = c.get("authUser");
@@ -22,8 +23,25 @@ export function jsonErr(
 export function parseIdParam(raw: string | undefined): number | null {
 	if (!raw) return null;
 	const n = Number(raw);
-	if (!Number.isInteger(n) || n <= 0) return null;
-	return n;
+	return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+export async function readJsonObject(c: Context<AppEnv>): Promise<Record<string, unknown> | null> {
+	return asObject(await c.req.json().catch(() => null));
+}
+
+export function isUniqueError(e: unknown): boolean {
+	const msg = e instanceof Error ? e.message : String(e);
+	return /UNIQUE|unique|constraint/i.test(msg);
+}
+
+export function mapKekError(c: Context<AppEnv>, e: unknown): Response | null {
+	if (!(e instanceof Error) || !/KEK/i.test(e.message)) return null;
+	if (/missing/i.test(e.message)) return jsonErr(c, "secrets KEK not configured", 500);
+	if (/32 bytes|exactly/i.test(e.message)) {
+		return jsonErr(c, "secrets KEK invalid (need 32-byte raw or base64)", 500);
+	}
+	return jsonErr(c, `secrets KEK error: ${e.message}`, 500);
 }
 
 const MAX_NAME = 120;
@@ -49,41 +67,39 @@ function optString(
 ): ParseFail | { ok: true; value: string | null | undefined } {
 	if (v === undefined) return { ok: true, value: undefined };
 	if (v === null) {
-		if (opts?.allowNull) return { ok: true, value: null };
-		return { ok: false, error: `${field} invalid` };
+		return opts?.allowNull ? { ok: true, value: null } : { ok: false, error: `${field} invalid` };
 	}
 	if (typeof v !== "string") return { ok: false, error: `${field} must be string` };
 	if (v.length > max) return { ok: false, error: `${field} too long` };
 	const t = v.trim();
 	if (!t && !opts?.allowEmpty) {
-		if (opts?.allowNull) return { ok: true, value: null };
-		return { ok: false, error: `${field} required` };
+		return opts?.allowNull ? { ok: true, value: null } : { ok: false, error: `${field} required` };
 	}
 	return { ok: true, value: t || null };
 }
 
 function optBool(v: unknown, field: string): ParseFail | { ok: true; value: boolean | undefined } {
 	if (v === undefined) return { ok: true, value: undefined };
-	if (typeof v !== "boolean") return { ok: false, error: `${field} must be boolean` };
-	return { ok: true, value: v };
+	return typeof v === "boolean"
+		? { ok: true, value: v }
+		: { ok: false, error: `${field} must be boolean` };
 }
 
 function optTagIds(v: unknown): ParseFail | { ok: true; value: number[] | undefined } {
 	if (v === undefined) return { ok: true, value: undefined };
 	if (!Array.isArray(v) || v.length > MAX_TAGS) return { ok: false, error: "tagIds invalid" };
-	const out: number[] = [];
 	for (const x of v) {
 		if (typeof x !== "number" || !Number.isInteger(x) || x <= 0) {
 			return { ok: false, error: "tagIds invalid" };
 		}
-		out.push(x);
 	}
-	return { ok: true, value: out };
+	return { ok: true, value: v as number[] };
 }
 
-export function parseWatchlistBody(
+function parseNamedBody(
 	raw: unknown,
 	mode: "create" | "patch",
+	opts: { allowIcon?: boolean; allowTranslate?: boolean },
 ):
 	| ParseOk<{
 			name?: string;
@@ -101,10 +117,15 @@ export function parseWatchlistBody(
 		allowEmpty: true,
 	});
 	if (!description.ok) return description;
-	const icon = optString(o.icon, "icon", MAX_ICON);
+	const icon = opts.allowIcon
+		? optString(o.icon, "icon", MAX_ICON)
+		: { ok: true as const, value: undefined };
 	if (!icon.ok) return icon;
-	const translateEnabled = optBool(o.translateEnabled, "translateEnabled");
+	const translateEnabled = opts.allowTranslate
+		? optBool(o.translateEnabled, "translateEnabled")
+		: { ok: true as const, value: undefined };
 	if (!translateEnabled.ok) return translateEnabled;
+
 	if (mode === "create") {
 		if (!name.value) return { ok: false, error: "name required" };
 		return {
@@ -112,8 +133,8 @@ export function parseWatchlistBody(
 			value: {
 				name: name.value,
 				description: description.value ?? null,
-				icon: icon.value ?? undefined,
-				translateEnabled: translateEnabled.value,
+				...(opts.allowIcon && { icon: icon.value ?? undefined }),
+				...(opts.allowTranslate && { translateEnabled: translateEnabled.value }),
 			},
 		};
 	}
@@ -130,56 +151,26 @@ export function parseWatchlistBody(
 		value: {
 			name: name.value ?? undefined,
 			description: description.value,
-			icon: icon.value ?? undefined,
-			translateEnabled: translateEnabled.value,
+			...(opts.allowIcon && { icon: icon.value ?? undefined }),
+			...(opts.allowTranslate && { translateEnabled: translateEnabled.value }),
 		},
 	};
 }
 
-export function parseGroupBody(
+export const parseWatchlistBody = (raw: unknown, mode: "create" | "patch") =>
+	parseNamedBody(raw, mode, { allowIcon: true, allowTranslate: true });
+
+export const parseGroupBody = (
 	raw: unknown,
 	mode: "create" | "patch",
-):
-	| ParseOk<{
-			name?: string;
-			description?: string | null;
-			icon?: string;
-	  }>
-	| ParseFail {
-	const o = asObject(raw);
-	if (!o) return { ok: false, error: "invalid body" };
-	const name = optString(o.name, "name", MAX_NAME);
-	if (!name.ok) return name;
-	const description = optString(o.description, "description", MAX_DESC, {
-		allowNull: true,
-		allowEmpty: true,
-	});
-	if (!description.ok) return description;
-	const icon = optString(o.icon, "icon", MAX_ICON);
-	if (!icon.ok) return icon;
-	if (mode === "create") {
-		if (!name.value) return { ok: false, error: "name required" };
-		return {
-			ok: true,
-			value: {
-				name: name.value,
-				description: description.value ?? null,
-				icon: icon.value ?? undefined,
-			},
-		};
-	}
-	if (name.value === undefined && description.value === undefined && icon.value === undefined) {
-		return { ok: false, error: "empty update" };
-	}
-	return {
-		ok: true,
-		value: {
-			name: name.value ?? undefined,
-			description: description.value,
-			icon: icon.value ?? undefined,
-		},
-	};
-}
+): ParseOk<{ name?: string; description?: string | null; icon?: string }> | ParseFail =>
+	parseNamedBody(raw, mode, { allowIcon: true });
+
+export const parseChannelBody = (
+	raw: unknown,
+	mode: "create" | "patch",
+): ParseOk<{ name?: string; description?: string | null }> | ParseFail =>
+	parseNamedBody(raw, mode, {});
 
 export function parseMemberCreateBody(raw: unknown):
 	| ParseOk<{
@@ -247,11 +238,7 @@ export function parseMemberPatchBody(raw: unknown):
 	}
 	return {
 		ok: true,
-		value: {
-			displayName: displayName.value,
-			note: note.value,
-			tagIds: tagIds.value,
-		},
+		value: { displayName: displayName.value, note: note.value, tagIds: tagIds.value },
 	};
 }
 
@@ -263,69 +250,14 @@ export function parseTagBody(raw: unknown): ParseOk<{ name: string; color: strin
 	if (!name.value) return { ok: false, error: "name required" };
 	const color = optString(o.color, "color", 64, { allowEmpty: true });
 	if (!color.ok) return color;
-	return {
-		ok: true,
-		value: { name: name.value, color: color.value || "hsl(210, 70%, 45%)" },
-	};
+	return { ok: true, value: { name: name.value, color: color.value || "hsl(210, 70%, 45%)" } };
 }
 
-export function parseChannelBody(
-	raw: unknown,
-	mode: "create" | "patch",
-): ParseOk<{ name?: string; description?: string | null }> | ParseFail {
-	const o = asObject(raw);
-	if (!o) return { ok: false, error: "invalid body" };
-	const name = optString(o.name, "name", MAX_NAME);
-	if (!name.ok) return name;
-	const description = optString(o.description, "description", MAX_DESC, {
-		allowNull: true,
-		allowEmpty: true,
-	});
-	if (!description.ok) return description;
-	if (mode === "create") {
-		if (!name.value) return { ok: false, error: "name required" };
-		return {
-			ok: true,
-			value: { name: name.value, description: description.value ?? null },
-		};
-	}
-	if (name.value === undefined && description.value === undefined) {
-		return { ok: false, error: "empty update" };
-	}
-	return {
-		ok: true,
-		value: { name: name.value ?? undefined, description: description.value },
-	};
-}
-
-/** Stream a request body with a hard byte cap (agent JSON ingestion). */
 export async function readBoundedBody(
 	c: Context<AppEnv>,
 	maxBytes: number,
 ): Promise<{ ok: true; text: string } | { ok: false; status: 400 | 413; error: string }> {
-	const reader = c.req.raw.body?.getReader();
-	if (!reader) return { ok: false, status: 400, error: "empty body" };
-	const chunks: Uint8Array[] = [];
-	let total = 0;
-	while (true) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		total += value.byteLength;
-		if (total > maxBytes) {
-			try {
-				await reader.cancel();
-			} catch {
-				/* ignore */
-			}
-			return { ok: false, status: 413, error: "payload too large" };
-		}
-		chunks.push(value);
-	}
-	const merged = new Uint8Array(total);
-	let off = 0;
-	for (const ch of chunks) {
-		merged.set(ch, off);
-		off += ch.byteLength;
-	}
-	return { ok: true, text: new TextDecoder().decode(merged) };
+	if (!c.req.raw.body) return { ok: false, status: 400, error: "empty body" };
+	const r = await readStreamBounded(c.req.raw.body, maxBytes, "error");
+	return r.ok ? r : { ok: false, status: 413, error: "payload too large" };
 }

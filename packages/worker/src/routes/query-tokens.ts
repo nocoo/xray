@@ -2,7 +2,7 @@ import { parseQueryTokenInput } from "@xray/shared";
 import type { Context } from "hono";
 import { jsonErr, jsonOk, parseIdParam, requireUser } from "../lib/http.js";
 import { mintPushToken } from "../lib/push-token-crypto.js";
-import { createQueryToken, revokeQueryToken, updateQueryToken } from "../repos/query-tokens.js";
+import { createQueryToken, revokeQueryToken, updateQueryToken } from "../repos/tokens.js";
 import type { AppEnv } from "../types.js";
 
 export async function createQueryTokenRoute(c: Context<AppEnv>) {

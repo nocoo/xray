@@ -1,4 +1,4 @@
-import { readResponseBounded } from "./ai-endpoint.js";
+import { isLocalHostName, isPrivateIpv4, readResponseBounded } from "./ai-endpoint.js";
 import { type ExternalEnv, externalFetch } from "./external.js";
 
 export function publicPreviewUrl(raw: string, base?: string): URL | null {
@@ -15,11 +15,11 @@ export function publicPreviewUrl(raw: string, base?: string): URL | null {
 			!host.includes(".") ||
 			!/^[a-z0-9.-]+$/.test(host) ||
 			host.split(".").some((label) => !label || label.startsWith("-") || label.endsWith("-")) ||
-			/(?:^|\.)(localhost|local|internal|intranet|lan|home|corp|test|invalid|example|onion|arpa)$/.test(
-				host,
-			)
-		)
+			isLocalHostName(host) ||
+			/(?:^|\.)(intranet|lan|home|corp|test|invalid|example|onion|arpa)$/.test(host)
+		) {
 			return null;
+		}
 		url.hostname = host;
 		url.hash = "";
 		return url;
@@ -30,18 +30,13 @@ export function publicPreviewUrl(raw: string, base?: string): URL | null {
 
 export function isPublicAddress(address: string): boolean {
 	if (/^\d+\.\d+\.\d+\.\d+$/.test(address)) {
-		const parts = address.split(".").map(Number);
-		if (parts.some((n) => n > 255)) return false;
-		const [a, b, c] = parts as [number, number, number, number];
+		if (isPrivateIpv4(address)) return false;
+		const [a, b, c] = address.split(".").map(Number) as [number, number, number];
 		return !(
-			a === 0 ||
-			a === 10 ||
-			a === 127 ||
 			a >= 224 ||
 			(a === 100 && b >= 64 && b <= 127) ||
-			(a === 169 && b === 254) ||
-			(a === 172 && b >= 16 && b <= 31) ||
-			(a === 192 && (b === 0 || b === 168 || (b === 88 && c === 99))) ||
+			(a === 192 && b === 0) ||
+			(a === 192 && b === 88 && c === 99) ||
 			(a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
 			(a === 203 && b === 0 && c === 113)
 		);

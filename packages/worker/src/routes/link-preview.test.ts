@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import app from "../index.js";
 import * as previews from "../lib/link-preview.js";
 import { createChannel, ingestChannelArticle } from "../repos/channels.js";
-import { createChannelKey } from "../repos/push-tokens.js";
+import { createChannelKey } from "../repos/tokens.js";
 import { makeTestEnv } from "../test/http-harness.js";
 import { identityHeaders } from "../test/signed-identity.js";
 import { createSqliteD1 } from "../test/sqlite-d1.js";

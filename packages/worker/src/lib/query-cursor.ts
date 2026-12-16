@@ -1,4 +1,5 @@
 import type { ContentQuery } from "@xray/shared";
+import { b64UrlToStr, bytesToHex, strToB64Url } from "./encoding.js";
 import { timingSafeEqual } from "./push-token-crypto.js";
 
 export type QueryPosition = { timeMs: number; kind: "article" | "post"; id: number };
@@ -34,17 +35,14 @@ async function signature(body: string, context: QueryCursorContext): Promise<str
 			]),
 		),
 	);
-	return Array.from(new Uint8Array(signed), (byte) => byte.toString(16).padStart(2, "0")).join("");
+	return bytesToHex(signed);
 }
 
 export async function encodeQueryCursor(
 	position: QueryPosition,
 	context: QueryCursorContext,
 ): Promise<string> {
-	const body = btoa(JSON.stringify([1, position.timeMs, position.kind, position.id]))
-		.replace(/\+/g, "-")
-		.replace(/\//g, "_")
-		.replace(/=+$/, "");
+	const body = strToB64Url(JSON.stringify([1, position.timeMs, position.kind, position.id]));
 	return `${body}.${await signature(body, context)}`;
 }
 
@@ -63,7 +61,7 @@ export async function decodeQueryCursor(
 		)
 			return null;
 		if (!timingSafeEqual(mac, await signature(body, context))) return null;
-		const parsed: unknown = JSON.parse(atob(body.replace(/-/g, "+").replace(/_/g, "/")));
+		const parsed: unknown = JSON.parse(b64UrlToStr(body));
 		if (!Array.isArray(parsed) || parsed.length !== 4) return null;
 		const [version, timeMs, kind, id] = parsed;
 		if (

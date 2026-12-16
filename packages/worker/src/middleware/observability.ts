@@ -43,7 +43,13 @@ export async function observability(c: Context<AppEnv>, next: Next) {
 				user_hash: user?.id ? shortHash(user.id) : undefined,
 				error_code: errorCode,
 				ingest: path.startsWith("/api/v1/ingest/")
-					? { route: path.includes("/graph") ? "graph" : "push" }
+					? {
+							route: path.includes("/articles")
+								? "articles"
+								: path.includes("/graph")
+									? "graph"
+									: "push",
+						}
 					: undefined,
 			}),
 		);

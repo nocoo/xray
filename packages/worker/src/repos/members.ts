@@ -1,5 +1,8 @@
-import { isSourceType, normalizeHandle, type SourceType } from "@xray/shared";
+import { isSourceType, type MemberDto, normalizeHandle, type SourceType } from "@xray/shared";
+import { isUniqueError } from "../lib/http.js";
 import type { TagDto } from "./tags.js";
+
+export type { MemberDto };
 
 export type MemberRow = {
 	id: number;
@@ -11,18 +14,6 @@ export type MemberRow = {
 	display_name: string | null;
 	note: string | null;
 	added_at_ms: number;
-};
-
-export type MemberDto = {
-	id: number;
-	watchlistId: number;
-	sourceType: SourceType;
-	externalAuthorId: string | null;
-	handle: string;
-	displayName: string | null;
-	note: string | null;
-	addedAtMs: number;
-	tags: TagDto[];
 };
 
 function toMemberDto(row: MemberRow, tags: TagDto[] = []): MemberDto {
@@ -48,16 +39,15 @@ async function loadTagsForMembers(
 ): Promise<Map<number, TagDto[]>> {
 	const map = new Map<number, TagDto[]>();
 	if (memberIds.length === 0) return map;
-	const placeholders = memberIds.map(() => "?").join(",");
 	const { results } = await db
 		.prepare(
 			`SELECT j.member_id AS member_id, t.id AS id, t.name AS name, t.color AS color
        FROM watchlist_member_tags j
        JOIN tags t ON t.id = j.tag_id
-       WHERE j.member_id IN (${placeholders})
+       WHERE j.member_id IN (SELECT value FROM json_each(?))
        ORDER BY t.name COLLATE NOCASE ASC`,
 		)
-		.bind(...memberIds)
+		.bind(JSON.stringify(memberIds))
 		.all<{ member_id: number; id: number; name: string; color: string }>();
 	for (const r of results ?? []) {
 		const list = map.get(r.member_id) ?? [];
@@ -91,10 +81,9 @@ export async function listMembers(
 async function assertTagIdsOwned(db: D1Database, userId: string, tagIds: number[]): Promise<void> {
 	if (tagIds.length === 0) return;
 	const uniq = [...new Set(tagIds)];
-	const placeholders = uniq.map(() => "?").join(",");
 	const { results } = await db
-		.prepare(`SELECT id FROM tags WHERE user_id = ? AND id IN (${placeholders})`)
-		.bind(userId, ...uniq)
+		.prepare(`SELECT id FROM tags WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))`)
+		.bind(userId, JSON.stringify(uniq))
 		.all<{ id: number }>();
 	if ((results ?? []).length !== uniq.length) {
 		throw new MemberValidationError("invalid tagIds");
@@ -118,7 +107,6 @@ export async function addMember(
 	if (!handle) throw new MemberValidationError("handle required");
 	const tagIds = input.tagIds ?? [];
 	await assertTagIdsOwned(db, userId, tagIds);
-	const now = Date.now();
 	let result: D1Result;
 	try {
 		result = await db
@@ -135,28 +123,25 @@ export async function addMember(
 				handle,
 				input.displayName?.trim() || null,
 				input.note?.trim() || null,
-				now,
+				Date.now(),
 			)
 			.run();
 	} catch (e) {
-		const msg = e instanceof Error ? e.message : String(e);
-		if (/UNIQUE|unique/i.test(msg)) throw new MemberConflictError("member already exists");
+		if (isUniqueError(e)) throw new MemberConflictError("member already exists");
 		throw e;
 	}
 	const id = Number(result.meta.last_row_id);
 	if (tagIds.length) {
 		try {
-			const stmts = tagIds.map((tagId) =>
-				db
-					.prepare(
-						`INSERT OR IGNORE INTO watchlist_member_tags (member_id, tag_id)
-           SELECT ?, t.id FROM tags t WHERE t.id = ? AND t.user_id = ?`,
-					)
-					.bind(id, tagId, userId),
-			);
-			await db.batch(stmts);
+			await db
+				.prepare(
+					`INSERT OR IGNORE INTO watchlist_member_tags (member_id, tag_id)
+           SELECT ?, t.id FROM tags t
+           WHERE t.user_id = ? AND t.id IN (SELECT value FROM json_each(?))`,
+				)
+				.bind(id, userId, JSON.stringify(tagIds))
+				.run();
 		} catch (e) {
-			// compensate: remove orphan member if tag batch fails (S45RR-08)
 			await db
 				.prepare(`DELETE FROM watchlist_members WHERE id = ? AND user_id = ?`)
 				.bind(id, userId)
@@ -198,9 +183,8 @@ export async function updateMember(
 	const displayName =
 		input.displayName !== undefined ? input.displayName?.trim() || null : row.display_name;
 	const note = input.note !== undefined ? input.note?.trim() || null : row.note;
-	if (input.tagIds) {
-		await assertTagIdsOwned(db, userId, input.tagIds);
-	}
+	if (input.tagIds) await assertTagIdsOwned(db, userId, input.tagIds);
+
 	const stmts: D1PreparedStatement[] = [
 		db
 			.prepare(
@@ -210,14 +194,15 @@ export async function updateMember(
 	];
 	if (input.tagIds) {
 		stmts.push(db.prepare(`DELETE FROM watchlist_member_tags WHERE member_id = ?`).bind(memberId));
-		for (const tagId of input.tagIds) {
+		if (input.tagIds.length) {
 			stmts.push(
 				db
 					.prepare(
 						`INSERT OR IGNORE INTO watchlist_member_tags (member_id, tag_id)
-           SELECT ?, t.id FROM tags t WHERE t.id = ? AND t.user_id = ?`,
+             SELECT ?, t.id FROM tags t
+             WHERE t.user_id = ? AND t.id IN (SELECT value FROM json_each(?))`,
 					)
-					.bind(memberId, tagId, userId),
+					.bind(memberId, userId, JSON.stringify(input.tagIds)),
 			);
 		}
 	}

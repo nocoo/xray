@@ -27,21 +27,10 @@ import {
 	listChannelKeys,
 	renameChannelKey,
 	revokeChannelKey,
-} from "../repos/push-tokens.js";
+} from "../repos/tokens.js";
 import type { AppEnv } from "../types.js";
 
-const MAX_LABEL = 64;
-
-function parseKeyLabel(raw: unknown): { ok: true; label: string } | { ok: false; error: string } {
-	if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-		return { ok: false, error: "invalid body" };
-	}
-	const label = (raw as { label?: unknown }).label;
-	if (typeof label !== "string" || !label.trim()) {
-		return { ok: false, error: "label required" };
-	}
-	return { ok: true, label: label.trim().slice(0, MAX_LABEL) };
-}
+const parseKeyLabel = parseTokenLabel;
 
 export async function listChannelsRoute(c: Context<AppEnv>) {
 	const user = requireUser(c);
@@ -109,7 +98,15 @@ export async function listChannelArticlesRoute(c: Context<AppEnv>) {
 	if (user instanceof Response) return user;
 	const id = parseIdParam(c.req.param("id"));
 	if (!id) return jsonErr(c, "invalid id", 400);
-	const parsed = parseArticlePageQuerySafe(c);
+	const q = c.req.query();
+	const parsed = parseArticlePageQuery({
+		date_from: q.date_from,
+		date_to: q.date_to,
+		q: q.q,
+		tag_ids: q.tag_ids,
+		before: q.before,
+		limit: q.limit,
+	});
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
 	if (!(await getChannel(c.env.DB, user.id, id))) return jsonErr(c, "Not found", 404);
 	const page = await listChannelArticles(c.env.DB, user.id, id, parsed.value);
@@ -181,18 +178,6 @@ export async function patchChannelKeyRoute(c: Context<AppEnv>) {
 	const ok = await renameChannelKey(c.env.DB, user.id, id, keyId, parsed.label);
 	if (!ok) return jsonErr(c, "Not found", 404);
 	return jsonOk(c, { updated: true });
-}
-
-function parseArticlePageQuerySafe(c: Context<AppEnv>): ReturnType<typeof parseArticlePageQuery> {
-	const q = c.req.query();
-	return parseArticlePageQuery({
-		date_from: q.date_from,
-		date_to: q.date_to,
-		q: q.q,
-		tag_ids: q.tag_ids,
-		before: q.before,
-		limit: q.limit,
-	});
 }
 
 export async function patchChannelArticleRoute(c: Context<AppEnv>) {

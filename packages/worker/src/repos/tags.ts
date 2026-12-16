@@ -1,4 +1,4 @@
-import type { Tag } from "@xray/shared";
+import type { ColoredTag, Tag } from "@xray/shared";
 
 export type TagRow = {
 	id: number;
@@ -7,7 +7,7 @@ export type TagRow = {
 	color: string;
 };
 
-export type TagDto = Tag & { color: string };
+export type TagDto = ColoredTag;
 
 export function toTagDto(row: TagRow): TagDto {
 	return { id: row.id, name: row.name, color: row.color };
@@ -34,21 +34,6 @@ export async function createTag(
 		.bind(userId, n, c)
 		.run();
 	return { id: Number(result.meta.last_row_id), name: n, color: c };
-}
-
-export async function findOrCreateTag(
-	db: D1Database,
-	userId: string,
-	name: string,
-	color: string,
-): Promise<TagDto> {
-	const n = name.trim();
-	const existing = await db
-		.prepare(`SELECT * FROM tags WHERE user_id = ? AND name = ? LIMIT 1`)
-		.bind(userId, n)
-		.first<TagRow>();
-	if (existing) return toTagDto(existing);
-	return createTag(db, userId, n, color);
 }
 
 export async function renameTag(db: D1Database, userId: string, id: number, name: string) {

@@ -1,4 +1,12 @@
-import { isSourceType, normalizeHandle, type SourceType } from "@xray/shared";
+import {
+	type GroupDto,
+	type GroupMemberDto,
+	isSourceType,
+	normalizeHandle,
+	type SourceType,
+} from "@xray/shared";
+
+export type { GroupDto, GroupMemberDto };
 
 export type GroupRow = {
 	id: number;
@@ -10,15 +18,6 @@ export type GroupRow = {
 	member_count?: number;
 };
 
-export type GroupDto = {
-	id: number;
-	name: string;
-	description: string | null;
-	icon: string;
-	createdAtMs: number;
-	memberCount: number;
-};
-
 export type GroupMemberRow = {
 	id: number;
 	user_id: string;
@@ -28,16 +27,6 @@ export type GroupMemberRow = {
 	handle: string;
 	display_name: string | null;
 	added_at_ms: number;
-};
-
-export type GroupMemberDto = {
-	id: number;
-	groupId: number;
-	sourceType: SourceType;
-	externalAuthorId: string | null;
-	handle: string;
-	displayName: string | null;
-	addedAtMs: number;
 };
 
 function toGroupDto(row: GroupRow): GroupDto {
@@ -97,7 +86,6 @@ export async function createGroup(
 	userId: string,
 	input: { name: string; description?: string | null; icon?: string },
 ): Promise<GroupDto> {
-	const now = Date.now();
 	const result = await db
 		.prepare(
 			`INSERT INTO groups (user_id, name, description, icon, created_at_ms)
@@ -108,11 +96,10 @@ export async function createGroup(
 			input.name.trim(),
 			input.description?.trim() || null,
 			(input.icon?.trim() || "users").slice(0, 64),
-			now,
+			Date.now(),
 		)
 		.run();
-	const id = Number(result.meta.last_row_id);
-	const g = await getGroup(db, userId, id);
+	const g = await getGroup(db, userId, Number(result.meta.last_row_id));
 	if (!g) throw new Error("failed to load group");
 	return g;
 }
@@ -126,10 +113,7 @@ export async function updateGroup(
 	const existing = await getGroup(db, userId, id);
 	if (!existing) return null;
 	await db
-		.prepare(
-			`UPDATE groups SET name = ?, description = ?, icon = ?
-       WHERE user_id = ? AND id = ?`,
-		)
+		.prepare(`UPDATE groups SET name = ?, description = ?, icon = ? WHERE user_id = ? AND id = ?`)
 		.bind(
 			input.name !== undefined ? input.name.trim() : existing.name,
 			input.description !== undefined ? input.description?.trim() || null : existing.description,
@@ -174,7 +158,6 @@ export async function addGroupMember(
 ): Promise<GroupMemberDto> {
 	const handle = normalizeHandle(input.handle);
 	if (!handle) throw new Error("handle required");
-	const now = Date.now();
 	const result = await db
 		.prepare(
 			`INSERT INTO group_members
@@ -188,13 +171,12 @@ export async function addGroupMember(
 			input.externalAuthorId?.trim() || null,
 			handle,
 			input.displayName?.trim() || null,
-			now,
+			Date.now(),
 		)
 		.run();
-	const id = Number(result.meta.last_row_id);
 	const row = await db
 		.prepare(`SELECT * FROM group_members WHERE id = ? AND user_id = ? LIMIT 1`)
-		.bind(id, userId)
+		.bind(Number(result.meta.last_row_id), userId)
 		.first<GroupMemberRow>();
 	if (!row) throw new Error("failed to load group member");
 	return toGroupMemberDto(row);
@@ -223,15 +205,6 @@ export type BulkImportResult = {
 	total: number;
 };
 
-/**
- * Multi-row INSERT sizes stay under D1’s ~100 bind parameters per statement.
- * - import: 6 binds/row → 15 rows = 90
- * - selected copy: 7 binds/row → 14 rows = 98
- * Chunks run in a single db.batch() so Free-tier query count stays low.
- */
-export const GROUP_BULK_ROWS_PER_STMT = 15;
-/** Selected-member copy VALUES clause uses 7 placeholders per row. */
-export const GROUP_COPY_ROWS_PER_STMT = 14;
 export const GROUP_COPY_MAX = 500;
 
 export class GroupCopyLimitError extends Error {
@@ -247,7 +220,6 @@ type Seed = {
 	displayName?: string | null;
 };
 
-/** Idempotent bulk add via multi-row INSERT OR IGNORE (few D1 statements). */
 export async function bulkImportGroupMembers(
 	db: D1Database,
 	userId: string,
@@ -256,9 +228,6 @@ export async function bulkImportGroupMembers(
 ): Promise<BulkImportResult> {
 	const g = await getGroup(db, userId, groupId);
 	if (!g) throw new GroupNotFoundError();
-	let added = 0;
-	let skipped = 0;
-	const now = Date.now();
 	const rows: Array<{
 		handle: string;
 		externalAuthorId: string | null;
@@ -266,46 +235,31 @@ export async function bulkImportGroupMembers(
 	}> = [];
 	for (const s of seeds) {
 		const handle = normalizeHandle(s.handle);
-		if (!handle) {
-			skipped += 1;
-			continue;
-		}
+		if (!handle) continue;
 		rows.push({
 			handle,
 			externalAuthorId: s.externalAuthorId?.trim() || null,
 			displayName: s.displayName?.trim() || null,
 		});
 	}
-	const stmts: D1PreparedStatement[] = [];
-	const chunkSizes: number[] = [];
-	for (let i = 0; i < rows.length; i += GROUP_BULK_ROWS_PER_STMT) {
-		const chunk = rows.slice(i, i + GROUP_BULK_ROWS_PER_STMT);
-		chunkSizes.push(chunk.length);
-		const ph = chunk.map(() => "(?, ?, 'x.com', ?, ?, ?, ?)").join(", ");
-		const binds: unknown[] = [];
-		for (const r of chunk) {
-			binds.push(userId, groupId, r.externalAuthorId, r.handle, r.displayName, now);
-		}
-		stmts.push(
-			db
-				.prepare(
-					`INSERT OR IGNORE INTO group_members
-           (user_id, group_id, source_type, external_author_id, handle, display_name, added_at_ms)
-           VALUES ${ph}`,
-				)
-				.bind(...binds),
-		);
+	let added = 0;
+	if (rows.length) {
+		const res = await db
+			.prepare(
+				`INSERT OR IGNORE INTO group_members
+         (user_id, group_id, source_type, external_author_id, handle, display_name, added_at_ms)
+         SELECT ?, ?, 'x.com',
+           json_extract(value, '$.externalAuthorId'),
+           json_extract(value, '$.handle'),
+           json_extract(value, '$.displayName'),
+           ?
+         FROM json_each(?)`,
+			)
+			.bind(userId, groupId, Date.now(), JSON.stringify(rows))
+			.run();
+		added = res.meta?.changes ?? 0;
 	}
-	if (stmts.length) {
-		const results = await db.batch(stmts);
-		for (let i = 0; i < results.length; i++) {
-			const ch = results[i]?.meta?.changes ?? 0;
-			const sz = chunkSizes[i] ?? 0;
-			added += ch;
-			skipped += sz - ch;
-		}
-	}
-	return { added, skipped, total: seeds.length };
+	return { added, skipped: seeds.length - added, total: seeds.length };
 }
 
 export class GroupNotFoundError extends Error {
@@ -321,10 +275,6 @@ export type CopyToWatchlistResult = {
 	total: number;
 };
 
-/**
- * Copy group members into a watchlist (same user).
- * `memberIds` omitted → all members; `memberIds: []` → copy none (not “all”).
- */
 export async function copyGroupMembersToWatchlist(
 	db: D1Database,
 	userId: string,
@@ -341,8 +291,6 @@ export async function copyGroupMembersToWatchlist(
 	if (!wl) throw new WatchlistNotFoundError();
 
 	const now = Date.now();
-
-	// Full copy: single INSERT…SELECT (1 query) when no memberIds filter
 	if (opts?.memberIds === undefined) {
 		const before = await db
 			.prepare(`SELECT COUNT(*) AS c FROM group_members WHERE user_id = ? AND group_id = ?`)
@@ -367,57 +315,47 @@ export async function copyGroupMembersToWatchlist(
 		return { added, skipped: total - added, total };
 	}
 
-	let members = await listGroupMembers(db, userId, groupId);
-	const want = new Set(opts.memberIds);
-	members = members.filter((m) => want.has(m.id));
+	const { results } = await db
+		.prepare(
+			`SELECT id, source_type, external_author_id, handle, display_name FROM group_members
+       WHERE user_id = ? AND group_id = ? AND id IN (SELECT value FROM json_each(?))`,
+		)
+		.bind(userId, groupId, JSON.stringify(opts.memberIds))
+		.all<GroupMemberRow>();
+	const members = results ?? [];
 	if (!members.length) return { added: 0, skipped: 0, total: 0 };
 	if (members.length > GROUP_COPY_MAX) {
 		throw new GroupCopyLimitError(`memberIds exceeds ${GROUP_COPY_MAX}`);
 	}
 
+	const validRows = members
+		.filter((m) => normalizeHandle(m.handle) && isSourceType(m.source_type))
+		.map((m) => ({
+			sourceType: m.source_type,
+			externalAuthorId: m.external_author_id,
+			handle: normalizeHandle(m.handle),
+			displayName: m.display_name,
+		}));
 	let added = 0;
-	let skipped = 0;
-	const rows = members.filter((m) => normalizeHandle(m.handle) && isSourceType(m.sourceType));
-	skipped += members.length - rows.length;
-	const stmts: D1PreparedStatement[] = [];
-	const chunkSizes: number[] = [];
-	for (let i = 0; i < rows.length; i += GROUP_COPY_ROWS_PER_STMT) {
-		const chunk = rows.slice(i, i + GROUP_COPY_ROWS_PER_STMT);
-		chunkSizes.push(chunk.length);
-		// 7 binds/row; keep chunk ≤ GROUP_COPY_ROWS_PER_STMT (14 → 98 binds)
-		const ph = chunk.map(() => "(?, ?, ?, ?, ?, ?, NULL, ?)").join(", ");
-		const binds: unknown[] = [];
-		for (const m of chunk) {
-			binds.push(
-				userId,
-				watchlistId,
-				m.sourceType,
-				m.externalAuthorId,
-				normalizeHandle(m.handle),
-				m.displayName,
-				now,
-			);
-		}
-		stmts.push(
-			db
-				.prepare(
-					`INSERT OR IGNORE INTO watchlist_members
-           (user_id, watchlist_id, source_type, external_author_id, handle, display_name, note, added_at_ms)
-           VALUES ${ph}`,
-				)
-				.bind(...binds),
-		);
+	if (validRows.length) {
+		const res = await db
+			.prepare(
+				`INSERT OR IGNORE INTO watchlist_members
+         (user_id, watchlist_id, source_type, external_author_id, handle, display_name, note, added_at_ms)
+         SELECT ?, ?,
+           json_extract(value, '$.sourceType'),
+           json_extract(value, '$.externalAuthorId'),
+           json_extract(value, '$.handle'),
+           json_extract(value, '$.displayName'),
+           NULL,
+           ?
+         FROM json_each(?)`,
+			)
+			.bind(userId, watchlistId, now, JSON.stringify(validRows))
+			.run();
+		added = res.meta?.changes ?? 0;
 	}
-	if (stmts.length) {
-		const results = await db.batch(stmts);
-		for (let i = 0; i < results.length; i++) {
-			const ch = results[i]?.meta?.changes ?? 0;
-			const sz = chunkSizes[i] ?? 0;
-			added += ch;
-			skipped += sz - ch;
-		}
-	}
-	return { added, skipped, total: members.length };
+	return { added, skipped: members.length - added, total: members.length };
 }
 
 export class WatchlistNotFoundError extends Error {

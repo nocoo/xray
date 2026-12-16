@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import app from "../index.js";
 import { mintPushToken } from "../lib/push-token-crypto.js";
 import { setJwtVerifierForTests } from "../middleware/access-auth.js";
-import { createPushToken } from "../repos/push-tokens.js";
+import { createPushToken } from "../repos/tokens.js";
 import {
 	callWorker as call,
 	dataOf,
