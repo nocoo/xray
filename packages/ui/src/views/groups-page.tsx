@@ -157,50 +157,73 @@ export function GroupsPage() {
 			<ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 				{s.groups.map((g) => {
 					const GroupIcon = resolveIcon(g.icon);
+					const selected = s.selectedId === g.id;
 					return (
 						<li key={g.id}>
-							<LayerCard className="animate-fade-up">
-								<Button
+							<LayerCard
+								padding="none"
+								className={cn(
+									"group relative animate-fade-up transition-[background-color,box-shadow]",
+									selected
+										? "bg-basalt-primary/[0.06] ring-2 ring-basalt-primary dark:bg-basalt-primary/[0.12]"
+										: "hover:bg-basalt-accent/50",
+								)}
+							>
+								<button
 									type="button"
-									variant="ghost"
 									onClick={() => selectGroup(g.id)}
-									aria-pressed={s.selectedId === g.id}
-									className="h-auto w-full items-center justify-start gap-3 p-0 text-left"
+									aria-pressed={selected}
+									className="basalt-focus basalt-focus-inset flex w-full cursor-pointer items-center gap-3 rounded-basalt-card p-basalt-card pr-20 text-left"
 								>
 									<div
 										className={cn(
-											"flex h-10 w-10 items-center justify-center rounded-lg",
+											"flex h-10 w-10 shrink-0 items-center justify-center rounded-lg",
 											getAvatarColor(g.name),
 										)}
 									>
 										<GroupIcon className="h-5 w-5 text-white" strokeWidth={1.5} />
 									</div>
 									<div className="min-w-0 flex-1">
-										<p className="truncate text-sm font-medium">{g.name}</p>
-										<p className="text-xs text-basalt-muted-foreground">{g.memberCount} members</p>
+										<div className="flex items-center gap-1.5">
+											<span
+												className={cn(
+													"truncate text-sm font-medium",
+													selected ? "text-basalt-primary" : "text-basalt-foreground",
+												)}
+											>
+												{g.name}
+											</span>
+											{selected && (
+												<Check
+													className="h-3.5 w-3.5 shrink-0 text-basalt-primary"
+													aria-hidden="true"
+													strokeWidth={2}
+												/>
+											)}
+										</div>
+										<p className="text-xs text-basalt-muted-foreground tabular-nums">
+											{g.memberCount} {g.memberCount === 1 ? "member" : "members"}
+										</p>
 									</div>
-									{s.selectedId === g.id && (
-										<Check className="h-4 w-4 shrink-0" aria-hidden="true" strokeWidth={1.5} />
-									)}
-								</Button>
+								</button>
+								<div className="absolute top-1/2 right-3 flex -translate-y-1/2 items-center gap-1">
+									<InlineAction
+										aria-label={`Rename ${g.name}`}
+										title="Rename group"
+										onClick={() => setRenameTarget(g)}
+									>
+										<Pencil aria-hidden="true" />
+									</InlineAction>
+									<InlineAction
+										destructive
+										aria-label={`Delete ${g.name}`}
+										title="Delete group"
+										onClick={() => setDeleteTarget(g)}
+									>
+										<Trash2 aria-hidden="true" />
+									</InlineAction>
+								</div>
 							</LayerCard>
-							<div className="mt-2 flex justify-end gap-1">
-								<InlineAction
-									aria-label={`Rename ${g.name}`}
-									title="Rename group"
-									onClick={() => setRenameTarget(g)}
-								>
-									<Pencil aria-hidden="true" />
-								</InlineAction>
-								<InlineAction
-									destructive
-									aria-label={`Delete ${g.name}`}
-									title="Delete group"
-									onClick={() => setDeleteTarget(g)}
-								>
-									<Trash2 aria-hidden="true" />
-								</InlineAction>
-							</div>
 						</li>
 					);
 				})}
@@ -237,7 +260,12 @@ export function GroupsPage() {
 			{s.selectedId != null && (
 				<LayerCard>
 					<LayerCard.Header>
-						<span>Members</span>
+						<SectionLabel icon={Users} tone="green">
+							{(() => {
+								const selectedGroup = s.groups.find((g) => g.id === s.selectedId);
+								return selectedGroup ? `${selectedGroup.name} · Members` : "Members";
+							})()}
+						</SectionLabel>
 						<Button size="sm" type="button" onClick={onAddMember}>
 							<Plus className="h-4 w-4" />
 							Add
