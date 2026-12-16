@@ -1,7 +1,10 @@
 import { Hono } from "hono";
 import { describe, expect, test } from "vitest";
+import app from "../index.js";
 import { classifyHost, isIngestAllowedPath } from "../lib/hosts.js";
+import { accessAuth } from "../middleware/access-auth.js";
 import type { AppEnv } from "../types.js";
+import { createSqliteD1 } from "./sqlite-d1.js";
 
 describe("host routing matrix (R3-04)", () => {
 	test("four locked hosts classify correctly", () => {
@@ -20,40 +23,32 @@ describe("host routing matrix (R3-04)", () => {
 	});
 
 	test("middleware-level host reject via app", async () => {
-		const { accessAuth } = await import("../middleware/access-auth.js");
-		const app = new Hono<AppEnv>();
-		app.use("*", async (c, next) => {
+		const mini = new Hono<AppEnv>();
+		mini.use("*", async (c, next) => {
 			// @ts-expect-error test
 			c.env = {
 				ENVIRONMENT: "development",
 				ALLOWED_EMAILS: "dev@xray.local",
-				DB: {
-					prepare: () => ({
-						bind: () => ({
-							first: async () => null,
-							run: async () => ({ meta: { changes: 1 } }),
-						}),
-					}),
-				},
+				DB: createSqliteD1(),
 			};
 			return next();
 		});
-		app.use("/api/*", accessAuth);
-		app.get("/api/me", (c) => c.json({ ok: true }));
-		app.get("/api/live", (c) => c.json({ ok: true }));
-		app.get("/api/v1/ingest/graph", (c) => c.json({ watchlists: [] }));
-		app.post("/api/v1/ingest/push", (c) => c.json({ ok: true }));
+		mini.use("/api/*", accessAuth);
+		mini.get("/api/me", (c) => c.json({ ok: true }));
+		mini.get("/api/live", (c) => c.json({ ok: true }));
+		mini.get("/api/v1/ingest/graph", (c) => c.json({ watchlists: [] }));
+		mini.post("/api/v1/ingest/push", (c) => c.json({ ok: true }));
 
 		expect(
-			(await app.request("/api/me", { headers: { host: "xray-ingest.worker.hexly.ai" } })).status,
+			(await mini.request("/api/me", { headers: { host: "xray-ingest.worker.hexly.ai" } })).status,
 		).toBe(404);
 		expect(
-			(await app.request("/api/live", { headers: { host: "xray-ingest.worker.hexly.ai" } })).status,
+			(await mini.request("/api/live", { headers: { host: "xray-ingest.worker.hexly.ai" } }))
+				.status,
 		).toBe(200);
-		// S45-03: browser host must not expose push
 		expect(
 			(
-				await app.request("/api/v1/ingest/push", {
+				await mini.request("/api/v1/ingest/push", {
 					method: "POST",
 					headers: { host: "xray.hexly.ai" },
 				})
@@ -61,22 +56,18 @@ describe("host routing matrix (R3-04)", () => {
 		).toBe(404);
 		expect(
 			(
-				await app.request("/api/v1/ingest/push", {
+				await mini.request("/api/v1/ingest/push", {
 					method: "POST",
 					headers: { host: "xray-ingest.worker.hexly.ai" },
 				})
 			).status,
 		).toBe(200);
 		expect(
-			(
-				await app.request("/api/v1/ingest/graph", {
-					headers: { host: "xray.hexly.ai" },
-				})
-			).status,
+			(await mini.request("/api/v1/ingest/graph", { headers: { host: "xray.hexly.ai" } })).status,
 		).toBe(404);
 		expect(
 			(
-				await app.request("/api/v1/ingest/graph", {
+				await mini.request("/api/v1/ingest/graph", {
 					headers: { host: "xray-ingest.worker.hexly.ai" },
 				})
 			).status,
@@ -84,7 +75,6 @@ describe("host routing matrix (R3-04)", () => {
 	});
 
 	test("browser SPA deep link falls back to index; ingest root stays 404", async () => {
-		const app = (await import("../index.js")).default;
 		const indexHtml = new Response("<!doctype html><title>xray</title>", {
 			status: 200,
 			headers: { "content-type": "text/html" },
@@ -93,31 +83,16 @@ describe("host routing matrix (R3-04)", () => {
 			fetch: async (input: RequestInfo | URL) => {
 				const url =
 					typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-				if (url.includes("/index.html") || url.endsWith("/")) return indexHtml.clone();
-				return new Response("missing", { status: 404 });
+				return url.includes("/index.html") || url.endsWith("/")
+					? indexHtml.clone()
+					: new Response("missing", { status: 404 });
 			},
 		};
 		const env = {
 			ENVIRONMENT: "development",
 			ALLOWED_EMAILS: "dev@xray.local",
 			ASSETS: assets,
-			DB: {
-				prepare: () => ({
-					bind: () => ({
-						first: async () => ({
-							id: "u1",
-							email: "dev@xray.local",
-							name: "dev",
-							image: null,
-							access_sub: "dev-bypass",
-							access_iss: "dev-bypass",
-							created_at: 0,
-							updated_at: 0,
-						}),
-						run: async () => ({ meta: { changes: 1 } }),
-					}),
-				}),
-			},
+			DB: createSqliteD1(),
 		};
 
 		const spa = await app.request(
@@ -128,18 +103,19 @@ describe("host routing matrix (R3-04)", () => {
 		expect(spa.status).toBe(200);
 		expect(await spa.text()).toContain("xray");
 
-		const ingestRoot = await app.request(
-			"http://xray-ingest.worker.hexly.ai/",
-			{ headers: { host: "xray-ingest.worker.hexly.ai" } },
-			env,
-		);
-		expect(ingestRoot.status).toBe(404);
+		expect(
+			(
+				await app.request(
+					"http://xray-ingest.worker.hexly.ai/",
+					{ headers: { host: "xray-ingest.worker.hexly.ai" } },
+					env,
+				)
+			).status,
+		).toBe(404);
 
-		const unknownRoot = await app.request(
-			"http://evil.example/",
-			{ headers: { host: "evil.example" } },
-			env,
-		);
-		expect(unknownRoot.status).toBe(404);
+		expect(
+			(await app.request("http://evil.example/", { headers: { host: "evil.example" } }, env))
+				.status,
+		).toBe(404);
 	});
 });

@@ -1,40 +1,29 @@
 import { Hono } from "hono";
 import { describe, expect, test } from "vitest";
 import app from "../index.js";
-import { identityHeaders, localIdentityBindings } from "../test/signed-identity.js";
-import { createSqliteD1 } from "../test/sqlite-d1.js";
+import { createWorkerHarness } from "../test/http-harness.js";
+import { identityHeaders } from "../test/signed-identity.js";
 import type { AppEnv } from "../types.js";
 import { deleteChannelArticleRoute, patchChannelArticleRoute } from "./channels.js";
 import { deleteTagRoute, patchTagRoute, putChannelTagsRoute } from "./tags.js";
 
 function setup() {
-	const DB = createSqliteD1();
-	const env = {
-		DB,
-		ENVIRONMENT: "test",
-		...localIdentityBindings,
-		ALLOWED_EMAILS: "dev@xray.local,dev-b@xray.local",
-	} as AppEnv["Bindings"];
-	async function call(path: string, method = "GET", body?: unknown, actor = "a", extra = {}) {
-		const res = await app.request(
-			path,
-			{
-				method,
-				headers: {
-					host: "127.0.0.1",
-					origin: "http://localhost:7007",
-					"content-type": "application/json",
-					...identityHeaders(actor),
-					...extra,
-				},
-				body: body === undefined ? undefined : JSON.stringify(body),
-			},
-			env,
-		);
-		const json = (await res.json()) as { data: Record<string, unknown> };
-		return { status: res.status, data: json.data };
+	const h = createWorkerHarness();
+	async function call(
+		path: string,
+		method = "GET",
+		body?: unknown,
+		actor: "a" | "b" = "a",
+		extra = {},
+	) {
+		const res = await h.call(path, {
+			method,
+			headers: h.browserHdr(actor, extra),
+			body: body === undefined ? undefined : JSON.stringify(body),
+		});
+		return { status: res.status, data: h.dataOf<Record<string, unknown>>(res.body) };
 	}
-	return { DB, env, call };
+	return { DB: h.db, env: h.env, call };
 }
 
 describe("local tags and article management", () => {

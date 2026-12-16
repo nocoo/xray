@@ -1,10 +1,12 @@
 import { describe, expect, test } from "vitest";
+import { createSqliteD1, seedUsers } from "../test/sqlite-d1.js";
 import {
 	defaultTranslateFn,
 	referencedCardText,
 	resetStalePending,
 	TRANSLATE_MAX,
 } from "./translate.js";
+import { createWatchlist } from "./watchlists.js";
 
 describe("translate helpers", () => {
 	test("TRANSLATE_MAX is 20", () => {
@@ -91,22 +93,16 @@ describe("translate helpers", () => {
 	});
 
 	test("resetStalePending runs update", async () => {
-		let ran = false;
-		const db = {
-			prepare() {
-				return {
-					bind() {
-						return this;
-					},
-					async run() {
-						ran = true;
-						return { meta: { changes: 2 } };
-					},
-				};
-			},
-		} as unknown as D1Database;
-		const n = await resetStalePending(db, "u1", 1, Date.now());
-		expect(ran).toBe(true);
+		const db = createSqliteD1();
+		await seedUsers(db, "u1");
+		const wl = await createWatchlist(db, "u1", { name: "WL" });
+		await db
+			.prepare(
+				"INSERT INTO items (user_id, watchlist_id, source_type, external_id, text, created_at_ms, ingested_at_ms, payload_json, ai_status, ai_status_updated_at_ms) VALUES ('u1', ?, 'custom', 'e1', 'x', 1, 1, '{}', 'pending', 1), ('u1', ?, 'custom', 'e2', 'y', 2, 2, '{}', 'pending', 2)",
+			)
+			.bind(wl.id, wl.id)
+			.run();
+		const n = await resetStalePending(db, "u1", wl.id, Date.now());
 		expect(n).toBe(2);
 	});
 });

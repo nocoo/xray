@@ -91,3 +91,12 @@ export function createSqliteD1(opts?: { migrate?: boolean }): D1Database {
 	};
 	return db as unknown as D1Database;
 }
+
+export async function seedUsers(db: D1Database, ...ids: string[]): Promise<void> {
+	for (const id of ids) {
+		await db
+			.prepare("INSERT OR IGNORE INTO users (id, email, name, created_at_ms) VALUES (?, ?, ?, 1)")
+			.bind(id, `${id}@xray.local`, id)
+			.run();
+	}
+}

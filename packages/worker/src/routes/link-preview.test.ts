@@ -4,7 +4,8 @@ import app from "../index.js";
 import * as previews from "../lib/link-preview.js";
 import { createChannel, ingestChannelArticle } from "../repos/channels.js";
 import { createChannelKey } from "../repos/push-tokens.js";
-import { identityHeaders, localIdentityBindings } from "../test/signed-identity.js";
+import { makeTestEnv } from "../test/http-harness.js";
+import { identityHeaders } from "../test/signed-identity.js";
 import { createSqliteD1 } from "../test/sqlite-d1.js";
 import type { AppEnv } from "../types.js";
 import { articleLinkPreviewRoute } from "./link-preview.js";
@@ -19,12 +20,7 @@ afterEach(() => {
 
 async function setup() {
 	const DB = createSqliteD1();
-	const env = {
-		DB,
-		ENVIRONMENT: "test",
-		...localIdentityBindings,
-		ALLOWED_EMAILS: "dev@xray.local,dev-b@xray.local",
-	} as AppEnv["Bindings"];
+	const env = makeTestEnv(DB);
 	const pending: Promise<unknown>[] = [];
 	const ctx = {
 		waitUntil: (promise: Promise<unknown>) => {

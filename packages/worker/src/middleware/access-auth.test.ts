@@ -3,58 +3,9 @@ import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterEach, describe, expect, test } from "vitest";
 import { assertBootEnv } from "../lib/env.js";
 import { identityHeaders, localIdentityBindings } from "../test/signed-identity.js";
+import { createSqliteD1 } from "../test/sqlite-d1.js";
 import type { AppEnv } from "../types.js";
 import { accessAuth, setJwtVerifierForTests } from "./access-auth.js";
-
-function mockDb() {
-	const rows: Array<Record<string, unknown>> = [];
-	return {
-		prepare(sql: string) {
-			const binds: unknown[] = [];
-			const stmt = {
-				bind(...a: unknown[]) {
-					binds.push(...a);
-					return stmt;
-				},
-				async first() {
-					if (sql.includes("access_iss = ? AND access_sub = ?")) {
-						return rows.find((r) => r.access_iss === binds[0] && r.access_sub === binds[1]) ?? null;
-					}
-					if (sql.includes("access_sub IS NULL")) {
-						return rows.find((r) => r.email === binds[0] && r.access_sub == null) ?? null;
-					}
-					if (sql.includes("WHERE email = ?")) {
-						const r = rows.find((x) => x.email === binds[0]);
-						return r ? { id: r.id, access_iss: r.access_iss, access_sub: r.access_sub } : null;
-					}
-					return null;
-				},
-				async run() {
-					if (sql.includes("INSERT INTO users")) {
-						rows.push({
-							id: binds[0],
-							access_iss: binds[1],
-							access_sub: binds[2],
-							email: binds[3],
-							name: binds[4],
-							image: binds[5],
-							created_at_ms: binds[6],
-						});
-					} else if (sql.includes("UPDATE users SET email")) {
-						const r = rows.find((x) => x.id === binds[3]);
-						if (r) {
-							r.email = binds[0];
-							r.name = binds[1];
-							r.image = binds[2];
-						}
-					}
-					return { meta: { changes: 1 } };
-				},
-			};
-			return stmt;
-		},
-	} as unknown as D1Database;
-}
 
 function makeApp(env: Partial<AppEnv["Bindings"]>) {
 	const app = new Hono<AppEnv>();
@@ -63,7 +14,7 @@ function makeApp(env: Partial<AppEnv["Bindings"]>) {
 		ALLOWED_EMAILS: "ok@xray.local,dev@xray.local",
 		CF_ACCESS_TEAM_DOMAIN: "hexly.cloudflareaccess.com",
 		CF_ACCESS_AUD: "aud-1",
-		DB: mockDb(),
+		DB: createSqliteD1(),
 		...env,
 	} as AppEnv["Bindings"];
 	app.use("*", async (c, next) => {
@@ -96,11 +47,9 @@ describe("accessAuth host matrix", () => {
 		const app = makeApp({
 			...localIdentityBindings,
 			ALLOWED_EMAILS: "dev@xray.local,dev-b@xray.local",
-			ENVIRONMENT: "development",
 		});
 		for (const host of ["xray.hexly.ai", "xray-ingest.worker.hexly.ai", "localhost"]) {
-			const res = await app.request("/api/live", { headers: { host } });
-			expect(res.status, host).toBe(200);
+			expect((await app.request("/api/live", { headers: { host } })).status, host).toBe(200);
 		}
 	});
 
@@ -108,7 +57,6 @@ describe("accessAuth host matrix", () => {
 		const app = makeApp({
 			...localIdentityBindings,
 			ALLOWED_EMAILS: "dev@xray.local,dev-b@xray.local",
-			ENVIRONMENT: "development",
 		});
 		expect(
 			(await app.request("/api/me", { headers: { host: "xray-ingest.worker.hexly.ai" } })).status,
@@ -118,294 +66,208 @@ describe("accessAuth host matrix", () => {
 		).toBe(404);
 	});
 
-	test("signed local identity authenticates on browser host", async () => {
+	test("signed local identity authenticates on browser host and production rejects local JWKS", async () => {
 		const app = makeApp({
 			...localIdentityBindings,
 			ALLOWED_EMAILS: "dev@xray.local,dev-b@xray.local",
-			ENVIRONMENT: "development",
 		});
 		const res = await app.request("/api/me", {
 			headers: { host: "xray.dev.hexly.ai", ...identityHeaders() },
 		});
 		expect(res.status).toBe(200);
-		const body = (await res.json()) as { user: { email: string } };
-		expect(body.user.email).toBe("dev@xray.local");
-	});
+		expect(((await res.json()) as { user: { email: string } }).user.email).toBe("dev@xray.local");
 
-	test("local JWKS rejected in production", async () => {
-		const app = makeApp({
+		const prodApp = makeApp({
 			...localIdentityBindings,
 			ALLOWED_EMAILS: "dev@xray.local,dev-b@xray.local",
 			ENVIRONMENT: "production",
 		});
-		const res = await app.request("/api/me", { headers: { host: "xray.hexly.ai" } });
-		expect(res.status).toBe(500);
+		expect((await prodApp.request("/api/me", { headers: { host: "xray.hexly.ai" } })).status).toBe(
+			500,
+		);
 	});
 });
 
 describe("accessAuth JWT path", () => {
-	test("valid JWT + allowlist succeeds", async () => {
+	test("valid JWT + allowlist succeeds, empty ALLOWED_EMAILS trusts JWT, picture/image claims work", async () => {
 		setJwtVerifierForTests(async () => ({
 			email: "ok@xray.local",
 			sub: "sub-ok",
 			iss: "https://hexly.cloudflareaccess.com",
 			name: "Ok",
+			picture: "https://img/x.png",
 		}));
 		const app = makeApp({ ENVIRONMENT: "production" });
 		const res = await app.request("/api/me", {
-			headers: {
-				host: "xray.hexly.ai",
-				"Cf-Access-Jwt-Assertion": "header.payload.sig",
-			},
+			headers: { host: "xray.hexly.ai", "Cf-Access-Jwt-Assertion": "header.payload.sig" },
 		});
 		expect(res.status).toBe(200);
-		const body = (await res.json()) as { user: { email: string; accessSub: string } };
+		const body = (await res.json()) as { user: { email: string; image: string } };
 		expect(body.user.email).toBe("ok@xray.local");
+		expect(body.user.image).toBe("https://img/x.png");
+
+		setJwtVerifierForTests(async () => ({
+			email: "ok@xray.local",
+			sub: "sub-img",
+			image: "https://img/from-image.png",
+		}));
+		const openApp = makeApp({ ENVIRONMENT: "production", ALLOWED_EMAILS: "" });
+		const res2 = await openApp.request("/api/me", {
+			headers: { host: "xray.hexly.ai", "Cf-Access-Jwt-Assertion": "h.p.s" },
+		});
+		expect(res2.status).toBe(200);
+		const body2 = (await res2.json()) as {
+			user: { name: string; image: string; accessIss: string };
+		};
+		expect(body2.user.name).toBe("ok");
+		expect(body2.user.image).toBe("https://img/from-image.png");
+		expect(body2.user.accessIss).toBe("https://hexly.cloudflareaccess.com");
 	});
 
-	test("missing JWT → 401", async () => {
+	test("missing/invalid/unallowed/incomplete JWT and missing Access config fail closed", async () => {
 		const app = makeApp({ ENVIRONMENT: "production" });
-		const res = await app.request("/api/me", { headers: { host: "xray.hexly.ai" } });
-		expect(res.status).toBe(401);
-	});
+		expect((await app.request("/api/me", { headers: { host: "xray.hexly.ai" } })).status).toBe(401);
 
-	test("invalid JWT → 403", async () => {
 		setJwtVerifierForTests(async () => {
 			throw new Error("bad");
 		});
-		const app = makeApp({ ENVIRONMENT: "production" });
-		const res = await app.request("/api/me", {
-			headers: {
-				host: "xray.hexly.ai",
-				"Cf-Access-Jwt-Assertion": "bad.token.value",
-			},
-		});
-		expect(res.status).toBe(403);
-	});
+		expect(
+			(
+				await app.request("/api/me", {
+					headers: { host: "xray.hexly.ai", "Cf-Access-Jwt-Assertion": "bad.token.value" },
+				})
+			).status,
+		).toBe(403);
 
-	test("email not allowlisted → 403", async () => {
 		setJwtVerifierForTests(async () => ({
 			email: "nope@xray.local",
 			sub: "sub-x",
 			iss: "https://hexly.cloudflareaccess.com",
 		}));
-		const app = makeApp({ ENVIRONMENT: "production" });
-		const res = await app.request("/api/me", {
-			headers: {
-				host: "xray.hexly.ai",
-				"Cf-Access-Jwt-Assertion": "h.p.s",
-			},
-		});
-		expect(res.status).toBe(403);
-	});
+		expect(
+			(
+				await app.request("/api/me", {
+					headers: { host: "xray.hexly.ai", "Cf-Access-Jwt-Assertion": "h.p.s" },
+				})
+			).status,
+		).toBe(403);
 
-	test("empty ALLOWED_EMAILS trusts Access JWT email", async () => {
-		setJwtVerifierForTests(async () => ({
-			email: "ok@xray.local",
-			sub: "sub-ok",
-			iss: "https://hexly.cloudflareaccess.com",
-		}));
-		const app = makeApp({
-			ENVIRONMENT: "production",
-			ALLOWED_EMAILS: "",
-		});
-		const res = await app.request("/api/me", {
-			headers: {
-				host: "xray.hexly.ai",
-				"Cf-Access-Jwt-Assertion": "h.p.s",
-			},
-		});
-		expect(res.status).toBe(200);
-	});
+		setJwtVerifierForTests(async () => ({ sub: "only-sub" }));
+		expect(
+			(
+				await app.request("/api/me", {
+					headers: { host: "xray.hexly.ai", "Cf-Access-Jwt-Assertion": "h.p.s" },
+				})
+			).status,
+		).toBe(403);
 
-	test("missing Access config → 500", async () => {
-		const app = makeApp({
+		const misconfigured = makeApp({
 			ENVIRONMENT: "production",
 			CF_ACCESS_TEAM_DOMAIN: "",
 			CF_ACCESS_AUD: "",
 		});
-		const res = await app.request("/api/me", {
-			headers: {
-				host: "xray.hexly.ai",
-				"Cf-Access-Jwt-Assertion": "h.p.s",
-			},
-		});
-		expect(res.status).toBe(500);
-	});
-
-	test("JWT missing email/sub → 403", async () => {
-		setJwtVerifierForTests(async () => ({ sub: "only-sub" }));
-		const app = makeApp({ ENVIRONMENT: "production" });
-		const res = await app.request("/api/me", {
-			headers: {
-				host: "xray.hexly.ai",
-				"Cf-Access-Jwt-Assertion": "h.p.s",
-			},
-		});
-		expect(res.status).toBe(403);
-	});
-
-	test("uses picture claim for image", async () => {
-		setJwtVerifierForTests(async () => ({
-			email: "ok@xray.local",
-			sub: "sub-pic",
-			iss: "https://hexly.cloudflareaccess.com",
-			picture: "https://img/x.png",
-		}));
-		const app = makeApp({ ENVIRONMENT: "production" });
-		const res = await app.request("/api/me", {
-			headers: {
-				host: "xray.hexly.ai",
-				"Cf-Access-Jwt-Assertion": "h.p.s",
-			},
-		});
-		expect(res.status).toBe(200);
-		const body = (await res.json()) as { user: { image: string } };
-		expect(body.user.image).toBe("https://img/x.png");
+		expect(
+			(
+				await misconfigured.request("/api/me", {
+					headers: { host: "xray.hexly.ai", "Cf-Access-Jwt-Assertion": "h.p.s" },
+				})
+			).status,
+		).toBe(500);
 	});
 
 	test("user bind conflict → 403", async () => {
-		const db = mockDb();
-		// seed bound user A
-		await (
-			db as unknown as {
-				prepare: (s: string) => { bind: (...a: unknown[]) => { run: () => Promise<unknown> } };
-			}
-		)
-			.prepare("INSERT INTO users")
-			.bind("id-a", "iss", "sub-a", "ok@xray.local", "A", null, 1)
+		const db = createSqliteD1();
+		await db
+			.prepare(
+				"INSERT INTO users (id, access_iss, access_sub, email, name, created_at_ms) VALUES ('id-a', 'iss', 'sub-a', 'ok@xray.local', 'A', 1)",
+			)
 			.run();
 		setJwtVerifierForTests(async () => ({
 			email: "ok@xray.local",
 			sub: "sub-other",
 			iss: "https://hexly.cloudflareaccess.com",
 		}));
-		const app = makeApp({
-			ENVIRONMENT: "production",
-			DB: db,
-		});
-		const res = await app.request("/api/me", {
-			headers: {
-				host: "xray.hexly.ai",
-				"Cf-Access-Jwt-Assertion": "h.p.s",
-			},
-		});
-		expect(res.status).toBe(403);
+		const app = makeApp({ ENVIRONMENT: "production", DB: db });
+		expect(
+			(
+				await app.request("/api/me", {
+					headers: { host: "xray.hexly.ai", "Cf-Access-Jwt-Assertion": "h.p.s" },
+				})
+			).status,
+		).toBe(403);
 	});
 
-	test("defaults iss and name; uses image claim", async () => {
-		setJwtVerifierForTests(async () => ({
-			email: "ok@xray.local",
-			sub: "sub-img",
-			image: "https://img/from-image.png",
-		}));
-		const app = makeApp({ ENVIRONMENT: "production" });
-		const res = await app.request("/api/me", {
-			headers: {
-				host: "xray.hexly.ai",
-				"Cf-Access-Jwt-Assertion": "h.p.s",
+	test("db failure on JWT path and signed local path → 500", async () => {
+		const brokenDb = {
+			prepare() {
+				return {
+					bind() {
+						return this;
+					},
+					async first() {
+						throw new Error("d1 down");
+					},
+					async run() {
+						throw new Error("d1 down");
+					},
+				};
 			},
-		});
-		expect(res.status).toBe(200);
-		const body = (await res.json()) as { user: { name: string; image: string; accessIss: string } };
-		expect(body.user.name).toBe("ok");
-		expect(body.user.image).toBe("https://img/from-image.png");
-		expect(body.user.accessIss).toBe("https://hexly.cloudflareaccess.com");
-	});
+		} as unknown as D1Database;
 
-	test("db failure on JWT path → 500", async () => {
 		setJwtVerifierForTests(async () => ({
 			email: "ok@xray.local",
 			sub: "sub-fail",
 			iss: "https://hexly.cloudflareaccess.com",
 		}));
-		const db = {
-			prepare() {
-				return {
-					bind() {
-						return this;
-					},
-					async first() {
-						throw new Error("d1 down");
-					},
-					async run() {
-						throw new Error("d1 down");
-					},
-				};
-			},
-		} as unknown as D1Database;
-		const app = makeApp({
-			ENVIRONMENT: "production",
-			DB: db,
+		const jwtApp = makeApp({ ENVIRONMENT: "production", DB: brokenDb });
+		expect(
+			(
+				await jwtApp.request("/api/me", {
+					headers: { host: "xray.hexly.ai", "Cf-Access-Jwt-Assertion": "h.p.s" },
+				})
+			).status,
+		).toBe(500);
+
+		setJwtVerifierForTests(null);
+		const localApp = makeApp({
+			...localIdentityBindings,
+			ALLOWED_EMAILS: "dev@xray.local,dev-b@xray.local",
+			DB: brokenDb,
 		});
-		const res = await app.request("/api/me", {
-			headers: {
-				host: "xray.hexly.ai",
-				"Cf-Access-Jwt-Assertion": "h.p.s",
-			},
-		});
-		expect(res.status).toBe(500);
+		expect(
+			(await localApp.request("/api/me", { headers: { host: "localhost", ...identityHeaders() } }))
+				.status,
+		).toBe(500);
 	});
 
-	test("signed local identity db failure → 500", async () => {
-		const db = {
-			prepare() {
-				return {
-					bind() {
-						return this;
-					},
-					async first() {
-						throw new Error("d1 down");
-					},
-					async run() {
-						throw new Error("d1 down");
-					},
-				};
-			},
-		} as unknown as D1Database;
+	test("ingest agent paths proceed on ingest/local hosts and 404 on browser host", async () => {
 		const app = makeApp({
 			...localIdentityBindings,
 			ALLOWED_EMAILS: "dev@xray.local,dev-b@xray.local",
-			ENVIRONMENT: "development",
-			DB: db,
-		});
-		const res = await app.request("/api/me", {
-			headers: { host: "localhost", ...identityHeaders() },
-		});
-		expect(res.status).toBe(500);
-	});
-
-	test("ingest non-live allowed path proceeds (push stub)", async () => {
-		const app = makeApp({
-			...localIdentityBindings,
-			ALLOWED_EMAILS: "dev@xray.local,dev-b@xray.local",
-			ENVIRONMENT: "development",
 		});
 		app.post("/api/v1/ingest/push", (c) => c.json({ ok: true }));
-		const res = await app.request("/api/v1/ingest/push", {
-			method: "POST",
-			headers: { host: "xray-ingest.worker.hexly.ai" },
-		});
-		expect(res.status).toBe(200);
-	});
-
-	test("articles agent path: ingest/local proceed, browser host 404", async () => {
-		const app = makeApp({
-			...localIdentityBindings,
-			ALLOWED_EMAILS: "dev@xray.local,dev-b@xray.local",
-			ENVIRONMENT: "development",
-		});
 		app.post("/api/v1/ingest/articles", (c) => c.json({ ok: true }));
+		app.get("/api/channels", (c) => c.json({ ok: true }));
+
+		expect(
+			(
+				await app.request("/api/v1/ingest/push", {
+					method: "POST",
+					headers: { host: "xray-ingest.worker.hexly.ai" },
+				})
+			).status,
+		).toBe(200);
+
 		for (const host of [
 			"xray-ingest.worker.hexly.ai",
 			"xray-ingest-staging.worker.hexly.ai",
 			"localhost",
 		]) {
-			const res = await app.request("/api/v1/ingest/articles", {
-				method: "POST",
-				headers: { host },
-			});
-			expect(res.status, host).toBe(200);
+			expect(
+				(await app.request("/api/v1/ingest/articles", { method: "POST", headers: { host } }))
+					.status,
+				host,
+			).toBe(200);
 		}
 		expect(
 			(
@@ -467,64 +329,34 @@ describe("accessAuth real jose/JWKS path (S23R3-01)", () => {
 			throw new Error(`unexpected fetch ${url}`);
 		}) as typeof fetch;
 
-		// production jose verifier (not injectable fake)
 		setJwtVerifierForTests(null);
-
 		const app = makeApp({ ENVIRONMENT: "production" });
-		const good = await mint(pair.privateKey, {
-			sub: "sub-real",
-			issuer: iss,
-			audience: aud,
-		});
+		const good = await mint(pair.privateKey, { sub: "sub-real", issuer: iss, audience: aud });
 		const ok = await app.request("/api/me", {
-			headers: {
-				host: "xray.hexly.ai",
-				"Cf-Access-Jwt-Assertion": good,
-			},
+			headers: { host: "xray.hexly.ai", "Cf-Access-Jwt-Assertion": good },
 		});
 		expect(ok.status).toBe(200);
-		const body = (await ok.json()) as { user: { email: string; accessSub: string } };
-		expect(body.user.email).toBe("ok@xray.local");
-		expect(body.user.accessSub).toBe("sub-real");
-
-		const badSig = await mint(other.privateKey, {
-			sub: "sub-bad",
-			issuer: iss,
-			audience: aud,
-		});
 		expect(
-			(
-				await app.request("/api/me", {
-					headers: { host: "xray.hexly.ai", "Cf-Access-Jwt-Assertion": badSig },
-				})
-			).status,
-		).toBe(403);
-
-		const badIss = await mint(pair.privateKey, {
-			sub: "sub-iss",
-			issuer: "https://evil.example",
-			audience: aud,
+			((await ok.json()) as { user: { email: string; accessSub: string } }).user,
+		).toMatchObject({
+			email: "ok@xray.local",
+			accessSub: "sub-real",
 		});
-		expect(
-			(
-				await app.request("/api/me", {
-					headers: { host: "xray.hexly.ai", "Cf-Access-Jwt-Assertion": badIss },
-				})
-			).status,
-		).toBe(403);
 
-		const badAud = await mint(pair.privateKey, {
-			sub: "sub-aud",
-			issuer: iss,
-			audience: "wrong-aud",
-		});
-		expect(
-			(
-				await app.request("/api/me", {
-					headers: { host: "xray.hexly.ai", "Cf-Access-Jwt-Assertion": badAud },
-				})
-			).status,
-		).toBe(403);
+		for (const [key, opts] of [
+			[other.privateKey, { sub: "sub-bad", issuer: iss, audience: aud }],
+			[pair.privateKey, { sub: "sub-iss", issuer: "https://evil.example", audience: aud }],
+			[pair.privateKey, { sub: "sub-aud", issuer: iss, audience: "wrong-aud" }],
+		] as const) {
+			const jwt = await mint(key, opts);
+			expect(
+				(
+					await app.request("/api/me", {
+						headers: { host: "xray.hexly.ai", "Cf-Access-Jwt-Assertion": jwt },
+					})
+				).status,
+			).toBe(403);
+		}
 	});
 });
 
