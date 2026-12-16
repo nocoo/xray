@@ -12,8 +12,6 @@ Rewrite design package (v2). Legacy vinext/Railway docs live under [`legacy/`](l
 | 06 | [Testing 6DQ](06-testing-6dq.md) | Unified L1 + L2/L3 + G2 + D1 |
 | 07 | [Implementation plan](07-implementation-plan.md) | **S1–S5** 执行阶段 + 原子 commit 清单 |
 | 08 | [Decisions log](08-open-questions.md) | Closed decisions |
-| 09 | [Local producer (twitter-cli)](09-local-producer-twitter-cli.md) | Local fetch → cache → canonical → ingest push |
-| 10 | [Refresh schedule (60m epoch)](10-refresh-schedule.md) | Pace handles across 60 minutes; 429 defer; incremental |
 | 11 | [Channels](11-channels.md) | Channel-bound producer keys, Markdown reports and split reader |
 | 12 | [Local environments](12-local-environments.md) | Demo/E2E/Prod contract, work streams and current verification evidence |
 | 13 | [Environment fixtures](13-environment-fixtures.md) | Synthetic catalog, provider scenarios, media provenance and feature coverage |

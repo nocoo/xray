@@ -13,9 +13,9 @@
 
 ## 这是什么
 
-Xray 是一个内容监测与阅读工具。你可以把账号分成关注列表，让本地采集脚本或其他生产者推送内容，再在同一时间线中阅读、翻译和保存链接。
+Xray 是一个内容监测与阅读工具。你可以把账号分成关注列表，通过 ingest API 写入外部生产者的内容，再在同一时间线中阅读、翻译和保存链接。
 
-当前应用运行在 Cloudflare Workers 和 D1 上，浏览器入口通过 Cloudflare Access 登录。内容通过独立的 ingest 入口写入；Worker 本身不定时抓取 X。仓库提供基于 `twitter-cli` 的本地采集脚本，自定义来源需要按接口协议接入自己的生产者。
+当前应用运行在 Cloudflare Workers 和 D1 上，浏览器入口通过 Cloudflare Access 登录。内容由外部生产者经独立的 ingest API 写入；Worker 本身不定时抓取任何数据源。
 
 ## 功能
 
@@ -30,19 +30,8 @@ Xray 是一个内容监测与阅读工具。你可以把账号分成关注列表
 
 1. 打开[站点](https://xray.hexly.ai)，使用获准的账号通过 Cloudflare Access 登录。
 2. 创建关注列表并添加成员，也可以先在 Groups 整理账号后复制进去。
-3. 在 Channels 中创建频道，并在频道设置中创建具名 Push token，供 AI 投递 Markdown 报告；完整 token 只在创建时显示。Watchlist 采集 token 仍通过浏览器认证 API 管理，见[本地生产者说明](docs/09-local-producer-twitter-cli.md)。
-4. 推送完成后，在关注列表中阅读内容。需要翻译或保存链接时，分别配置 AI Settings 和 Integrations → zhe.to。
-
-本地 X 采集需要 macOS / Linux、Bun、Python 3（使用 `fcntl` 进程锁）、已安装并登录的 `twitter-cli`，以及 Xray Push token。按[本地生产者文档](docs/09-local-producer-twitter-cli.md)配置后，在仓库根目录运行：
-
-```bash
-bun run build:shared
-bun run refresh:watchlists -- --help
-bun run refresh:watchlists -- --dry-run
-bun run refresh:watchlists --
-```
-
-`--dry-run` 仍会向 ingest 服务读取成员列表，但不访问 X 或推送内容。完整采集默认将账号请求分散在 60 分钟内；结果受账号登录状态、上游限流和可获取的时间线内容影响。自定义生产者使用 `GET /api/v1/ingest/graph` 和 `POST /api/v1/ingest/push`，协议见[数据模型与接入](docs/03-data-model-and-ingest.md)。
+3. 在 Tokens 页创建 Watchlist / Channel Push token 供外部生产者通过 API 写入；完整 token 只在创建时显示。Channel 也支持在频道设置中管理推送密钥。
+4. 外部生产者可通过 `GET /api/v1/ingest/graph` 和 `POST /api/v1/ingest/push`（Watchlist）或 `POST /api/v1/ingest/articles`（Channel）写入数据；推送完成后，在对应页面阅读，并在 AI Settings / Integrations → zhe.to 配置翻译与保存。协议详情见[数据模型与接入](docs/03-data-model-and-ingest.md)。
 
 ## 开发
 
@@ -94,8 +83,8 @@ bun run lint
 ```text
 packages/ui/        React 页面、组件和 viewmodel
 packages/worker/    Hono API、D1 仓储与迁移
-packages/shared/    内容协议、采集适配器与共享类型
-scripts/           本地采集和数据迁移工具
+packages/shared/    内容协议、DTO 与共享类型
+scripts/           环境、门禁校验与发布工具
 e2e/               浏览器端到端测试
 ```
 
@@ -122,12 +111,12 @@ On 2026-09-27, the full native L2 suite passed 41 tests across six files with cl
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-F38020?logo=cloudflareworkers&logoColor=white)
 ![D1](https://img.shields.io/badge/D1-F38020?logo=cloudflare&logoColor=white)
 
-| 部分       | 实现                                                     |
-| ---------- | -------------------------------------------------------- |
-| Web 界面   | React、Vite、React Router、Tailwind CSS、Recharts        |
-| API 与数据 | Hono、Cloudflare Workers、D1；Cloudflare Access 登录     |
-| 采集       | Bun / TypeScript 脚本、twitter-cli 适配器、Python 进程锁 |
-| 开发与测试 | Bun workspace、Turborepo、Biome、Vitest、Playwright      |
+| 部分       | 实现                                                 |
+| ---------- | ---------------------------------------------------- |
+| Web 界面   | React、Vite、React Router、Tailwind CSS、Recharts    |
+| API 与数据 | Hono、Cloudflare Workers、D1；Cloudflare Access 登录 |
+| 写入与查询 | 独立 Ingest / Query HTTP API（Bearer token 鉴权）    |
+| 开发与测试 | Bun workspace、Turborepo、Biome、Vitest、Playwright  |
 
 ## 文档
 
@@ -135,8 +124,8 @@ On 2026-09-27, the full native L2 suite passed 41 tests across six files with cl
 - [架构与环境配置](docs/02-architecture.md)
 - [数据模型与推送协议](docs/03-data-model-and-ingest.md)
 - [功能说明](docs/04-features.md)
-- [本地采集生产者](docs/09-local-producer-twitter-cli.md)
-- [采集调度](docs/10-refresh-schedule.md)
+- [Channels 说明](docs/11-channels.md)
+- [Query tokens](docs/16-query-tokens.md)
 - [Local environments](docs/12-local-environments.md)
 - [Environment fixtures](docs/13-environment-fixtures.md)
 - [变更记录](CHANGELOG.md)

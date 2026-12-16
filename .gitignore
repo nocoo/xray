@@ -52,7 +52,7 @@ reports/
 .alma-snapshots/
 .superset/
 
-# Local twitter-cli producer cache + secrets
+# Local cache + push secrets
 .cache/
 *.push-token
 .xray-push.env
