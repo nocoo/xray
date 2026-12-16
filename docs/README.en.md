@@ -35,7 +35,7 @@ The current app runs on Cloudflare Workers and D1, with Cloudflare Access protec
 
 ## Development
 
-The project uses Bun workspaces, with Bun 1.3.14 specified in `packageManager`. Install Bun, then run:
+The project uses Bun workspaces, with Bun 1.4.0 specified in `packageManager`. Install Bun, then run:
 
 ```bash
 git clone https://github.com/nocoo/xray.git

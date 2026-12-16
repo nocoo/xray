@@ -444,7 +444,7 @@ async function main(): Promise<void> {
 			console.error(`\n❌ Failed to update ${failures}/${VERSION_TARGETS.length} files.`);
 			process.exit(1);
 		}
-		if ((await run("bun", ["install"], { inherit: true })).code !== 0) {
+		if ((await run("bun", ["install", "--frozen-lockfile"], { inherit: true })).code !== 0) {
 			console.error("❌ bun install failed");
 			process.exit(1);
 		}

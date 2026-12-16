@@ -33,7 +33,7 @@ jobs:
     with:
       deploy-cli: cf
       cf-version: "1.0.0"
-      runtime-version: "1.3.14"
+      runtime-version: "1.4.0"
       install-policy: "blocked"
       artifact-name: cf-output
       artifact-path: packages/worker/.cloudflare/output
