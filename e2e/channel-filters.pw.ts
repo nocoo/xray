@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { installExternalMedia } from "../fixtures/e2e";
 import { FIXTURE_ANCHOR_ISO } from "../fixtures/primitives";
-import { browserApiHeaders, INGEST, WORKER } from "./helpers";
+import { BROWSER, browserApiHeaders, INGEST, WORKER } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
 	await installExternalMedia(page);
