@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { createSqliteD1, seedUsers } from "../test/sqlite-d1.js";
 import {
 	defaultTranslateFn,
 	loadExistingTranslations,
@@ -8,6 +9,7 @@ import {
 	selectTranslateCandidates,
 	TRANSLATE_MAX,
 } from "./translate.js";
+import { createWatchlist } from "./watchlists.js";
 
 describe("defaultTranslateFn summary", () => {
 	test("fills summaryText when summaryPrompt set", async () => {
@@ -155,86 +157,18 @@ describe("defaultTranslateFn summary", () => {
 
 describe("runTranslateBatch persists summary_text", () => {
 	test("successful item stores non-null summary via markTranslateResult path", async () => {
-		const items: Array<Record<string, unknown>> = [
-			{
-				id: 10,
-				user_id: "u1",
-				watchlist_id: 1,
-				text: "hello world",
-				ai_status: "not_requested",
-				ai_status_updated_at_ms: 0,
-				translated_text: null,
-				summary_text: null,
-			},
-		];
-		const db = {
-			prepare(sql: string) {
-				const binds: unknown[] = [];
-				const stmt = {
-					bind(...a: unknown[]) {
-						binds.push(...a);
-						return stmt;
-					},
-					async all<T>() {
-						if (sql.includes("RETURNING")) {
-							const claimMs = binds[0] as number;
-							const userId = binds[1] as string;
-							const ids = binds.slice(2) as number[];
-							const claimed: Array<{ id: number; text: string }> = [];
-							for (const id of ids) {
-								const row = items.find((i) => i.id === id && i.user_id === userId);
-								if (row && (row.ai_status === "not_requested" || row.ai_status === "failed")) {
-									row.ai_status = "pending";
-									row.ai_status_updated_at_ms = claimMs;
-									claimed.push({ id: row.id as number, text: row.text as string });
-								}
-							}
-							return { results: claimed as T[] };
-						}
-						if (sql.includes("FROM items") && sql.includes("ai_status")) {
-							return {
-								results: items
-									.filter(
-										(i) =>
-											i.user_id === binds[0] &&
-											i.watchlist_id === binds[1] &&
-											(i.ai_status === "not_requested" || i.ai_status === "failed"),
-									)
-									.map((i) => ({ id: i.id, text: i.text })) as T[],
-							};
-						}
-						return { results: [] as T[] };
-					},
-					async run() {
-						if (sql.includes("succeeded") || sql.includes("summary_text")) {
-							const [, translated, summary, , userId, id, claimMs] = binds as [
-								number,
-								string,
-								string | null,
-								string | null,
-								string,
-								number,
-								number,
-							];
-							const row = items.find((i) => i.id === id && i.user_id === userId);
-							if (row && row.ai_status === "pending" && row.ai_status_updated_at_ms === claimMs) {
-								row.ai_status = "succeeded";
-								row.translated_text = translated;
-								row.summary_text = summary;
-							}
-							return { meta: { changes: 1 } };
-						}
-						if (sql.includes("not_requested") || sql.includes("pending")) {
-							return { meta: { changes: 0 } };
-						}
-						return { meta: { changes: 0 } };
-					},
-				};
-				return stmt;
-			},
-		} as unknown as D1Database;
+		const db = createSqliteD1();
+		await seedUsers(db, "u1");
+		const wl = await createWatchlist(db, "u1", { name: "WL" });
+		const inserted = await db
+			.prepare(
+				"INSERT INTO items (user_id, watchlist_id, source_type, external_id, text, created_at_ms, ingested_at_ms, payload_json, ai_status, ai_status_updated_at_ms) VALUES ('u1', ?, 'custom', 'e1', 'hello world', 1, 1, '{}', 'not_requested', 0) RETURNING id",
+			)
+			.bind(wl.id)
+			.first<{ id: number }>();
+		const itemId = inserted?.id ?? 1;
 
-		const out = await runTranslateBatch(db, "u1", 1, {
+		const out = await runTranslateBatch(db, "u1", wl.id, {
 			config: {
 				user_id: "u1",
 				provider: "openai",
@@ -254,124 +188,100 @@ describe("runTranslateBatch persists summary_text", () => {
 
 		expect(out.timed_out).toBe(false);
 		expect(out.results).toHaveLength(1);
-		expect(out.results[0]?.ai_status).toBe("succeeded");
-		expect(out.results[0]?.summaryText).toBe("摘要一句");
-		expect(items[0]?.summary_text).toBe("摘要一句");
-		expect(items[0]?.translated_text).toBe("你好");
+		expect(out.results[0]).toMatchObject({
+			id: itemId,
+			ai_status: "succeeded",
+			translatedText: "你好",
+			summaryText: "摘要一句",
+		});
+		const row = await db
+			.prepare("SELECT translated_text, summary_text FROM items WHERE id = ?")
+			.bind(itemId)
+			.first<{ translated_text: string; summary_text: string }>();
+		expect(row).toEqual({ translated_text: "你好", summary_text: "摘要一句" });
 	});
 
-	test("markTranslateResult writes summary_text column", async () => {
-		const bindsLog: unknown[][] = [];
-		const db = {
-			prepare(sql: string) {
-				expect(sql).toMatch(/summary_text/);
-				const binds: unknown[] = [];
-				return {
-					bind(...a: unknown[]) {
-						binds.push(...a);
-						return this;
-					},
-					async run() {
-						bindsLog.push([...binds]);
-						return { meta: { changes: 1 } };
-					},
-				};
-			},
-		} as unknown as D1Database;
+	test("markTranslateResult writes succeeded and failed paths", async () => {
+		const db = createSqliteD1();
+		await seedUsers(db, "u1");
+		const wl = await createWatchlist(db, "u1", { name: "WL" });
+		const row1 = await db
+			.prepare(
+				"INSERT INTO items (user_id, watchlist_id, source_type, external_id, text, created_at_ms, ingested_at_ms, payload_json, ai_status, ai_status_updated_at_ms) VALUES ('u1', ?, 'custom', 'e1', 'x', 1, 1, '{}', 'pending', 456) RETURNING id",
+			)
+			.bind(wl.id)
+			.first<{ id: number }>();
+		const id1 = row1?.id ?? 1;
 		await markTranslateResult(
 			db,
 			"u1",
-			7,
+			id1,
 			{ ok: true, translatedText: "t", summaryText: "s" },
 			123,
 			456,
 		);
-		expect(bindsLog[0]).toEqual([123, "t", "s", null, "u1", 7, 456]);
-	});
+		expect(
+			await db
+				.prepare("SELECT ai_status, translated_text, summary_text FROM items WHERE id = ?")
+				.bind(id1)
+				.first(),
+		).toEqual({ ai_status: "succeeded", translated_text: "t", summary_text: "s" });
 
-	test("markTranslateResult failed path", async () => {
-		let sqlHit = "";
-		const db = {
-			prepare(sql: string) {
-				sqlHit = sql;
-				return {
-					bind() {
-						return this;
-					},
-					async run() {
-						return { meta: { changes: 1 } };
-					},
-				};
-			},
-		} as unknown as D1Database;
-		await markTranslateResult(db, "u1", 1, { ok: false, error: "x" }, 1, 1);
-		expect(sqlHit).toMatch(/failed/);
+		await db
+			.prepare("UPDATE items SET ai_status = 'pending', ai_status_updated_at_ms = 1 WHERE id = ?")
+			.bind(id1)
+			.run();
+		await markTranslateResult(db, "u1", id1, { ok: false, error: "x" }, 2, 1);
+		expect(
+			await db
+				.prepare("SELECT ai_status, translation_error FROM items WHERE id = ?")
+				.bind(id1)
+				.first(),
+		).toEqual({ ai_status: "failed", translation_error: "x" });
 	});
 
 	test("selectTranslateCandidates with itemIds and empty", async () => {
-		const db = {
-			prepare() {
-				return {
-					bind() {
-						return this;
-					},
-					async all() {
-						return { results: [{ id: 1, text: "a" }] };
-					},
-				};
-			},
-		} as unknown as D1Database;
-		const rows = await selectTranslateCandidates(db, "u1", 1, {
+		const db = createSqliteD1();
+		await seedUsers(db, "u1");
+		const wl = await createWatchlist(db, "u1", { name: "WL" });
+		const r1 = await db
+			.prepare(
+				"INSERT INTO items (user_id, watchlist_id, source_type, external_id, text, created_at_ms, ingested_at_ms, payload_json, ai_status) VALUES ('u1', ?, 'custom', 'e1', 'a', 1, 1, '{}', 'not_requested') RETURNING id",
+			)
+			.bind(wl.id)
+			.first<{ id: number }>();
+		const rows = await selectTranslateCandidates(db, "u1", wl.id, {
 			limit: TRANSLATE_MAX,
-			itemIds: [1, 2],
+			itemIds: [r1?.id ?? 1, 999],
 		});
 		expect(rows).toHaveLength(1);
-		// empty itemIds falls through to status-based select (same mock)
-		const all = await selectTranslateCandidates(db, "u1", 1, { limit: 5 });
-		expect(all).toHaveLength(1);
+		expect(await selectTranslateCandidates(db, "u1", wl.id, { limit: 5 })).toHaveLength(1);
 	});
 
-	test("runTranslateBatch returns existing succeeded for item_ids", async () => {
-		const db = {
-			prepare(sql: string) {
-				return {
-					bind() {
-						return this;
-					},
-					async all() {
-						if (sql.includes("IN ('succeeded', 'pending')")) {
-							return {
-								results: [
-									{
-										id: 9,
-										ai_status: "succeeded",
-										translated_text: "已译",
-										summary_text: "摘要",
-									},
-								],
-							};
-						}
-						return { results: [] };
-					},
-					async run() {
-						return { meta: { changes: 0 } };
-					},
-				};
-			},
-		} as unknown as D1Database;
+	test("runTranslateBatch returns existing succeeded for item_ids and resetStalePending", async () => {
+		const db = createSqliteD1();
+		await seedUsers(db, "u1");
+		const wl = await createWatchlist(db, "u1", { name: "WL" });
+		const r9 = await db
+			.prepare(
+				"INSERT INTO items (user_id, watchlist_id, source_type, external_id, text, created_at_ms, ingested_at_ms, payload_json, ai_status, translated_text, summary_text, ai_status_updated_at_ms) VALUES ('u1', ?, 'custom', 'e9', 'hi', 1, 1, '{}', 'succeeded', '已译', '摘要', 10) RETURNING id",
+			)
+			.bind(wl.id)
+			.first<{ id: number }>();
+		const id9 = r9?.id ?? 9;
 
-		const existing = await loadExistingTranslations(db, "u1", 1, [9]);
-		expect(existing).toEqual([
+		expect(await loadExistingTranslations(db, "u1", wl.id, [id9])).toEqual([
 			{
-				id: 9,
+				id: id9,
 				ai_status: "succeeded",
 				translatedText: "已译",
+				quotedTranslatedText: null,
 				summaryText: "摘要",
 			},
 		]);
 
-		const out = await runTranslateBatch(db, "u1", 1, {
-			itemIds: [9],
+		const out = await runTranslateBatch(db, "u1", wl.id, {
+			itemIds: [id9],
 			limit: 1,
 			config: {
 				user_id: "u1",
@@ -391,21 +301,13 @@ describe("runTranslateBatch persists summary_text", () => {
 		});
 		expect(out.results).toHaveLength(1);
 		expect(out.results[0]?.translatedText).toBe("已译");
-	});
 
-	test("resetStalePending returns changes", async () => {
-		const db = {
-			prepare() {
-				return {
-					bind() {
-						return this;
-					},
-					async run() {
-						return { meta: { changes: 3 } };
-					},
-				};
-			},
-		} as unknown as D1Database;
-		expect(await resetStalePending(db, "u1", 1, Date.now())).toBe(3);
+		await db
+			.prepare(
+				"INSERT INTO items (user_id, watchlist_id, source_type, external_id, text, created_at_ms, ingested_at_ms, payload_json, ai_status, ai_status_updated_at_ms) VALUES ('u1', ?, 'custom', 'p1', 'x', 1, 1, '{}', 'pending', 1), ('u1', ?, 'custom', 'p2', 'y', 2, 2, '{}', 'pending', 2), ('u1', ?, 'custom', 'p3', 'z', 3, 3, '{}', 'pending', 3)",
+			)
+			.bind(wl.id, wl.id, wl.id)
+			.run();
+		expect(await resetStalePending(db, "u1", wl.id, Date.now())).toBe(3);
 	});
 });

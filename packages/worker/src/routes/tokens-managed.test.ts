@@ -1,67 +1,16 @@
 import { Hono } from "hono";
 import { describe, expect, test } from "vitest";
-import app from "../index.js";
-import { identityHeaders, localIdentityBindings } from "../test/signed-identity.js";
+import {
+	callWorker as call,
+	dataOf,
+	browserHdr as hdr,
+	ingestHdr,
+	makeTestEnv as makeEnv,
+} from "../test/http-harness.js";
 import { createSqliteD1 } from "../test/sqlite-d1.js";
 import type { AppEnv } from "../types.js";
 import { patchChannelKeyRoute } from "./channels.js";
 import { listManagedTokensRoute, patchTokenRoute } from "./tokens.js";
-
-const KEK = "0123456789abcdef0123456789abcdef";
-const INGEST_HOST = "xray-ingest.worker.hexly.ai";
-
-function makeEnv(db: D1Database, environment = "test") {
-	return {
-		ENVIRONMENT: environment,
-		...localIdentityBindings,
-		ALLOWED_EMAILS: "dev@xray.local,dev-b@xray.local",
-		DB: db,
-		XRAY_SECRETS_KEK: KEK,
-		XRAY_SECRETS_KEY_VERSION: "1",
-	} as AppEnv["Bindings"];
-}
-
-function hdr(actor: "a" | "b" = "a", extra: Record<string, string> = {}) {
-	return {
-		host: "127.0.0.1",
-		origin: "http://localhost:7007",
-		"content-type": "application/json",
-		...identityHeaders(actor),
-		...extra,
-	};
-}
-
-function ingestHdr(token: string, extra: Record<string, string> = {}) {
-	return {
-		host: INGEST_HOST,
-		authorization: `Bearer ${token}`,
-		"content-type": "application/json",
-		...extra,
-	};
-}
-
-async function call(
-	path: string,
-	init: RequestInit & { headers?: Record<string, string> },
-	env: AppEnv["Bindings"],
-) {
-	const res = await app.request(path, init, env);
-	const text = await res.text();
-	let body: unknown = null;
-	if (text) {
-		try {
-			body = JSON.parse(text);
-		} catch {
-			body = text;
-		}
-	}
-	return { status: res.status, body, text };
-}
-
-function dataOf<T>(body: unknown): T {
-	const b = body as { data?: T };
-	return b?.data as T;
-}
 
 describe("account-wide token management", () => {
 	test("GET /api/tokens lists active watchlist and channel keys for the tenant", async () => {

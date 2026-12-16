@@ -1,12 +1,10 @@
 import type { ManagedToken, QueryPage, QuerySources, QueryTokenAccess } from "@xray/shared";
 import { Hono } from "hono";
 import { describe, expect, test } from "vitest";
-import app from "../index.js";
 import { sha256Hex } from "../lib/push-token-crypto.js";
 import { encodeQueryCursor, type QueryCursorContext } from "../lib/query-cursor.js";
 import { listQuerySources, queryContent } from "../repos/query.js";
-import { identityHeaders, localIdentityBindings } from "../test/signed-identity.js";
-import { createSqliteD1 } from "../test/sqlite-d1.js";
+import { createWorkerHarness } from "../test/http-harness.js";
 import type { AppEnv } from "../types.js";
 import {
 	createQueryTokenRoute,
@@ -16,13 +14,8 @@ import {
 
 const all: QueryTokenAccess = { mode: "all", watchlistIds: [], channelIds: [] };
 function setup() {
-	const db = createSqliteD1();
-	const env: AppEnv["Bindings"] = {
-		DB: db,
-		ENVIRONMENT: "test",
-		...localIdentityBindings,
-		XRAY_SECRETS_KEK: "0123456789abcdef0123456789abcdef",
-	};
+	const h = createWorkerHarness();
+	const { db, env } = h;
 	async function call(
 		path: string,
 		method = "GET",
@@ -30,23 +23,13 @@ function setup() {
 		actor: "a" | "b" = "a",
 		extra: Record<string, string> = {},
 	) {
-		const response = await app.request(
-			path,
-			{
-				method,
-				headers: {
-					host: "127.0.0.1",
-					origin: "http://localhost:7007",
-					"content-type": "application/json",
-					...identityHeaders(actor),
-					...extra,
-				},
-				body: body === undefined ? undefined : JSON.stringify(body),
-			},
-			env,
-		);
-		const json = (await response.json()) as { data: unknown; error?: string };
-		return { status: response.status, data: json.data, json };
+		const res = await h.call(path, {
+			method,
+			headers: h.browserHdr(actor, extra),
+			body: body === undefined ? undefined : JSON.stringify(body),
+		});
+		const json = res.body as { data: unknown; error?: string };
+		return { status: res.status, data: json.data, json };
 	}
 	async function source(actor: "a" | "b" = "a") {
 		const w = (await call("/api/watchlists", "POST", { name: "Watch" }, actor)).data as {

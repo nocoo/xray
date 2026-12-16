@@ -1,61 +1,13 @@
 import { describe, expect, test } from "vitest";
+import { createSqliteD1, seedUsers } from "../test/sqlite-d1.js";
 import { decryptAiApiKey, getAiConfig, upsertAiConfig } from "./ai-configs.js";
 
 const KEK = "0123456789abcdef0123456789abcdef";
 
-function memDb() {
-	const rows: Array<Record<string, unknown>> = [];
-	return {
-		prepare(sql: string) {
-			const binds: unknown[] = [];
-			const stmt = {
-				bind(...a: unknown[]) {
-					binds.push(...a);
-					return stmt;
-				},
-				async first<T>() {
-					if (sql.includes("FROM ai_configs") || sql.includes("ai_configs")) {
-						return (rows.find((r) => r.user_id === binds[0]) ?? null) as T | null;
-					}
-					return null;
-				},
-				async run() {
-					const [
-						user_id,
-						provider,
-						model,
-						base_url,
-						api_key_ciphertext,
-						api_key_key_version,
-						translation_prompt,
-						summary_prompt,
-						updated_at_ms,
-					] = binds;
-					const idx = rows.findIndex((r) => r.user_id === user_id);
-					const row = {
-						user_id,
-						provider,
-						model,
-						base_url,
-						api_key_ciphertext,
-						api_key_key_version,
-						translation_prompt,
-						summary_prompt,
-						updated_at_ms,
-					};
-					if (idx >= 0) rows[idx] = row;
-					else rows.push(row);
-					return { meta: { changes: 1 } };
-				},
-			};
-			return stmt;
-		},
-	} as unknown as D1Database;
-}
-
 describe("ai-configs repo", () => {
 	test("upsert encrypts and decrypt recovers; update keeps key", async () => {
-		const db = memDb();
+		const db = createSqliteD1();
+		await seedUsers(db, "u1");
 		const env = { XRAY_SECRETS_KEK: KEK, XRAY_SECRETS_KEY_VERSION: "1" };
 		const pub = await upsertAiConfig(
 			db,

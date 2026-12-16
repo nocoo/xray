@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { describe, expect, test } from "vitest";
 import { encryptSecret, parseKek } from "../lib/secrets-crypto.js";
 import { externalBinding } from "../test/external-binding.js";
-import { createSqliteD1 } from "../test/sqlite-d1.js";
+import { createSqliteD1, seedUsers } from "../test/sqlite-d1.js";
 import type { AppEnv, AuthUser } from "../types.js";
 import { getAiConfigRoute, putAiConfigRoute } from "./ai.js";
 import { getDashboardRoute } from "./dashboard.js";
@@ -20,253 +20,29 @@ const user: AuthUser = {
 	accessSub: null,
 };
 
-type Row = Record<string, unknown>;
-
-function makeDb() {
-	const tables: Record<string, Row[]> = {
-		watchlists: [],
-		items: [],
-		groups: [],
-		watchlist_members: [],
-		ai_configs: [],
-		integration_secrets: [],
-	};
-	let seq = 1;
-
-	return {
-		_tables: tables,
-		prepare(sql: string) {
-			const binds: unknown[] = [];
-			const stmt = {
-				bind(...a: unknown[]) {
-					binds.push(...a);
-					return stmt;
-				},
-				async first<T>() {
-					const up = sql.toUpperCase();
-					if (up.includes("FROM AI_CONFIGS")) {
-						return (tables.ai_configs.find((r) => r.user_id === binds[0]) ?? null) as T | null;
-					}
-					if (up.includes("FROM INTEGRATION_SECRETS")) {
-						return (tables.integration_secrets.find(
-							(r) => r.user_id === binds[0] && r.integration === binds[1],
-						) ?? null) as T | null;
-					}
-					if (up.includes("FROM WATCHLISTS") && up.includes("W.ID")) {
-						const [userId, id] = binds as [string, number];
-						const hit = tables.watchlists.find((r) => r.user_id === userId && r.id === id);
-						return hit
-							? ({ ...hit, member_count: 0, translate_enabled: hit.translate_enabled ?? 1 } as T)
-							: null;
-					}
-					return null;
-				},
-				async all<T>() {
-					const up = sql.toUpperCase();
-					if (up.includes("RETURNING")) {
-						const claimMs = binds[0] as number;
-						const userId = binds[1] as string;
-						const ids = binds.slice(2) as number[];
-						const claimed: Array<{ id: number; text: string }> = [];
-						for (const id of ids) {
-							const row = tables.items.find((i) => i.id === id && i.user_id === userId);
-							if (row && (row.ai_status === "not_requested" || row.ai_status === "failed")) {
-								row.ai_status = "pending";
-								row.ai_status_updated_at_ms = claimMs;
-								claimed.push({ id: row.id as number, text: String(row.text) });
-							}
-						}
-						return { results: claimed as T[] };
-					}
-					if (up.includes("FROM ITEMS") && up.includes("IN ('SUCCEEDED', 'PENDING')")) {
-						const userId = binds[0] as string;
-						const wl = binds[1] as number;
-						const ids = binds.slice(2) as number[];
-						const rows = tables.items
-							.filter(
-								(i) =>
-									i.user_id === userId &&
-									i.watchlist_id === wl &&
-									ids.includes(i.id as number) &&
-									(i.ai_status === "succeeded" || i.ai_status === "pending"),
-							)
-							.map((i) => ({
-								id: i.id,
-								ai_status: i.ai_status,
-								translated_text: i.translated_text,
-								summary_text: i.summary_text,
-							}));
-						return { results: rows as T[] };
-					}
-					if (up.includes("FROM ITEMS") && up.includes("AI_STATUS")) {
-						const userId = binds[0] as string;
-						const wl = binds[1] as number;
-						const limit = binds[binds.length - 1] as number;
-						const rows = tables.items
-							.filter(
-								(i) =>
-									i.user_id === userId &&
-									i.watchlist_id === wl &&
-									(i.ai_status === "not_requested" || i.ai_status === "failed"),
-							)
-							.slice(0, limit)
-							.map((i) => ({ id: i.id, text: i.text }));
-						return { results: rows as T[] };
-					}
-					return { results: [] as T[] };
-				},
-				async run() {
-					const up = sql.trimStart().toUpperCase();
-					if (up.startsWith("INSERT INTO AI_CONFIGS")) {
-						const [
-							user_id,
-							provider,
-							model,
-							base_url,
-							api_key_ciphertext,
-							api_key_key_version,
-							translation_prompt,
-							summary_prompt,
-							updated_at_ms,
-						] = binds;
-						const idx = tables.ai_configs.findIndex((r) => r.user_id === user_id);
-						const row = {
-							user_id,
-							provider,
-							model,
-							base_url,
-							api_key_ciphertext,
-							api_key_key_version,
-							translation_prompt,
-							summary_prompt,
-							updated_at_ms,
-						};
-						if (idx >= 0) tables.ai_configs[idx] = row;
-						else tables.ai_configs.push(row);
-						return { meta: { changes: 1 } };
-					}
-					if (up.startsWith("INSERT INTO INTEGRATION_SECRETS")) {
-						const [user_id, integration, ciphertext, key_version, meta_json, updated_at_ms] = binds;
-						const idx = tables.integration_secrets.findIndex(
-							(r) => r.user_id === user_id && r.integration === integration,
-						);
-						const row = {
-							user_id,
-							integration,
-							ciphertext,
-							key_version,
-							meta_json,
-							updated_at_ms,
-						};
-						if (idx >= 0) tables.integration_secrets[idx] = row;
-						else tables.integration_secrets.push(row);
-						return { meta: { changes: 1 } };
-					}
-					if (up.startsWith("UPDATE ITEMS") && up.includes("SET AI_STATUS = 'PENDING'")) {
-						const now = binds[0] as number;
-						const userId = binds[1] as string;
-						const ids = binds.slice(2) as number[];
-						for (const id of ids) {
-							const row = tables.items.find((i) => i.id === id && i.user_id === userId);
-							if (row) {
-								row.ai_status = "pending";
-								row.ai_status_updated_at_ms = now;
-							}
-						}
-						return { meta: { changes: ids.length } };
-					}
-					if (up.startsWith("UPDATE ITEMS") && up.includes("SUCCEEDED")) {
-						const [now, translated, summary, quoted, userId, id, claimMs] = binds as [
-							number,
-							string,
-							string | null,
-							string | null,
-							string,
-							number,
-							number,
-						];
-						const row = tables.items.find((i) => i.id === id && i.user_id === userId);
-						if (row && row.ai_status === "pending" && row.ai_status_updated_at_ms === claimMs) {
-							row.ai_status = "succeeded";
-							row.ai_status_updated_at_ms = now;
-							row.translated_text = translated;
-							row.summary_text = summary;
-							row.quoted_translated_text = quoted;
-							row.translation_error = null;
-						}
-						return { meta: { changes: 1 } };
-					}
-					if (up.startsWith("UPDATE ITEMS") && up.includes("FAILED")) {
-						const [now, err, userId, id, claimMs] = binds as [
-							number,
-							string,
-							string,
-							number,
-							number,
-						];
-						const row = tables.items.find((i) => i.id === id && i.user_id === userId);
-						if (row && row.ai_status === "pending" && row.ai_status_updated_at_ms === claimMs) {
-							row.ai_status = "failed";
-							row.ai_status_updated_at_ms = now;
-							row.translation_error = err;
-						}
-						return { meta: { changes: 1 } };
-					}
-					if (up.startsWith("UPDATE ITEMS") && up.includes("NOT_REQUESTED")) {
-						return { meta: { changes: 0 } };
-					}
-					if (up.startsWith("INSERT INTO WATCHLISTS") || up.includes("INSERT INTO WATCHLISTS")) {
-						const id = seq++;
-						tables.watchlists.push({
-							id,
-							user_id: binds[0],
-							name: binds[1],
-							translate_enabled: 1,
-						});
-						return { meta: { changes: 1, last_row_id: id } };
-					}
-					return { meta: { changes: 0 } };
-				},
-			};
-			return stmt;
-		},
-		async batch() {
-			return [];
-		},
-		seedWatchlist(userId: string, id = 1) {
-			tables.watchlists.push({
-				id,
-				user_id: userId,
-				name: "WL",
-				translate_enabled: 1,
-				description: null,
-				icon: "eye",
-				created_at_ms: Date.now(),
-			});
-		},
-		seedItem(userId: string, watchlistId: number, text: string, ai_status = "not_requested") {
-			const id = seq++;
-			tables.items.push({
-				id,
-				user_id: userId,
-				watchlist_id: watchlistId,
-				source_type: "custom",
-				external_id: `e${id}`,
-				text,
-				ai_status,
-				ai_status_updated_at_ms: Date.now(),
-				translated_text: null,
-				summary_text: null,
-				translation_error: null,
-				ingested_at_ms: Date.now(),
-				created_at_ms: Date.now(),
-			});
-			return id;
-		},
-	};
+async function makeTestDb() {
+	const db = createSqliteD1();
+	await seedUsers(db, "u1");
+	return db;
 }
 
-function app(db: ReturnType<typeof makeDb> | D1Database, envExtra: Record<string, unknown> = {}) {
+async function seedWlAndItem(db: D1Database, text: string, aiStatus = "not_requested") {
+	const wl = await db
+		.prepare(
+			"INSERT INTO watchlists (user_id, name, translate_enabled, created_at_ms) VALUES ('u1', 'WL', 1, 1) RETURNING id",
+		)
+		.first<{ id: number }>();
+	const wlId = wl?.id ?? 1;
+	const item = await db
+		.prepare(
+			"INSERT INTO items (user_id, watchlist_id, source_type, external_id, text, created_at_ms, ingested_at_ms, payload_json, ai_status) VALUES ('u1', ?, 'custom', ?, ?, ?, ?, '{}', ?) RETURNING id",
+		)
+		.bind(wlId, `ext-${Date.now()}-${Math.random()}`, text, Date.now(), Date.now(), aiStatus)
+		.first<{ id: number }>();
+	return { wlId, itemId: item?.id ?? 1 };
+}
+
+function app(db: D1Database, envExtra: Record<string, unknown> = {}) {
 	const h = new Hono<AppEnv>();
 	h.use("*", async (c, next) => {
 		// @ts-expect-error test env
@@ -293,9 +69,8 @@ function app(db: ReturnType<typeof makeDb> | D1Database, envExtra: Record<string
 
 describe("AI config + translate (shipped handlers)", () => {
 	test("stores ciphertext not plaintext and translates batch", async () => {
-		const db = makeDb();
-		db.seedWatchlist("u1", 1);
-		const itemId = db.seedItem("u1", 1, "hello world");
+		const db = await makeTestDb();
+		const { wlId, itemId } = await seedWlAndItem(db, "hello world");
 		const a = app(db, {
 			XRAY_EXTERNAL: externalBinding(async (input, init) => {
 				const body = (await new Request(input, init).json()) as { messages: { content: string }[] };
@@ -322,14 +97,16 @@ describe("AI config + translate (shipped handlers)", () => {
 		expect(pub.data.apiKeyMasked).toContain("•");
 		expect(pub.data.provider).toBe("openai");
 
-		const stored = db._tables.ai_configs[0];
+		const stored = await db
+			.prepare("SELECT api_key_ciphertext FROM ai_configs WHERE user_id = 'u1'")
+			.first<{ api_key_ciphertext: Uint8Array }>();
 		expect(stored).toBeTruthy();
 		if (!stored) throw new Error("no config");
-		const cipher = stored.api_key_ciphertext as Uint8Array;
+		const cipher = stored.api_key_ciphertext;
 		expect(cipher).toBeInstanceOf(Uint8Array);
 		expect(new TextDecoder().decode(cipher).includes("sk-secret")).toBe(false);
 
-		const tr = await a.request("/api/watchlists/1/translate", {
+		const tr = await a.request(`/api/watchlists/${wlId}/translate`, {
 			method: "POST",
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify({ limit: 5 }),
@@ -341,25 +118,28 @@ describe("AI config + translate (shipped handlers)", () => {
 		expect(body.data.results.length).toBe(1);
 		expect(body.data.results[0]?.ai_status).toBe("succeeded");
 		expect(body.data.results[0]?.translatedText).toBe("译:hello world");
-		const item = db._tables.items.find((i) => i.id === itemId);
-		expect(item).toBeTruthy();
-		if (!item) throw new Error("no item");
-		expect(item.ai_status).toBe("succeeded");
-		expect(item.translated_text).toBe("译:hello world");
+		const item = await db
+			.prepare("SELECT ai_status, translated_text FROM items WHERE id = ?")
+			.bind(itemId)
+			.first<{ ai_status: string; translated_text: string }>();
+		expect(item?.ai_status).toBe("succeeded");
+		expect(item?.translated_text).toBe("译:hello world");
 	});
 
 	test("ingest path helper never imports translate enqueue — items stay not_requested until translate", async () => {
-		const db = makeDb();
-		db.seedWatchlist("u1", 1);
-		const id = db.seedItem("u1", 1, "x", "not_requested");
-		// no translate call
-		expect(db._tables.items.find((i) => i.id === id)?.ai_status).toBe("not_requested");
+		const db = await makeTestDb();
+		const { itemId } = await seedWlAndItem(db, "x", "not_requested");
+		const row = await db
+			.prepare("SELECT ai_status FROM items WHERE id = ?")
+			.bind(itemId)
+			.first<{ ai_status: string }>();
+		expect(row?.ai_status).toBe("not_requested");
 	});
 });
 
 describe("zhe.to save (shipped handlers)", () => {
 	test("success and missing secret fail closed", async () => {
-		const db = makeDb();
+		const db = await makeTestDb();
 		const calls: unknown[] = [];
 		const a = app(db, {
 			XRAY_EXTERNAL: externalBinding(async (input, init) => {
@@ -394,8 +174,10 @@ describe("zhe.to save (shipped handlers)", () => {
 		};
 		expect(settings.data.configured).toBe(true);
 		expect(settings.data.webhookUrlMasked).toContain("•");
-		const cipher = db._tables.integration_secrets[0]?.ciphertext as Uint8Array;
-		expect(new TextDecoder().decode(cipher).includes("example.com")).toBe(false);
+		const sec = await db
+			.prepare("SELECT ciphertext FROM integration_secrets WHERE user_id = 'u1'")
+			.first<{ ciphertext: Uint8Array }>();
+		expect(new TextDecoder().decode(sec?.ciphertext).includes("example.com")).toBe(false);
 
 		const save = await a.request("/api/integrations/zheto/save", {
 			method: "POST",
@@ -414,7 +196,7 @@ describe("zhe.to save (shipped handlers)", () => {
 			note: "n",
 			folder: "inbox",
 		});
-		// upstream failure
+
 		const a2 = app(db, {
 			XRAY_EXTERNAL: externalBinding(async () => Response.json({}, { status: 500 })),
 		});
@@ -424,8 +206,7 @@ describe("zhe.to save (shipped handlers)", () => {
 			body: JSON.stringify({ url: "https://x.com/i/status/1" }),
 		});
 		expect(bad.status).toBe(502);
-		const errBody = await bad.text();
-		expect(errBody.includes("example.com")).toBe(false);
+		expect((await bad.text()).includes("example.com")).toBe(false);
 	});
 });
 
@@ -459,7 +240,7 @@ describe("secrets crypto used by AI path", () => {
 
 describe("AI/zheto error paths", () => {
 	test("ai config rejects missing provider and missing key", async () => {
-		const db = makeDb();
+		const db = await makeTestDb();
 		const a = app(db);
 		expect(
 			(
@@ -482,10 +263,9 @@ describe("AI/zheto error paths", () => {
 	});
 
 	test("translate without config returns 400", async () => {
-		const db = makeDb();
-		db.seedWatchlist("u1", 1);
-		const a = app(db);
-		const res = await a.request("/api/watchlists/1/translate", {
+		const db = await makeTestDb();
+		const { wlId } = await seedWlAndItem(db, "x");
+		const res = await app(db).request(`/api/watchlists/${wlId}/translate`, {
 			method: "POST",
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify({}),
@@ -494,9 +274,8 @@ describe("AI/zheto error paths", () => {
 	});
 
 	test("translate marks failed when translator throws", async () => {
-		const db = makeDb();
-		db.seedWatchlist("u1", 1);
-		const id = db.seedItem("u1", 1, "boom");
+		const db = await makeTestDb();
+		const { wlId, itemId } = await seedWlAndItem(db, "boom");
 		const a = app(db, {
 			XRAY_EXTERNAL: externalBinding(async () => new Response("model down", { status: 503 })),
 		});
@@ -505,74 +284,57 @@ describe("AI/zheto error paths", () => {
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify({ provider: "openai", apiKey: "sk-x" }),
 		});
-		const tr = await a.request("/api/watchlists/1/translate", {
+		const tr = await a.request(`/api/watchlists/${wlId}/translate`, {
 			method: "POST",
 			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ item_ids: [id] }),
+			body: JSON.stringify({ item_ids: [itemId] }),
 		});
 		expect(tr.status).toBe(200);
 		const body = (await tr.json()) as { data: { results: Array<{ ai_status: string }> } };
 		expect(body.data.results[0]?.ai_status).toBe("failed");
 	});
 
-	test("zheto rejects bad webhook host", async () => {
-		const db = makeDb();
+	test("zheto rejects bad webhook host and handles empty configs", async () => {
+		const db = await makeTestDb();
 		const a = app(db);
-		const res = await a.request("/api/integrations/zheto", {
-			method: "PUT",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ webhookUrl: "https://evil.example/hook" }),
-		});
-		expect(res.status).toBe(400);
-	});
-
-	test("get ai config empty", async () => {
-		const db = makeDb();
-		const a = app(db);
-		const res = await a.request("/api/ai-config");
-		expect(res.status).toBe(200);
-	});
-
-	test("get zheto settings empty", async () => {
-		const db = makeDb();
-		const a = app(db);
-		const res = await a.request("/api/integrations/zheto");
-		expect(res.status).toBe(200);
-		const j = (await res.json()) as { data: { configured: boolean } };
-		expect(j.data.configured).toBe(false);
+		expect(
+			(
+				await a.request("/api/integrations/zheto", {
+					method: "PUT",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ webhookUrl: "https://evil.example/hook" }),
+				})
+			).status,
+		).toBe(400);
+		expect((await a.request("/api/ai-config")).status).toBe(200);
+		const z = await a.request("/api/integrations/zheto");
+		expect(z.status).toBe(200);
+		expect(((await z.json()) as { data: { configured: boolean } }).data.configured).toBe(false);
 	});
 });
 
 describe("more coverage", () => {
-	test("ai put without KEK returns 500", async () => {
-		const db = makeDb();
-		const a = app(db, { XRAY_SECRETS_KEK: undefined });
-		const res = await a.request("/api/ai-config", {
+	test("ai put without KEK or malformed KEK returns 500", async () => {
+		const db = await makeTestDb();
+		const res1 = await app(db, { XRAY_SECRETS_KEK: undefined }).request("/api/ai-config", {
 			method: "PUT",
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify({ provider: "openai", apiKey: "sk" }),
 		});
-		expect(res.status).toBe(500);
-		const body = (await res.json()) as { error?: string };
-		expect(body.error).toMatch(/KEK not configured/i);
-	});
+		expect(res1.status).toBe(500);
+		expect(((await res1.json()) as { error?: string }).error).toMatch(/KEK not configured/i);
 
-	test("ai put with malformed KEK returns 500 invalid", async () => {
-		const db = makeDb();
-		// Valid base64 but not 32 decoded bytes
-		const a = app(db, { XRAY_SECRETS_KEK: "YWJj" });
-		const res = await a.request("/api/ai-config", {
+		const res2 = await app(db, { XRAY_SECRETS_KEK: "YWJj" }).request("/api/ai-config", {
 			method: "PUT",
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify({ provider: "openai", apiKey: "sk" }),
 		});
-		expect(res.status).toBe(500);
-		const body = (await res.json()) as { error?: string };
-		expect(body.error).toMatch(/KEK invalid/i);
+		expect(res2.status).toBe(500);
+		expect(((await res2.json()) as { error?: string }).error).toMatch(/KEK invalid/i);
 	});
 
-	test("zheto save upstream 200 isExisting", async () => {
-		const db = makeDb();
+	test("zheto save upstream 200 isExisting and translate invalid watchlist", async () => {
+		const db = await makeTestDb();
 		const a = app(db, {
 			XRAY_EXTERNAL: externalBinding(async () =>
 				Response.json({ data: { shortUrl: null, slug: null, originalUrl: "https://x.com/1" } }),
@@ -589,18 +351,13 @@ describe("more coverage", () => {
 			body: JSON.stringify({ url: "https://x.com/i/status/1" }),
 		});
 		expect(save.status).toBe(200);
-		const j = (await save.json()) as { data: { isExisting: boolean } };
-		expect(j.data.isExisting).toBe(true);
-	});
+		expect(((await save.json()) as { data: { isExisting: boolean } }).data.isExisting).toBe(true);
 
-	test("translate invalid watchlist", async () => {
-		const db = makeDb();
-		const a = app(db);
-		const res = await a.request("/api/watchlists/999/translate", {
+		const tr = await a.request("/api/watchlists/999/translate", {
 			method: "POST",
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify({}),
 		});
-		expect(res.status).toBe(404);
+		expect(tr.status).toBe(404);
 	});
 });
