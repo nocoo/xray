@@ -21,8 +21,10 @@ export type TweetMetrics = {
 export type TweetMedia = {
 	id: string;
 	type: "PHOTO" | "VIDEO" | "GIF";
-	url: string;
+	url?: string;
 	thumbnail_url?: string;
+	width?: number;
+	height?: number;
 };
 
 export type TweetEntities = {

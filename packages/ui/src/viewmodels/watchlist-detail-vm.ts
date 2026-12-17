@@ -79,6 +79,10 @@ function mapMediaType(t: string | undefined): TweetMedia["type"] | null {
 	return null;
 }
 
+function posInt(v: unknown): number | undefined {
+	return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined;
+}
+
 function mediaFromIncludes(
 	keys: string[] | undefined,
 	includesMedia: PayloadMedia[] | undefined,
@@ -93,12 +97,23 @@ function mediaFromIncludes(
 		const m = byKey.get(key);
 		if (!m) continue;
 		const type = mapMediaType(m.type);
-		const url = typeof m.url === "string" ? m.url : undefined;
-		if (!type || !url) continue;
-		const row: TweetMedia = { id: key, type, url };
-		if (typeof m.preview_image_url === "string" && m.preview_image_url) {
-			row.thumbnail_url = m.preview_image_url;
-		}
+		if (!type) continue;
+		const url = typeof m.url === "string" && m.url ? m.url : undefined;
+		const thumbnailUrl =
+			typeof m.preview_image_url === "string" && m.preview_image_url
+				? m.preview_image_url
+				: undefined;
+		if (type === "PHOTO" ? !url : !url && !thumbnailUrl) continue;
+		const width = posInt(m.width);
+		const height = posInt(m.height);
+		const row: TweetMedia = {
+			id: key,
+			type,
+			...(url && { url }),
+			...(thumbnailUrl && { thumbnail_url: thumbnailUrl }),
+			...(width !== undefined && { width }),
+			...(height !== undefined && { height }),
+		};
 		out.push(row);
 	}
 	return out.length ? out : undefined;

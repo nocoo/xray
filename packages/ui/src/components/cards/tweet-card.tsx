@@ -13,17 +13,18 @@ import {
 	Quote,
 	Repeat2,
 	Search,
+	Video,
 } from "@nocoo/basalt/icons";
 import type { SourceType } from "@xray/shared";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
+import { proxyMediaUrl } from "@/api/media";
 import { ExpandableText } from "@/components/expandable-text";
 import { XVerified } from "@/components/icons/x-verified";
 import { useNow } from "@/hooks/use-now";
-import { apiPath } from "@/lib/environment";
 import { POST_TEXT_CLAMP_LINES, QUOTED_TEXT_CLAMP_LINES } from "@/lib/expandable-text";
 import type { Tweet, TweetMedia } from "@/lib/tweet-types";
 import { cn, formatCount, formatTimeAgo } from "@/lib/utils";
-import type { LightboxMediaItem, LightboxPhoto } from "./media-lightbox";
+import type { LightboxMediaItem, LightboxSlide } from "./media-lightbox";
 import { PostCardShell, type TranslationResult, usePostCardActions } from "./post-card-shell";
 
 export interface TweetCardProps {
@@ -77,16 +78,9 @@ export const TweetCard = memo(function TweetCard({
 		onTranslated,
 	});
 
-	const openLightbox = useCallback(
-		(photos: LightboxPhoto[], index: number, opener: HTMLElement) => {
-			onOpenMedia?.({ kind: "image", photos, index, opener });
-		},
-		[onOpenMedia],
-	);
-
-	const openVideo = useCallback(
-		(src: string, poster: string | undefined, opener: HTMLElement) => {
-			onOpenMedia?.({ kind: "video", src, poster, opener });
+	const openSlide = useCallback(
+		(items: LightboxSlide[], index: number, opener: HTMLElement) => {
+			onOpenMedia?.({ items, index, opener });
 		},
 		[onOpenMedia],
 	);
@@ -233,7 +227,12 @@ export const TweetCard = memo(function TweetCard({
 			</ExpandableText>
 
 			{tweet.media && tweet.media.length > 0 && (
-				<MediaGrid media={tweet.media} onPhotoClick={openLightbox} onVideoPlay={openVideo} />
+				<MediaGrid
+					media={tweet.media}
+					tweetId={tweet.id}
+					tweetUrl={tweet.url}
+					onOpenSlide={openSlide}
+				/>
 			)}
 
 			{tweet.entities &&
@@ -328,9 +327,10 @@ export const TweetCard = memo(function TweetCard({
 						{tweet.quoted_tweet.media && tweet.quoted_tweet.media.length > 0 && (
 							<MediaGrid
 								media={tweet.quoted_tweet.media}
+								tweetId={tweet.quoted_tweet.id}
+								tweetUrl={tweet.quoted_tweet.url}
 								compact
-								onPhotoClick={openLightbox}
-								onVideoPlay={openVideo}
+								onOpenSlide={openSlide}
 							/>
 						)}
 
@@ -352,21 +352,6 @@ export const TweetCard = memo(function TweetCard({
 		</PostCardShell>
 	);
 });
-
-const TWIMG_HOSTS = new Set(["video.twimg.com", "pbs.twimg.com", "abs.twimg.com"]);
-
-/** Route Twitter CDN media through worker proxy (Referer hotlink protection). */
-function proxyUrl(url: string): string {
-	try {
-		const host = new URL(url).hostname.toLowerCase();
-		if (TWIMG_HOSTS.has(host)) {
-			return apiPath(`/api/media/proxy?url=${encodeURIComponent(url)}`);
-		}
-	} catch {
-		return url;
-	}
-	return url;
-}
 
 const URL_RE = /https?:\/\/[^\s<>"')\]]+/g;
 
@@ -398,24 +383,61 @@ function linkifyText(text: string): React.ReactNode {
 	return parts.length === 0 ? text : parts;
 }
 
+function buildLightboxSlides(
+	media: TweetMedia[],
+	tweetId: string,
+	tweetUrl: string,
+): LightboxSlide[] {
+	let videoIdx = 0;
+	const slides: LightboxSlide[] = [];
+	for (const m of media) {
+		if (m.type === "PHOTO" && m.url) {
+			slides.push({
+				id: m.id,
+				kind: "image",
+				src: proxyMediaUrl(m.url),
+				sourceUrl: tweetUrl,
+			});
+		} else if (m.type === "VIDEO" || m.type === "GIF") {
+			slides.push({
+				id: m.id,
+				kind: "video",
+				src: m.url ? proxyMediaUrl(m.url) : undefined,
+				poster: m.thumbnail_url ? proxyMediaUrl(m.thumbnail_url) : undefined,
+				rawPoster: m.thumbnail_url,
+				isGif: m.type === "GIF",
+				tweetId,
+				mediaIndex: videoIdx++,
+				sourceUrl: tweetUrl,
+			});
+		}
+	}
+	return slides;
+}
+
 function MediaGrid({
 	media,
+	tweetId,
+	tweetUrl,
 	compact = false,
-	onPhotoClick,
-	onVideoPlay,
+	onOpenSlide,
 }: {
 	media: TweetMedia[];
+	tweetId: string;
+	tweetUrl: string;
 	compact?: boolean;
-	onPhotoClick?: (photos: LightboxPhoto[], index: number, opener: HTMLElement) => void;
-	onVideoPlay?: (src: string, poster: string | undefined, opener: HTMLElement) => void;
+	onOpenSlide?: (items: LightboxSlide[], index: number, opener: HTMLElement) => void;
 }) {
 	const photos = media.filter((m) => m.type === "PHOTO");
 	const allPhotos = photos.length === media.length;
-	const galleryPhotos = photos.map((m) => ({ id: m.id, src: proxyUrl(m.url) }));
-	const handlePhotoClick = onPhotoClick
+	const slides = useMemo(
+		() => buildLightboxSlides(media, tweetId, tweetUrl),
+		[media, tweetId, tweetUrl],
+	);
+	const handleOpen = onOpenSlide
 		? (id: string, opener: HTMLElement) => {
-				const index = galleryPhotos.findIndex((photo) => photo.id === id);
-				onPhotoClick(galleryPhotos, Math.max(index, 0), opener);
+				const index = slides.findIndex((slide) => slide.id === id);
+				if (index !== -1) onOpenSlide(slides, index, opener);
 			}
 		: undefined;
 	const gridHeight = compact ? "h-44" : "h-60";
@@ -431,7 +453,7 @@ function MediaGrid({
 							media={m}
 							className="h-full w-full object-cover"
 							containerClass={cn("min-h-0 h-full", media.length === 3 && i === 0 && "row-span-2")}
-							onClick={handlePhotoClick}
+							onClick={handleOpen}
 						/>
 					))}
 				</div>
@@ -442,11 +464,7 @@ function MediaGrid({
 	if (allPhotos && media.length === 1 && media[0]) {
 		return (
 			<div className={`overflow-hidden ${roundedClass} bg-basalt-muted`}>
-				<PhotoItem
-					media={media[0]}
-					className={`w-full ${roundedClass}`}
-					onClick={handlePhotoClick}
-				/>
+				<PhotoItem media={media[0]} className={`w-full ${roundedClass}`} onClick={handleOpen} />
 			</div>
 		);
 	}
@@ -457,8 +475,8 @@ function MediaGrid({
 				<VideoMedia
 					key={media[0].id}
 					media={media[0]}
-					className={`w-full ${roundedClass}`}
-					onPlay={onVideoPlay}
+					className={cn("w-full object-cover", compact ? "max-h-60" : "max-h-96", roundedClass)}
+					onPlay={handleOpen}
 				/>
 			</div>
 		);
@@ -479,14 +497,20 @@ function MediaGrid({
 							media={m}
 							className={scrollMediaClass}
 							containerClass={containerClass}
-							onClick={handlePhotoClick}
+							onClick={handleOpen}
 						/>
 					);
 				}
 				if (m.type === "GIF" || m.type === "VIDEO") {
 					return (
 						<div key={m.id} className={containerClass}>
-							<VideoMedia key={m.id} media={m} className={scrollMediaClass} onPlay={onVideoPlay} />
+							<VideoMedia
+								key={m.id}
+								media={m}
+								className={scrollMediaClass}
+								compactTile
+								onPlay={handleOpen}
+							/>
 						</div>
 					);
 				}
@@ -506,83 +530,45 @@ function MediaGrid({
 function VideoMedia({
 	media,
 	className,
+	compactTile = false,
 	onPlay,
 }: {
 	media: TweetMedia;
 	className: string;
-	onPlay?: (src: string, poster: string | undefined, opener: HTMLElement) => void;
+	compactTile?: boolean;
+	onPlay?: (id: string, opener: HTMLElement) => void;
 }) {
 	const isGif = media.type === "GIF";
-	const src = proxyUrl(media.url);
-	const givenPoster = media.thumbnail_url ? proxyUrl(media.thumbnail_url) : undefined;
-	const videoRef = useRef<HTMLVideoElement>(null);
-	const [capturedPoster, setCapturedPoster] = useState<string | undefined>(undefined);
-	const poster = givenPoster ?? capturedPoster;
+	const src = media.url ? proxyMediaUrl(media.url) : undefined;
+	const poster = media.thumbnail_url ? proxyMediaUrl(media.thumbnail_url) : undefined;
+	const [posterFailed, setPosterFailed] = useState(false);
+	const aspectRatio = media.width && media.height ? `${media.width}/${media.height}` : "16/9";
 
-	// media.url is the clip identity; swapping src reuses this element.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: media.url is the intentional identity key
-	useEffect(() => {
-		if (isGif || givenPoster) return;
-		const v = videoRef.current;
-		if (!v) return;
-		let cancelled = false;
-		setCapturedPoster(undefined);
+	const badge = (
+		<span className="pointer-events-none absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/60 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm">
+			{isGif ? (
+				"GIF"
+			) : (
+				<>
+					<Video className="size-3" strokeWidth={1.5} aria-hidden />
+					<span>VIDEO</span>
+				</>
+			)}
+		</span>
+	);
 
-		const snap = () => {
-			if (cancelled || !v.videoWidth || !v.videoHeight) return;
-			try {
-				const maxEdge = 720;
-				const scale = Math.min(1, maxEdge / Math.max(v.videoWidth, v.videoHeight));
-				const w = Math.max(1, Math.round(v.videoWidth * scale));
-				const h = Math.max(1, Math.round(v.videoHeight * scale));
-				const canvas = document.createElement("canvas");
-				canvas.width = w;
-				canvas.height = h;
-				const ctx = canvas.getContext("2d");
-				if (!ctx) return;
-				ctx.drawImage(v, 0, 0, w, h);
-				const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
-				if (!cancelled && dataUrl.startsWith("data:image")) setCapturedPoster(dataUrl);
-			} catch {
-				/* tainted canvas / decode race */
-			}
-		};
-
-		const onSeeked = () => {
-			snap();
-			try {
-				v.pause();
-				v.currentTime = 0;
-			} catch {
-				/* ignore */
-			}
-		};
-
-		const kick = () => {
-			if (cancelled) return;
-			v.addEventListener("seeked", onSeeked, { once: true });
-			try {
-				const t =
-					Number.isFinite(v.duration) && v.duration > 0 ? Math.min(0.25, v.duration * 0.05) : 0.1;
-				v.currentTime = t;
-			} catch {
-				snap();
-			}
-		};
-
-		if (v.readyState >= 2) kick();
-		else v.addEventListener("loadeddata", kick, { once: true });
-
-		return () => {
-			cancelled = true;
-			v.removeEventListener("seeked", onSeeked);
-			v.removeEventListener("loadeddata", kick);
-		};
-	}, [media.url, isGif, givenPoster]);
-
-	if (isGif) {
+	if (isGif && src) {
 		return (
-			<div className="relative bg-black">
+			<button
+				type="button"
+				className="group relative block w-full cursor-pointer appearance-none border-0 bg-black p-0 text-left basalt-focus basalt-focus-inset"
+				onClick={(e) => {
+					e.stopPropagation();
+					e.preventDefault();
+					onPlay?.(media.id, e.currentTarget);
+				}}
+				aria-label="Open GIF"
+			>
 				<video
 					src={src}
 					poster={poster}
@@ -593,47 +579,60 @@ function VideoMedia({
 					playsInline
 					preload="auto"
 					className={className}
-					onClick={(e) => e.stopPropagation()}
 				>
 					<track kind="captions" />
 				</video>
-			</div>
+				{badge}
+			</button>
 		);
 	}
 
 	return (
-		<div className="relative bg-black">
+		<div className="relative bg-basalt-muted">
 			<button
 				type="button"
-				className="group relative block w-full cursor-pointer appearance-none border-0 bg-transparent p-0 basalt-focus basalt-focus-inset"
+				className="group relative block w-full cursor-pointer appearance-none border-0 bg-transparent p-0 text-left basalt-focus basalt-focus-inset"
 				onClick={(e) => {
 					e.stopPropagation();
 					e.preventDefault();
-					onPlay?.(src, poster, e.currentTarget);
+					onPlay?.(media.id, e.currentTarget);
 				}}
-				aria-label="Play video"
+				aria-label={isGif ? "Open GIF" : "Play video"}
 			>
-				{givenPoster ? null : (
+				{poster && !posterFailed ? (
+					<img
+						src={poster}
+						alt=""
+						className={cn("block", className)}
+						style={compactTile ? undefined : { aspectRatio }}
+						loading="lazy"
+						decoding="async"
+						onError={() => setPosterFailed(true)}
+					/>
+				) : src ? (
 					<video
-						ref={videoRef}
 						src={`${src}#t=0.001`}
 						muted
 						playsInline
 						preload="metadata"
-						className={cn("pointer-events-none block", className, poster ? "hidden" : null)}
+						className={cn("pointer-events-none block bg-black", className)}
+						style={compactTile ? undefined : { aspectRatio }}
 						aria-hidden
 					>
 						<track kind="captions" />
 					</video>
+				) : (
+					<span
+						className={cn("block bg-gradient-to-br from-basalt-muted to-basalt-accent", className)}
+						style={compactTile ? undefined : { aspectRatio }}
+					/>
 				)}
-				{poster ? (
-					<img src={poster} alt="" className={cn("block", className)} loading="lazy" />
-				) : null}
-				<span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25 opacity-80 transition-opacity group-hover:opacity-100">
-					<span className="flex h-14 w-14 items-center justify-center rounded-full bg-black/60 text-white shadow-lg ring-1 ring-white/30 backdrop-blur-sm">
-						<Play className="ml-0.5 h-7 w-7 fill-current" aria-hidden />
+				<span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/20 transition-colors group-hover:bg-black/35">
+					<span className="flex h-12 w-12 items-center justify-center rounded-full border border-white/30 bg-black/55 text-white shadow-lg backdrop-blur-sm transition-transform group-hover:scale-105">
+						<Play className="ml-0.5 h-6 w-6 fill-current" aria-hidden />
 					</span>
 				</span>
+				{badge}
 			</button>
 		</div>
 	);
@@ -650,7 +649,6 @@ function PhotoItem({
 	containerClass?: string;
 	onClick?: (id: string, opener: HTMLElement) => void;
 }) {
-	const src = proxyUrl(media.url);
 	const handleClick = useCallback(
 		(e: React.MouseEvent<HTMLButtonElement>) => {
 			if (!onClick) return;
@@ -660,6 +658,8 @@ function PhotoItem({
 		},
 		[onClick, media.id],
 	);
+	if (!media.url) return null;
+	const src = proxyMediaUrl(media.url);
 
 	return (
 		<div className={cn("group relative", containerClass)}>

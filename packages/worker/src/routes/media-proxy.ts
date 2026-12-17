@@ -130,3 +130,117 @@ export async function mediaProxyRoute(c: Context<AppEnv>): Promise<Response> {
 		return c.json({ error: `Proxy fetch failed: ${message}` }, 502);
 	}
 }
+
+type VideoVariant = {
+	content_type?: unknown;
+	type?: unknown;
+	bitrate?: unknown;
+	url?: unknown;
+	src?: unknown;
+};
+
+type SyndicationMedia = {
+	type?: unknown;
+	media_url_https?: unknown;
+	video_info?: { variants?: unknown };
+};
+
+function syndicationToken(tweetId: string): string {
+	return ((Number(tweetId) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, "") || "42";
+}
+
+function isAllowedVideoUrl(raw: unknown): raw is string {
+	if (typeof raw !== "string" || !raw) return false;
+	try {
+		const u = new URL(raw);
+		return u.protocol === "https:" && u.hostname.toLowerCase() === "video.twimg.com";
+	} catch {
+		return false;
+	}
+}
+
+function pickBestMp4(variants: unknown): string | null {
+	if (!Array.isArray(variants)) return null;
+	let bestUrl: string | null = null;
+	let bestBitrate = -1;
+	for (const v of variants as VideoVariant[]) {
+		if (!v || typeof v !== "object") continue;
+		const mime = v.content_type ?? v.type;
+		if (mime !== "video/mp4") continue;
+		const url = v.url ?? v.src;
+		if (!isAllowedVideoUrl(url)) continue;
+		const bitrate = typeof v.bitrate === "number" && Number.isFinite(v.bitrate) ? v.bitrate : 0;
+		if (bitrate >= bestBitrate) {
+			bestBitrate = bitrate;
+			bestUrl = url;
+		}
+	}
+	return bestUrl;
+}
+
+export function extractXVideoUrl(
+	payload: unknown,
+	opts?: { mediaIndex?: number; poster?: string },
+): string | null {
+	if (!payload || typeof payload !== "object") return null;
+	const data = payload as {
+		mediaDetails?: unknown;
+		video?: { variants?: unknown };
+	};
+	if (Array.isArray(data.mediaDetails)) {
+		const videos = (data.mediaDetails as SyndicationMedia[]).filter(
+			(m) => m && typeof m === "object" && (m.type === "video" || m.type === "animated_gif"),
+		);
+		if (videos.length > 0) {
+			const byPoster = opts?.poster
+				? videos.find((m) => m.media_url_https === opts.poster)
+				: undefined;
+			const chosen = byPoster ?? videos[opts?.mediaIndex ?? 0] ?? videos[0];
+			const fromDetails = pickBestMp4(chosen?.video_info?.variants);
+			if (fromDetails) return fromDetails;
+		}
+	}
+	return pickBestMp4(data.video?.variants);
+}
+
+/** On-demand lightweight resolver for preview-only X videos via public syndication metadata. */
+export async function resolveXVideoRoute(c: Context<AppEnv>): Promise<Response> {
+	const tweetId = c.req.query("tweetId") ?? "";
+	if (!/^\d{1,30}$/.test(tweetId)) {
+		return c.json({ error: "Invalid tweetId" }, 400);
+	}
+	const rawIndex = c.req.query("mediaIndex");
+	let mediaIndex = 0;
+	if (rawIndex !== undefined && rawIndex !== "") {
+		if (!/^\d+$/.test(rawIndex)) {
+			return c.json({ error: "Invalid mediaIndex" }, 400);
+		}
+		mediaIndex = Number(rawIndex);
+		if (mediaIndex < 0 || mediaIndex > 9) {
+			return c.json({ error: "Invalid mediaIndex" }, 400);
+		}
+	}
+	const poster = c.req.query("poster") || undefined;
+	const endpoint = `https://cdn.syndication.twimg.com/tweet-result?id=${tweetId}&lang=en&token=${syndicationToken(tweetId)}`;
+
+	try {
+		const upstream = await externalFetch(c.env, endpoint, {
+			headers: {
+				Accept: "application/json",
+				"User-Agent": "Mozilla/5.0 (compatible; XRay/2.0)",
+			},
+			redirect: "error",
+			signal: AbortSignal.timeout(8_000),
+		});
+		if (!upstream.ok) {
+			return c.json({ videoUrl: null }, 200, { "Cache-Control": "no-store" });
+		}
+		const json: unknown = await upstream.json();
+		const videoUrl = extractXVideoUrl(json, { mediaIndex, poster });
+		return c.json({ videoUrl }, 200, {
+			"Cache-Control": videoUrl ? "public, max-age=300" : "no-store",
+		});
+	} catch {
+		return c.json({ videoUrl: null }, 200, { "Cache-Control": "no-store" });
+	}
+}

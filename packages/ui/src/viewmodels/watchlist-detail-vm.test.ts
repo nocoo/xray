@@ -129,6 +129,88 @@ describe("watchlist-detail pure helpers", () => {
 		const longer = estimateItemHeight({ ...item, text: "x".repeat(8000) });
 		expect(long).toBe(longer);
 	});
+
+	test("itemToTweet keeps preview-only videos and gifs with dimensions", () => {
+		const mapped = itemToTweet({
+			...item,
+			payload: {
+				body: {
+					tweet: {
+						id: "2133291707957416059",
+						text: "Gemini Live",
+						attachments: { media_keys: ["v1", "g1", "p_bad", "v_empty"] },
+						referenced_tweets: [{ type: "quoted", id: "q1" }],
+					},
+					includes: {
+						tweets: [
+							{
+								id: "q1",
+								text: "quoted",
+								attachments: { media_keys: ["qv1"] },
+							},
+						],
+						media: [
+							{
+								media_key: "v1",
+								type: "video",
+								preview_image_url: "https://pbs.twimg.com/amplify_video_thumb/1/img/a.jpg",
+								width: 1920,
+								height: 1080,
+							},
+							{
+								media_key: "g1",
+								type: "animated_gif",
+								preview_image_url: "https://pbs.twimg.com/tweet_video_thumb/1.jpg",
+								width: 480,
+								height: 270,
+							},
+							{
+								media_key: "p_bad",
+								type: "photo",
+								preview_image_url: "https://pbs.twimg.com/ignored.jpg",
+							},
+							{
+								media_key: "v_empty",
+								type: "video",
+							},
+							{
+								media_key: "qv1",
+								type: "video",
+								preview_image_url: "https://pbs.twimg.com/amplify_video_thumb/2/img/b.jpg",
+								width: 1280,
+								height: 720,
+							},
+						],
+					},
+				},
+			},
+		});
+		expect(mapped?.media).toEqual([
+			{
+				id: "v1",
+				type: "VIDEO",
+				thumbnail_url: "https://pbs.twimg.com/amplify_video_thumb/1/img/a.jpg",
+				width: 1920,
+				height: 1080,
+			},
+			{
+				id: "g1",
+				type: "GIF",
+				thumbnail_url: "https://pbs.twimg.com/tweet_video_thumb/1.jpg",
+				width: 480,
+				height: 270,
+			},
+		]);
+		expect(mapped?.quoted_tweet?.media).toEqual([
+			{
+				id: "qv1",
+				type: "VIDEO",
+				thumbnail_url: "https://pbs.twimg.com/amplify_video_thumb/2/img/b.jpg",
+				width: 1280,
+				height: 720,
+			},
+		]);
+	});
 });
 
 describe("createWatchlistDetailVm", () => {
