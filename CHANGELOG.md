@@ -2,6 +2,12 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.12
+
+### Fixed
+
+- Fix workerd x-video fetch and lightbox
+
 ## v2.8.11
 
 ### Added
