@@ -109,7 +109,6 @@ export function TokensPage() {
 					<>
 						<Button
 							variant="outline"
-							size="sm"
 							disabled={state.loading || state.busy}
 							onClick={() => {
 								void vm.load();
@@ -121,7 +120,6 @@ export function TokensPage() {
 						</Button>
 						<Button
 							ref={createButton}
-							size="sm"
 							disabled={state.busy || state.loading}
 							onClick={() => {
 								actionButton.current = null;

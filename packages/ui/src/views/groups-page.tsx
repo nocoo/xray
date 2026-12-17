@@ -127,7 +127,7 @@ export function GroupsPage() {
 					</SectionLabel>
 				}
 				actions={
-					<Button size="sm" type="button" onClick={openCreateGroup}>
+					<Button type="button" onClick={openCreateGroup}>
 						<Plus className="h-4 w-4" />
 						New Group
 					</Button>

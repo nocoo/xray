@@ -38,11 +38,12 @@ describe("api modules hit real client", () => {
 		await watchlists.addMember(1, { sourceType: "x.com", handle: "a" });
 		await watchlists.patchMember(1, 2, { note: "n" });
 		await watchlists.deleteMember(1, 2);
-		await watchlists.fetchItems(1, { limit: 10, source_type: "x.com", cursor: "c" });
+		await watchlists.fetchItems(1, { limit: 10, source_type: "x.com", cursor: "c", days: 7 });
 		await watchlists.fetchItems(1);
 		await watchlists.fetchItems(1, { limit: 5 });
 		await watchlists.fetchItems(1, { source_type: "custom" });
 		await watchlists.fetchItems(1, { cursor: "n" });
+		await watchlists.fetchItems(1, { days: 30 });
 		await watchlists.fetchTags();
 		await watchlists.createTag("t", "#fff");
 		await watchlists.fetchWatchlistIngestLogs(1, 5);

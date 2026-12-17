@@ -6,6 +6,7 @@ import {
 	filterMembers,
 	itemToTweet,
 	sourceCounts,
+	timeRangeToDays,
 } from "./watchlist-detail-vm";
 
 const wl: Watchlist = {
@@ -1051,4 +1052,64 @@ test("refresh retains the feed while source changes discard stale loads and pagi
 	finishLoad({ items: [item], next_cursor: null });
 	await outdatedLoad;
 	expect(vm.getState().items).toEqual([custom]);
+});
+
+test("timeRangeToDays, setTimeRange, loadMore with days, and resetFilters", async () => {
+	expect(timeRangeToDays("all")).toBeUndefined();
+	expect(timeRangeToDays("1d")).toBe(1);
+	expect(timeRangeToDays("7d")).toBe(7);
+	expect(timeRangeToDays("30d")).toBe(30);
+
+	const api = {
+		fetchWatchlist: vi.fn().mockResolvedValue({ ...wl, translateEnabled: false }),
+		fetchMembers: vi.fn().mockResolvedValue([member]),
+		fetchItems: vi.fn().mockResolvedValue({ items: [item], next_cursor: "c1" }),
+		fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
+		deleteMember: vi.fn(),
+		updateWatchlist: vi.fn(),
+		translateWatchlist: vi.fn(),
+	};
+	const vm = createWatchlistDetailVm(api, 3);
+	await vm.load();
+	expect(vm.getState().timeRange).toBe("all");
+	expect(api.fetchItems).toHaveBeenLastCalledWith(3, { limit: 50 });
+
+	vm.setTimeRange("7d");
+	await vi.waitFor(() => expect(vm.getState().loading).toBe(false));
+	expect(vm.getState().timeRange).toBe("7d");
+	expect(api.fetchItems).toHaveBeenLastCalledWith(3, { limit: 50, days: 7 });
+
+	vm.setSourceFilter("x.com");
+	await vi.waitFor(() => expect(vm.getState().loading).toBe(false));
+	expect(api.fetchItems).toHaveBeenLastCalledWith(3, { limit: 50, source_type: "x.com", days: 7 });
+
+	await vm.loadMore();
+	expect(api.fetchItems).toHaveBeenLastCalledWith(3, {
+		limit: 50,
+		source_type: "x.com",
+		days: 7,
+		cursor: "c1",
+	});
+
+	let resolve1d = (_page: { items: TimelineItem[]; next_cursor: string | null }) => {};
+	api.fetchItems.mockImplementationOnce(
+		() =>
+			new Promise((resolve) => {
+				resolve1d = resolve;
+			}),
+	);
+	vm.setTimeRange("1d");
+	const d30Item = { ...item, id: 777 };
+	api.fetchItems.mockResolvedValueOnce({ items: [d30Item], next_cursor: null });
+	vm.setTimeRange("30d");
+	await vi.waitFor(() => expect(vm.getState().loading).toBe(false));
+	resolve1d({ items: [item], next_cursor: null });
+	expect(vm.getState().items).toEqual([d30Item]);
+	expect(vm.getState().timeRange).toBe("30d");
+
+	vm.resetFilters();
+	await vi.waitFor(() => expect(vm.getState().loading).toBe(false));
+	expect(vm.getState().sourceFilter).toBe("all");
+	expect(vm.getState().timeRange).toBe("all");
+	expect(api.fetchItems).toHaveBeenLastCalledWith(3, { limit: 50 });
 });

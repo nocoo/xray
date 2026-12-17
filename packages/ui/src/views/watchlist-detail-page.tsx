@@ -31,6 +31,7 @@ import { CardsSkeleton, RowsSkeleton } from "@/components/loading-skeletons";
 import { PostsColumnsPages } from "@/components/posts-columns-pages";
 import { SectionLabel } from "@/components/section-label";
 import { SourceFilter } from "@/components/source-filter";
+import { TimeRangeFilter } from "@/components/time-range-filter";
 import { useRestoreDialogFocus } from "@/hooks/restore-dialog-focus";
 import { useColumns } from "@/hooks/use-columns";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -258,7 +259,6 @@ export function WatchlistDetailPage() {
 					value={s.activeTab}
 					onValueChange={(v) => vm.setActiveTab(v as "members" | "posts")}
 					className={cn(
-						"[&>header>div]:flex-wrap [&>header>div>div:first-child]:min-w-40",
 						postsFeedActive
 							? "flex min-h-0 flex-1 flex-col gap-basalt-layout-lg"
 							: "space-y-basalt-layout-lg",
@@ -268,29 +268,14 @@ export function WatchlistDetailPage() {
 						title={<SectionLabel icon={Eye}>{title}</SectionLabel>}
 						actions={
 							<>
-								<TabsList aria-label="Watchlist view" className="shrink-0">
-									<TabsTrigger value="members">
-										<Users className="size-4" strokeWidth={1.5} aria-hidden="true" />
-										Members ({s.members.length})
-									</TabsTrigger>
-									<TabsTrigger value="posts">
-										<ScrollText className="size-4" strokeWidth={1.5} aria-hidden="true" />
-										Posts ({s.items.length})
-									</TabsTrigger>
-								</TabsList>
-								<SourceFilter
-									value={s.sourceFilter}
-									onChange={(v) => vm.setSourceFilter(v)}
-									counts={counts}
-								/>
-								<Button variant="outline" size="sm" type="button" onClick={() => void vm.load()}>
+								<Button variant="outline" type="button" onClick={() => void vm.load()}>
 									<RefreshCw className="h-4 w-4" />
 									Reload
 								</Button>
 								<Button
 									variant="outline"
 									size="icon"
-									className="h-8 w-8 focus-visible:ring-offset-0"
+									className="focus-visible:ring-offset-0"
 									type="button"
 									onClick={toggleActivity}
 									title="Activity / ingest logs"
@@ -302,7 +287,7 @@ export function WatchlistDetailPage() {
 								<Button
 									variant="outline"
 									size="icon"
-									className="h-8 w-8 focus-visible:ring-offset-0"
+									className="focus-visible:ring-offset-0"
 									type="button"
 									onClick={() =>
 										setPanel((current) => (current === "settings" ? null : "settings"))
@@ -314,22 +299,44 @@ export function WatchlistDetailPage() {
 									<Settings className="h-4 w-4" />
 								</Button>
 								{s.activeTab === "members" && (
-									<Button size="sm" type="button" onClick={onAddMember}>
+									<Button type="button" onClick={onAddMember}>
 										<Plus className="h-4 w-4" />
 										Add
 									</Button>
 								)}
 								{s.activeTab === "posts" && (
-									<Button
-										variant="outline"
-										size="sm"
-										type="button"
-										onClick={() => void vm.translate()}
-									>
+									<Button variant="outline" type="button" onClick={() => void vm.translate()}>
 										Translate
 									</Button>
 								)}
 							</>
+						}
+						filters={
+							<div className="flex w-full flex-wrap items-center justify-between gap-basalt-space-lg">
+								<TabsList
+									aria-label="Watchlist view"
+									className="h-basalt-control shrink-0 flex-nowrap [&_[role=tab]]:h-full [&_[role=tab]]:gap-1.5 [&_[role=tab]]:py-0"
+								>
+									<TabsTrigger value="members">
+										<Users className="size-4" strokeWidth={1.5} aria-hidden="true" />
+										Members ({s.members.length})
+									</TabsTrigger>
+									<TabsTrigger value="posts">
+										<ScrollText className="size-4" strokeWidth={1.5} aria-hidden="true" />
+										Posts ({s.items.length})
+									</TabsTrigger>
+								</TabsList>
+								<div className="flex flex-wrap items-center gap-basalt-space-lg">
+									<SourceFilter
+										value={s.sourceFilter}
+										onChange={(v) => vm.setSourceFilter(v)}
+										counts={counts}
+									/>
+									{s.activeTab === "posts" && (
+										<TimeRangeFilter value={s.timeRange} onChange={(v) => vm.setTimeRange(v)} />
+									)}
+								</div>
+							</div>
 						}
 					/>
 
@@ -383,11 +390,24 @@ export function WatchlistDetailPage() {
 						{s.loading && !s.items.length && <CardsSkeleton label="Loading posts" feed />}
 						{!s.loading && s.items.length === 0 && (
 							<LayerCard>
-								<Empty
-									icon={<Eye className="h-8 w-8 text-basalt-muted-foreground" />}
-									title="No items yet."
-									description="Push posts with a watchlist token."
-								/>
+								{s.sourceFilter !== "all" || s.timeRange !== "all" ? (
+									<Empty
+										icon={<Eye className="h-8 w-8 text-basalt-muted-foreground" />}
+										title="No matching posts."
+										description="Try a wider time range or another source."
+										action={
+											<Button variant="outline" type="button" onClick={() => vm.resetFilters()}>
+												Show all
+											</Button>
+										}
+									/>
+								) : (
+									<Empty
+										icon={<Eye className="h-8 w-8 text-basalt-muted-foreground" />}
+										title="No items yet."
+										description="Push posts with a watchlist token."
+									/>
+								)}
 							</LayerCard>
 						)}
 

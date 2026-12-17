@@ -73,7 +73,12 @@ export async function listItems(
 	db: D1Database,
 	userId: string,
 	watchlistId: number,
-	opts: { limit?: number; cursor?: string | null; sourceType?: SourceType | null } = {},
+	opts: {
+		limit?: number;
+		cursor?: string | null;
+		sourceType?: SourceType | null;
+		sinceMs?: number | null;
+	} = {},
 ): Promise<{ items: ItemDto[]; next_cursor: string | null }> {
 	const limit = Math.min(Math.max(opts.limit ?? 50, 1), 100);
 	const params: unknown[] = [userId, watchlistId];
@@ -81,6 +86,10 @@ export async function listItems(
 	if (opts.sourceType) {
 		sql += ` AND source_type = ?`;
 		params.push(opts.sourceType);
+	}
+	if (typeof opts.sinceMs === "number" && Number.isFinite(opts.sinceMs)) {
+		sql += ` AND created_at_ms >= ?`;
+		params.push(opts.sinceMs);
 	}
 	if (opts.cursor) {
 		const decoded = decodeItemCursor(opts.cursor);

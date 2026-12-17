@@ -56,7 +56,7 @@ export function ChannelSettingsPage() {
 					title="Channel settings"
 					description="Profile and push tokens."
 					actions={
-						<Button variant="outline" size="sm" asChild>
+						<Button variant="outline" asChild>
 							<Link to="/channels">All channels</Link>
 						</Button>
 					}
@@ -128,12 +128,12 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 				description="Profile and push tokens."
 				actions={
 					<>
-						<Button variant="outline" size="sm" asChild>
+						<Button variant="outline" asChild>
 							<Link to="/channels">
 								<ArrowLeft className="h-4 w-4" /> All channels
 							</Link>
 						</Button>
-						<Button variant="outline" size="sm" asChild>
+						<Button variant="outline" asChild>
 							<Link to={`/channels/${channel.id}`}>
 								<BookOpen className="h-4 w-4" /> Read reports
 							</Link>

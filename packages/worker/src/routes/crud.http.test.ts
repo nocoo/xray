@@ -514,4 +514,58 @@ describe("CRUD HTTP routes", () => {
 		expect((await app.request(`/api/watchlists/${wlId}/ingest-logs?limit=1.5`)).status).toBe(400);
 		expect((await app.request("/api/watchlists/902/ingest-logs")).status).toBe(404);
 	});
+
+	test("watchlist items days filter validates input and uses presentation time", async () => {
+		const db = await setupDb();
+		const anchor = "2026-06-15T12:00:00.000Z";
+		const anchorMs = Date.parse(anchor);
+		const app = new Hono<AppEnv>();
+		app.use("*", async (c, next) => {
+			// @ts-expect-error test env
+			c.env = { DB: db, ENVIRONMENT: "test", XRAY_PRESENTATION_TIME: anchor };
+			c.set("authUser", user);
+			return next();
+		});
+		app.post("/api/watchlists", createWatchlistRoute);
+		app.get("/api/watchlists/:id/items", listItemsRoute);
+
+		const created = await app.request("/api/watchlists", {
+			method: "POST",
+			body: JSON.stringify({ name: "TimeWL" }),
+			headers: { "content-type": "application/json" },
+		});
+		const wlId = ((await created.json()) as { data: { id: number } }).data.id;
+		const dayMs = 86_400_000;
+		for (const [ext, offset] of [
+			["d0", 0],
+			["d2", 2 * dayMs],
+			["d8", 8 * dayMs],
+			["d40", 40 * dayMs],
+		] as const) {
+			await db
+				.prepare(
+					`INSERT INTO items (user_id, watchlist_id, source_type, external_id, text, created_at_ms, ingested_at_ms, payload_json)
+           VALUES ('u1', ?, 'custom', ?, ?, ?, ?, '{}')`,
+				)
+				.bind(wlId, ext, ext, anchorMs - offset, anchorMs)
+				.run();
+		}
+
+		for (const bad of ["0", "-1", "abc", "1.5", "366"]) {
+			expect((await app.request(`/api/watchlists/${wlId}/items?days=${bad}`)).status).toBe(400);
+		}
+
+		const idsFor = async (qs: string) => {
+			const res = await app.request(`/api/watchlists/${wlId}/items${qs}`);
+			expect(res.status).toBe(200);
+			const body = (await res.json()) as { data: { items: Array<{ externalId: string }> } };
+			return body.data.items.map((i) => i.externalId);
+		};
+
+		expect(await idsFor("")).toEqual(["d0", "d2", "d8", "d40"]);
+		expect(await idsFor("?days=")).toEqual(["d0", "d2", "d8", "d40"]);
+		expect(await idsFor("?days=1")).toEqual(["d0"]);
+		expect(await idsFor("?days=7")).toEqual(["d0", "d2"]);
+		expect(await idsFor("?days=30")).toEqual(["d0", "d2", "d8"]);
+	});
 });

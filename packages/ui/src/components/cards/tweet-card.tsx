@@ -545,7 +545,7 @@ function VideoMedia({
 	const aspectRatio = media.width && media.height ? `${media.width}/${media.height}` : "16/9";
 
 	const badge = (
-		<span className="pointer-events-none absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/60 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm">
+		<span className="pointer-events-none absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 text-[11px] font-medium text-white shadow-sm backdrop-blur-md">
 			{isGif ? (
 				"GIF"
 			) : (
@@ -627,9 +627,9 @@ function VideoMedia({
 						style={compactTile ? undefined : { aspectRatio }}
 					/>
 				)}
-				<span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/20 transition-colors group-hover:bg-black/35">
-					<span className="flex h-12 w-12 items-center justify-center rounded-full border border-white/30 bg-black/55 text-white shadow-lg backdrop-blur-sm transition-transform group-hover:scale-105">
-						<Play className="ml-0.5 h-6 w-6 fill-current" aria-hidden />
+				<span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+					<span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-neutral-950 shadow-[0_4px_20px_rgba(0,0,0,0.3)] ring-1 ring-black/10 transition-transform duration-150 group-hover:scale-105 group-hover:bg-white">
+						<Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden />
 					</span>
 				</span>
 				{badge}

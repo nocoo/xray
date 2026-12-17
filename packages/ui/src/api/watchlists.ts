@@ -55,12 +55,13 @@ export const deleteMember = (watchlistId: number, memberId: number) =>
 
 export function fetchItems(
 	watchlistId: number,
-	opts?: { source_type?: SourceType; limit?: number; cursor?: string },
+	opts?: { source_type?: SourceType; limit?: number; cursor?: string; days?: number },
 ) {
 	const q = new URLSearchParams();
 	if (opts?.source_type) q.set("source_type", opts.source_type);
 	if (opts?.limit) q.set("limit", String(opts.limit));
 	if (opts?.cursor) q.set("cursor", opts.cursor);
+	if (opts?.days) q.set("days", String(opts.days));
 	const qs = q.toString();
 	return apiGet<{ items: TimelineItem[]; next_cursor: string | null }>(
 		`/api/watchlists/${watchlistId}/items${qs ? `?${qs}` : ""}`,

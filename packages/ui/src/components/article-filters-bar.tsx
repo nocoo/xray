@@ -63,14 +63,14 @@ export function ArticleFiltersBar({
 				<div className="relative min-w-0 flex-1">
 					<Search
 						aria-hidden="true"
-						className="pointer-events-none absolute left-2.5 top-3.5 h-4 w-4 text-basalt-muted-foreground md:top-2.5"
+						className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-basalt-muted-foreground"
 					/>
 					<Input
 						aria-label="Search reports"
 						placeholder="Search reports…"
 						value={draft.query}
 						maxLength={200}
-						className="h-11 pl-8 pr-12 text-base md:h-9 md:pr-8 md:text-sm"
+						className="h-11 pl-8 pr-12 text-base md:h-basalt-control md:pr-8 md:text-sm"
 						disabled={disabled}
 						onChange={(event) => setDraft({ ...draft, query: event.target.value })}
 					/>
@@ -78,7 +78,7 @@ export function ArticleFiltersBar({
 						type="submit"
 						variant="ghost"
 						size="icon"
-						className="absolute right-0 top-0 h-11 w-11 md:right-1 md:top-1 md:h-7 md:w-7"
+						className="absolute right-0 top-0 h-11 w-11 md:right-0.5 md:top-1/2 md:h-basalt-control-inset md:w-basalt-control-inset md:-translate-y-1/2"
 						aria-label="Apply keyword search"
 						disabled={disabled}
 					>
@@ -97,7 +97,7 @@ export function ArticleFiltersBar({
 							type="button"
 							variant="outline"
 							size="icon"
-							className="relative h-11 w-11 shrink-0 md:h-9 md:w-9"
+							className="relative h-11 w-11 shrink-0 md:h-basalt-control md:w-basalt-control"
 							aria-label={count ? `Filter reports (${count} active)` : "Filter reports"}
 							disabled={disabled}
 						>

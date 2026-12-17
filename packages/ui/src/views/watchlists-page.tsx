@@ -43,7 +43,7 @@ export function WatchlistsPage() {
 					</SectionLabel>
 				}
 				actions={
-					<Button size="sm" type="button" onClick={openCreateWatchlist}>
+					<Button type="button" onClick={openCreateWatchlist}>
 						<Plus className="h-4 w-4" />
 						New Watchlist
 					</Button>
