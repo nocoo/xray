@@ -557,3 +557,7 @@ contract is re-audited.
 ## 2026-12-16 - Deleting .gitleaks.toml broke pre-push and CI secret scans
 
 Commit `9818dc8` removed `.gitleaks.toml` during dead-code cleanup, which broke `gitleaks detect` in `.husky/pre-push` and CI `G1: Secrets` on test fixtures and `.alma-snapshots/`. Always run `gitleaks detect --no-banner --source .` before deleting root dotfiles or allowlist configurations.
+
+## 2026-12-17 - workerd fetch redirect:error and Basalt Dialog surface overrides
+
+`v2.8.11` shipped `resolveXVideoRoute` with `fetch(..., { redirect: "error" })`. Unlike Node (used by L1 unit tests), Cloudflare `workerd` with `compatibilityDate: "2026-08-08"` throws `TypeError: Invalid redirect value` unless `fetch_redirect_error` is enabled; the route silently caught the error and L2 only tested `400` validation. Follow-up: use `redirect: "manual"` with `!upstream.ok`, emit structured `console.warn` on errors, and test the real `workerd` fetch path through `fixtures/providers.ts` in L2. In `MediaLightbox`, Basalt's `[data-basalt-surface-root]` and default `size="md"` (`sm:w-basalt-96`) overrode Tailwind classes, and `VideoFallback` sat beside `<img>` in a flex row instead of inside an `absolute inset-0` centered layer; explicit inline surface/viewport overrides and absolute centering fixed both.

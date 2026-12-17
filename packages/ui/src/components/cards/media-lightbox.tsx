@@ -62,28 +62,30 @@ function VideoFallback({
 					className="max-h-full max-w-full object-contain opacity-30"
 				/>
 			) : null}
-			<div className="relative z-10 flex flex-col items-center gap-3 rounded-xl border border-white/15 bg-black/75 px-6 py-5 text-center backdrop-blur-sm">
-				<p role="alert" className="text-sm text-white">
-					Unable to play this video inline.
-				</p>
-				<div className="flex items-center gap-2">
-					{sourceUrl ? (
-						<Button asChild size="sm">
-							<a href={sourceUrl} target="_blank" rel="noopener noreferrer">
-								<ExternalLink className="h-3.5 w-3.5" aria-hidden />
-								Open on X
-							</a>
+			<div className="absolute inset-0 z-10 flex items-center justify-center p-4">
+				<div className="flex max-w-sm flex-col items-center gap-3 rounded-xl border border-white/15 bg-black/75 px-6 py-5 text-center backdrop-blur-sm">
+					<p role="alert" className="text-sm text-white">
+						Unable to play this video inline.
+					</p>
+					<div className="flex items-center gap-2">
+						{sourceUrl ? (
+							<Button asChild size="sm">
+								<a href={sourceUrl} target="_blank" rel="noopener noreferrer">
+									<ExternalLink className="h-3.5 w-3.5" aria-hidden />
+									Open on X
+								</a>
+							</Button>
+						) : null}
+						<Button
+							type="button"
+							size="sm"
+							variant="outline"
+							className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white"
+							onClick={onRetry}
+						>
+							Retry
 						</Button>
-					) : null}
-					<Button
-						type="button"
-						size="sm"
-						variant="outline"
-						className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white"
-						onClick={onRetry}
-					>
-						Retry
-					</Button>
+					</div>
 				</div>
 			</div>
 		</div>
@@ -178,9 +180,11 @@ function LightboxStageSlide({ slide }: { slide: LightboxSlide }) {
 						className="max-h-full max-w-full object-contain opacity-45"
 					/>
 				) : null}
-				<div className="absolute flex items-center gap-2 rounded-full border border-white/15 bg-black/70 px-4 py-2 text-sm text-white backdrop-blur-sm">
-					<Loader2 className="size-4 animate-spin" aria-hidden />
-					<span>Loading video…</span>
+				<div className="absolute inset-0 z-10 flex items-center justify-center p-4">
+					<div className="flex items-center gap-2 rounded-full border border-white/15 bg-black/70 px-4 py-2 text-sm text-white backdrop-blur-sm">
+						<Loader2 className="size-4 animate-spin" aria-hidden />
+						<span>Loading video…</span>
+					</div>
 				</div>
 			</div>
 		);
@@ -283,9 +287,18 @@ export function MediaLightbox({
 		>
 			<DialogContent
 				ref={dialogRef}
+				size="xl"
 				showCloseButton={false}
 				aria-describedby={undefined}
 				className={IMMERSIVE_SHELL}
+				style={{
+					background: "rgb(0 0 0 / 0.92)",
+					boxShadow: "none",
+					width: "100vw",
+					maxWidth: "none",
+					height: "100dvh",
+					maxHeight: "none",
+				}}
 				onCloseAutoFocus={(event) => {
 					event.preventDefault();
 					openerRef.current?.focus();

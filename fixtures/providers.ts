@@ -68,6 +68,11 @@ async function fixtureFetch(request: Request, env: FixtureProviderEnv = {}): Pro
 		[...url.searchParams.keys()].length === 2 &&
 		request.method === "GET";
 	const media = Object.values(MEDIA_URLS).some((known) => known === url.href);
+	const syndication =
+		url.origin === "https://cdn.syndication.twimg.com" &&
+		url.pathname === "/tweet-result" &&
+		/^\d{1,30}$/.test(url.searchParams.get("id") ?? "") &&
+		request.method === "GET";
 	const document = PREVIEW_DOCUMENTS[url.href];
 	const missing =
 		url.origin === "https://example.com" &&
@@ -79,6 +84,7 @@ async function fixtureFetch(request: Request, env: FixtureProviderEnv = {}): Pro
 		!zheto &&
 		!dns &&
 		!(media && ["GET", "HEAD"].includes(request.method)) &&
+		!syndication &&
 		!((document || missing) && request.method === "GET")
 	) {
 		return Response.json({ error: "Fixture egress denied" }, { status: 502 });
@@ -174,6 +180,26 @@ async function fixtureFetch(request: Request, env: FixtureProviderEnv = {}): Pro
 		});
 	}
 	if (media) return mediaResponse(request, url.href);
+	if (syndication) {
+		return Response.json({
+			id_str: url.searchParams.get("id"),
+			mediaDetails: [
+				{
+					type: "video",
+					media_url_https: "https://pbs.twimg.com/amplify_video_thumb/fixture/img/thumb.jpg",
+					video_info: {
+						variants: [
+							{
+								content_type: "video/mp4",
+								bitrate: 2176000,
+								url: "https://video.twimg.com/amplify_video/fixture/vid/1280x720/sample.mp4",
+							},
+						],
+					},
+				},
+			],
+		});
+	}
 	if (scenario === "redirect-private") {
 		return new Response(null, { status: 302, headers: { Location: "https://127.0.0.1/private" } });
 	}
