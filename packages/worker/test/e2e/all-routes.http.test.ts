@@ -48,6 +48,20 @@ describe("L2 real HTTP — all API routes", () => {
 		expect(blocked.status).toBe(403);
 	});
 
+	test("GET /api/media/x-video", async () => {
+		const missing = await jsonFetch<{ error?: string }>("/api/media/x-video");
+		expect(missing.status).toBe(400);
+		expect(missing.body.error).toMatch(/tweetId/i);
+
+		const badId = await jsonFetch<{ error?: string }>("/api/media/x-video?tweetId=abc");
+		expect(badId.status).toBe(400);
+
+		const badIdx = await jsonFetch<{ error?: string }>(
+			"/api/media/x-video?tweetId=12345&mediaIndex=99",
+		);
+		expect(badIdx.status).toBe(400);
+	});
+
 	test("watchlists CRUD + members + tags + items + ingest-logs + delete item", async () => {
 		const wl = await createWatchlist(`l2-wl-${Date.now()}`);
 		expect(wl.id).toBeGreaterThan(0);

@@ -16,7 +16,7 @@ import { deleteItemRoute, listItemsRoute } from "./routes/items.js";
 import { articleLinkPreviewRoute } from "./routes/link-preview.js";
 import { liveRoute } from "./routes/live.js";
 import { meRoute } from "./routes/me.js";
-import { mediaProxyRoute } from "./routes/media-proxy.js";
+import { mediaProxyRoute, resolveXVideoRoute } from "./routes/media-proxy.js";
 import { queryRoute } from "./routes/query.js";
 import * as queryTokens from "./routes/query-tokens.js";
 import { getSettingsRoute, patchSettingsRoute } from "./routes/settings.js";
@@ -52,6 +52,7 @@ app.use("/api/*", originCheck);
 app.get("/api/live", liveRoute);
 app.get("/api/me", meRoute);
 app.get("/api/media/proxy", mediaProxyRoute);
+app.get("/api/media/x-video", resolveXVideoRoute);
 
 app.get("/api/watchlists", watchlists.listWatchlistsRoute);
 app.post("/api/watchlists", watchlists.createWatchlistRoute);
