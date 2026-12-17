@@ -2,6 +2,12 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.13
+
+### Added
+
+- Align header filters and add time range
+
 ## v2.8.12
 
 ### Fixed
