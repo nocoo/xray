@@ -17,7 +17,7 @@
     },
     "packages/shared": {
       "name": "@xray/shared",
-      "version": "2.8.10",
+      "version": "2.8.11",
       "dependencies": {
         "remark-gfm": "4.0.1",
         "remark-parse": "11.0.0",
@@ -32,7 +32,7 @@
     },
     "packages/ui": {
       "name": "@xray/ui",
-      "version": "2.8.10",
+      "version": "2.8.11",
       "dependencies": {
         "@nocoo/basalt": "^3.6.3",
         "@xray/shared": "workspace:*",
@@ -61,7 +61,7 @@
     },
     "packages/worker": {
       "name": "@xray/worker",
-      "version": "2.8.10",
+      "version": "2.8.11",
       "dependencies": {
         "@xray/shared": "workspace:*",
         "entities": "9.0.0",

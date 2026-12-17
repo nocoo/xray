@@ -2,6 +2,20 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.11
+
+### Added
+
+- Add x video preview and lightbox
+
+### Changed
+
+- Align bun runtime to 1.4.0
+
+### Removed
+
+- Remove unused osv waiver
+
 ## v2.8.10
 
 ### Changed
