@@ -61,4 +61,47 @@ describe("items repo", () => {
 		expect(itemId).toBeTypeOf("number");
 		expect(await deleteItem(db, "u1", itemId as number)).toBe(true);
 	});
+
+	test("listItems filters inclusively by sinceMs with cursor pagination", async () => {
+		const db = createSqliteD1();
+		await seedUsers(db, "u1");
+		const wl = await createWatchlist(db, "u1", { name: "WL" });
+		const t0 = Date.now();
+		await insertItemIgnore(db, "u1", {
+			watchlistId: wl.id,
+			sourceType: "custom",
+			externalId: "new",
+			text: "new",
+			createdAtMs: t0,
+			payload: {},
+		});
+		await insertItemIgnore(db, "u1", {
+			watchlistId: wl.id,
+			sourceType: "custom",
+			externalId: "edge",
+			text: "edge",
+			createdAtMs: t0 - 1000,
+			payload: {},
+		});
+		await insertItemIgnore(db, "u1", {
+			watchlistId: wl.id,
+			sourceType: "custom",
+			externalId: "old",
+			text: "old",
+			createdAtMs: t0 - 2000,
+			payload: {},
+		});
+
+		const p1 = await listItems(db, "u1", wl.id, { limit: 1, sinceMs: t0 - 1000 });
+		expect(p1.items.map((i) => i.externalId)).toEqual(["new"]);
+		expect(p1.next_cursor).toBeTruthy();
+
+		const p2 = await listItems(db, "u1", wl.id, {
+			limit: 1,
+			sinceMs: t0 - 1000,
+			cursor: p1.next_cursor,
+		});
+		expect(p2.items.map((i) => i.externalId)).toEqual(["edge"]);
+		expect(p2.next_cursor).toBeNull();
+	});
 });

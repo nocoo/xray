@@ -7,6 +7,32 @@ import type { Tweet, TweetMedia } from "@/lib/tweet-types";
 import { createStore, errMsg } from "./store";
 
 export type SourceFilterValue = "all" | SourceType;
+export type TimeRangeValue = "all" | "1d" | "7d" | "30d";
+
+const TIME_RANGE_DAYS: Record<TimeRangeValue, number | undefined> = {
+	all: undefined,
+	"1d": 1,
+	"7d": 7,
+	"30d": 30,
+};
+
+export function timeRangeToDays(range: TimeRangeValue): number | undefined {
+	return TIME_RANGE_DAYS[range];
+}
+
+function buildItemOpts(
+	sourceFilter: SourceFilterValue,
+	timeRange: TimeRangeValue,
+	cursor?: string,
+) {
+	const days = timeRangeToDays(timeRange);
+	return {
+		limit: ITEMS_PAGE_LIMIT,
+		...(sourceFilter !== "all" ? { source_type: sourceFilter as SourceType } : {}),
+		...(days !== undefined ? { days } : {}),
+		...(cursor ? { cursor } : {}),
+	};
+}
 
 function itemNeedsTranslate(item: TimelineItem): boolean {
 	return (
@@ -19,7 +45,7 @@ export type WatchlistDetailApi = {
 	fetchMembers: (id: number) => Promise<Member[]>;
 	fetchItems: (
 		id: number,
-		opts?: { source_type?: SourceType; limit?: number; cursor?: string },
+		opts?: { source_type?: SourceType; limit?: number; cursor?: string; days?: number },
 	) => Promise<{ items: TimelineItem[]; next_cursor: string | null }>;
 	fetchWatchlistIngestLogs: (id: number, limit?: number) => Promise<IngestLog[]>;
 	deleteMember: (watchlistId: number, memberId: number) => Promise<unknown>;
@@ -42,6 +68,7 @@ export type WatchlistDetailState = {
 	watchlistId: number;
 	activeTab: "members" | "posts";
 	sourceFilter: SourceFilterValue;
+	timeRange: TimeRangeValue;
 	wl: Watchlist | null;
 	members: Member[];
 	items: TimelineItem[];
@@ -277,6 +304,7 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 		watchlistId,
 		activeTab: "posts",
 		sourceFilter: "all",
+		timeRange: "all",
 		wl: null,
 		members: [],
 		items: [],
@@ -307,6 +335,14 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 			// Reload items when filter changes (View stays free of orchestration).
 			void vm.load();
 		},
+		setTimeRange(range: TimeRangeValue) {
+			store.setState({ timeRange: range, items: [], nextCursor: null });
+			void vm.load();
+		},
+		resetFilters() {
+			store.setState({ sourceFilter: "all", timeRange: "all", items: [], nextCursor: null });
+			void vm.load();
+		},
 		async load(opts?: { silent?: boolean }) {
 			const seq = ++loadSeq;
 			const id = store.getState().watchlistId;
@@ -317,11 +353,8 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 			if (!opts?.silent) store.setState({ loading: true });
 			store.setState({ error: null, loadingMore: false });
 			try {
-				const { sourceFilter } = store.getState();
-				const itemOpts =
-					sourceFilter === "all"
-						? { limit: ITEMS_PAGE_LIMIT }
-						: { limit: ITEMS_PAGE_LIMIT, source_type: sourceFilter as SourceType };
+				const { sourceFilter, timeRange } = store.getState();
+				const itemOpts = buildItemOpts(sourceFilter, timeRange);
 				// Core data only — logs go through sequenced loadLogs so a logs outage
 				// cannot wipe a successful watchlist/members/items load.
 				const [w, m, it] = await Promise.all([
@@ -412,19 +445,19 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 			});
 		},
 		async loadMore() {
-			const { nextCursor, loadingMore, loading, sourceFilter, watchlistId: id } = store.getState();
+			const {
+				nextCursor,
+				loadingMore,
+				loading,
+				sourceFilter,
+				timeRange,
+				watchlistId: id,
+			} = store.getState();
 			if (!nextCursor || loadingMore || loading) return;
 			const seq = loadSeq;
 			store.setState({ loadingMore: true, error: null });
 			try {
-				const itemOpts =
-					sourceFilter === "all"
-						? { limit: ITEMS_PAGE_LIMIT, cursor: nextCursor }
-						: {
-								limit: ITEMS_PAGE_LIMIT,
-								cursor: nextCursor,
-								source_type: sourceFilter as SourceType,
-							};
+				const itemOpts = buildItemOpts(sourceFilter, timeRange, nextCursor);
 				const it = await api.fetchItems(id, itemOpts);
 				if (seq !== loadSeq) return;
 				store.setState({

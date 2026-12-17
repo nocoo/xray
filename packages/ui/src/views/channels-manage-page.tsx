@@ -179,14 +179,13 @@ export function ChannelsManagePage() {
 						<>
 							<Button
 								variant="outline"
-								size="sm"
 								disabled={state.busy || state.catalogLoading}
 								onClick={() => void vm.loadChannels()}
 							>
 								<RefreshCw className="h-4 w-4" aria-hidden="true" /> Refresh
 							</Button>
 							<DialogTrigger asChild>
-								<Button size="sm" disabled={state.busy}>
+								<Button disabled={state.busy}>
 									<Plus className="h-4 w-4" aria-hidden="true" /> New channel
 								</Button>
 							</DialogTrigger>

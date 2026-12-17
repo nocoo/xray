@@ -380,7 +380,6 @@ export function ChannelsPage() {
 										key={`${channelId}/${articleId}`}
 										label="Copy full article"
 										iconOnly
-										className="h-8 w-8"
 										text={article ? `# ${article.title}\n\n${article.markdown}` : ""}
 										disabled={!article || state.articleLoading}
 									/>
@@ -388,7 +387,6 @@ export function ChannelsPage() {
 										<Button
 											variant="outline"
 											size="icon"
-											className="h-8 w-8"
 											aria-label="Edit article"
 											disabled={
 												!article || state.articleLoading || state.busy || editing || deleting
@@ -406,7 +404,7 @@ export function ChannelsPage() {
 										<Button
 											variant="outline"
 											size="icon"
-											className="h-8 w-8 text-basalt-danger"
+											className="text-basalt-danger"
 											aria-label="Delete article"
 											ref={deleteButton}
 											disabled={
@@ -425,7 +423,7 @@ export function ChannelsPage() {
 									<ActionTooltip label="Back to reports">
 										<Button
 											variant="outline"
-											className="channel-back h-8 w-8"
+											className="channel-back"
 											size="icon"
 											aria-label="Back to reports"
 											onClick={() => {
@@ -448,7 +446,7 @@ export function ChannelsPage() {
 											<Button
 												variant="outline"
 												size="icon"
-												className="h-8 w-8 aria-pressed:border-basalt-primary aria-pressed:text-basalt-primary"
+												className="aria-pressed:border-basalt-primary aria-pressed:text-basalt-primary"
 												aria-label="Use sans-serif font"
 												aria-pressed={preferences.sans}
 												onClick={() =>
@@ -462,7 +460,6 @@ export function ChannelsPage() {
 											<Button
 												variant="outline"
 												size="icon"
-												className="h-8 w-8"
 												aria-label="Decrease font size"
 												disabled={preferences.size <= 16}
 												onClick={() =>
@@ -476,7 +473,6 @@ export function ChannelsPage() {
 											<Button
 												variant="outline"
 												size="icon"
-												className="h-8 w-8"
 												aria-label="Increase font size"
 												disabled={preferences.size >= 22}
 												onClick={() =>
@@ -492,7 +488,7 @@ export function ChannelsPage() {
 											<Button
 												variant="outline"
 												size="icon"
-												className="h-8 w-8 aria-pressed:border-basalt-primary aria-pressed:text-basalt-primary"
+												className="aria-pressed:border-basalt-primary aria-pressed:text-basalt-primary"
 												aria-label="Use full reading width"
 												aria-pressed={preferences.fullWidth}
 												onClick={() =>
@@ -512,7 +508,6 @@ export function ChannelsPage() {
 											ref={linksButton}
 											variant="outline"
 											size="icon"
-											className="h-8 w-8"
 											aria-label="Related links"
 											aria-expanded={hasLinks && showLinks}
 											aria-controls={hasLinks ? linksId : undefined}
@@ -523,7 +518,7 @@ export function ChannelsPage() {
 										</Button>
 									</ActionTooltip>
 									<ActionTooltip label="Manage channel">
-										<Button variant="outline" size="icon" className="h-8 w-8" asChild>
+										<Button variant="outline" size="icon" asChild>
 											<Link to={`/channels/${channelId}/settings`} aria-label="Manage channel">
 												<Settings aria-hidden="true" className="h-4 w-4" />
 											</Link>
@@ -564,7 +559,6 @@ export function ChannelsPage() {
 								<Button
 									variant="outline"
 									size="icon"
-									className="h-8 w-8"
 									aria-label="Mark all channel articles as read"
 									disabled={!channel?.hasUnread || listLoading || state.busy || editing || deleting}
 									onClick={() => void vm.markAllRead(channelId)}
@@ -576,7 +570,6 @@ export function ChannelsPage() {
 								<Button
 									variant="outline"
 									size="icon"
-									className="h-8 w-8"
 									aria-label="Refresh articles"
 									disabled={
 										listLoading || state.catalogLoading || state.busy || editing || deleting

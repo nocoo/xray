@@ -94,7 +94,6 @@ export function TagsSettings() {
 				actions={
 					<>
 						<Button
-							size="sm"
 							variant="outline"
 							disabled={state.loading || state.busy}
 							onClick={() => void vm.load()}
@@ -102,11 +101,7 @@ export function TagsSettings() {
 							<RefreshCw className="h-4 w-4" aria-hidden="true" />
 							Refresh
 						</Button>
-						<Button
-							size="sm"
-							disabled={state.loading}
-							onClick={(event) => edit("new", event.currentTarget)}
-						>
+						<Button disabled={state.loading} onClick={(event) => edit("new", event.currentTarget)}>
 							<Plus className="h-4 w-4" aria-hidden="true" />
 							New tag
 						</Button>

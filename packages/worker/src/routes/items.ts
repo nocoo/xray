@@ -1,9 +1,13 @@
 import { isSourceType } from "@xray/shared";
 import type { Context } from "hono";
+import { presentationTime } from "../lib/env.js";
 import { jsonErr, jsonOk, parseIdParam, requireUser } from "../lib/http.js";
 import { deleteItem, ItemCursorError, listItems } from "../repos/items.js";
 import { getWatchlist } from "../repos/watchlists.js";
 import type { AppEnv } from "../types.js";
+
+const DAY_MS = 86_400_000;
+const MAX_DAYS = 365;
 
 export async function listItemsRoute(c: Context<AppEnv>) {
 	const user = requireUser(c);
@@ -16,11 +20,21 @@ export async function listItemsRoute(c: Context<AppEnv>) {
 	const cursor = c.req.query("cursor") || null;
 	const st = c.req.query("source_type");
 	const sourceType = st && isSourceType(st) ? st : null;
+	const daysParam = c.req.query("days");
+	let sinceMs: number | null = null;
+	if (daysParam !== undefined && daysParam !== "") {
+		const days = Number(daysParam);
+		if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) {
+			return jsonErr(c, "invalid days", 400);
+		}
+		sinceMs = presentationTime(c.env) - days * DAY_MS;
+	}
 	try {
 		const data = await listItems(c.env.DB, user.id, id, {
 			limit: Number.isFinite(limit) ? limit : 50,
 			cursor,
 			sourceType,
+			sinceMs,
 		});
 		return jsonOk(c, data);
 	} catch (e) {
