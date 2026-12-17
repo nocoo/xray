@@ -60,6 +60,14 @@ describe("L2 real HTTP — all API routes", () => {
 			"/api/media/x-video?tweetId=12345&mediaIndex=99",
 		);
 		expect(badIdx.status).toBe(400);
+
+		const resolved = await jsonFetch<{ videoUrl: string | null }>(
+			"/api/media/x-video?tweetId=2133291707957416059",
+		);
+		expect(resolved.status).toBe(200);
+		expect(resolved.body.videoUrl).toBe(
+			"https://video.twimg.com/amplify_video/fixture/vid/1280x720/sample.mp4",
+		);
 	});
 
 	test("watchlists CRUD + members + tags + items + ingest-logs + delete item", async () => {

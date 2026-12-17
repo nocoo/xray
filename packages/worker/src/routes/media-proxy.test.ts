@@ -453,7 +453,7 @@ describe("GET /api/media/x-video", () => {
 		expect(capturedUrl).toContain(
 			"https://cdn.syndication.twimg.com/tweet-result?id=0&lang=en&token=42",
 		);
-		expect(capturedRedirect).toBe("error");
+		expect(capturedRedirect).toBe("manual");
 		expect(await res.json()).toEqual({
 			videoUrl: "https://video.twimg.com/amplify_video/1/vid/1280.mp4",
 		});
@@ -492,5 +492,19 @@ describe("GET /api/media/x-video", () => {
 		expect(throwRes.status).toBe(200);
 		expect(throwRes.headers.get("cache-control")).toBe("no-store");
 		expect(await throwRes.json()).toEqual({ videoUrl: null });
+
+		const redirectRes = await app().request(
+			"/api/media/x-video?tweetId=2133291707957416059",
+			undefined,
+			{
+				XRAY_EXTERNAL: externalBinding(
+					async () =>
+						new Response(null, { status: 302, headers: { location: "https://evil.com" } }),
+				),
+			},
+		);
+		expect(redirectRes.status).toBe(200);
+		expect(redirectRes.headers.get("cache-control")).toBe("no-store");
+		expect(await redirectRes.json()).toEqual({ videoUrl: null });
 	});
 });

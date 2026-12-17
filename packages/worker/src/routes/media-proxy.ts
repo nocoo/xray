@@ -229,7 +229,7 @@ export async function resolveXVideoRoute(c: Context<AppEnv>): Promise<Response> 
 				Accept: "application/json",
 				"User-Agent": "Mozilla/5.0 (compatible; XRay/2.0)",
 			},
-			redirect: "error",
+			redirect: "manual",
 			signal: AbortSignal.timeout(8_000),
 		});
 		if (!upstream.ok) {
@@ -240,7 +240,15 @@ export async function resolveXVideoRoute(c: Context<AppEnv>): Promise<Response> 
 		return c.json({ videoUrl }, 200, {
 			"Cache-Control": videoUrl ? "public, max-age=300" : "no-store",
 		});
-	} catch {
+	} catch (err) {
+		console.warn(
+			JSON.stringify({
+				level: "warn",
+				event: "x_video_resolve_error",
+				tweet_id: tweetId,
+				message: err instanceof Error ? err.message : String(err),
+			}),
+		);
 		return c.json({ videoUrl: null }, 200, { "Cache-Control": "no-store" });
 	}
 }
