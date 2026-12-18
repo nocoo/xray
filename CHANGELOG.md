@@ -2,6 +2,12 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.15
+
+### Changed
+
+- Bump base-ci workflows to v2026.27
+
 ## v2.8.14
 
 ### Changed
