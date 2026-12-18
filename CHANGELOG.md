@@ -2,6 +2,12 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.14
+
+### Changed
+
+- Adopt basalt login-badge component
+
 ## v2.8.13
 
 ### Added
