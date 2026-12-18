@@ -1,5 +1,5 @@
-import { Button } from "@nocoo/basalt/components/button";
 import { LoadingScreen } from "@nocoo/basalt/components/loading-screen";
+import { LoginBadge, LoginProviderButton, LoginScreen } from "@nocoo/basalt/components/login-badge";
 import { type ReactNode, useEffect } from "react";
 import { MeProvider } from "@/hooks/me-context";
 import { useMe } from "@/hooks/use-me";
@@ -12,61 +12,43 @@ function XrayMark({ className }: { className?: string }) {
 
 function IdentityBadge({
 	title,
-	description,
-	action,
+	subtitle,
+	error,
+	statusTone,
+	onRetry,
 }: {
 	title: string;
-	description: string;
-	action?: ReactNode;
+	subtitle: string;
+	error?: string;
+	statusTone: "neutral" | "danger";
+	onRetry: () => void;
 }) {
 	return (
-		<div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-basalt-background p-4">
-			<div className="absolute top-4 right-4">
-				<EnvironmentSwitch />
-			</div>
-			<div className="flex flex-col items-center">
-				<div
-					data-basalt-surface-root=""
-					className="relative flex aspect-[54/86] w-72 flex-col overflow-hidden rounded-2xl bg-basalt-card ring-1 ring-black/[0.08] dark:ring-white/[0.06]"
-					style={{
-						boxShadow: [
-							"0 1px 2px rgba(0,0,0,0.06)",
-							"0 4px 8px rgba(0,0,0,0.04)",
-							"0 12px 24px rgba(0,0,0,0.06)",
-							"0 24px 48px rgba(0,0,0,0.04)",
-							"0 0 0 0.5px rgba(0,0,0,0.02)",
-							"0 0 60px rgba(0,0,0,0.03)",
-						].join(", "),
-					}}
-				>
-					<div className="bg-basalt-primary px-5 py-4">
-						<div className="flex items-center justify-between">
-							<div className="h-4 w-8 rounded-full bg-basalt-background/80" />
-							<div className="flex items-center gap-2">
-								<img src="/logo-24.png" alt="" width={16} height={16} />
-								<span className="text-sm font-semibold text-basalt-primary-foreground">X-Ray</span>
-							</div>
-							<span className="text-xs font-medium tracking-widest text-basalt-primary-foreground/60 uppercase">
-								Access
-							</span>
-						</div>
-					</div>
-					<div className="flex flex-1 flex-col items-center px-6 pt-6 pb-14">
-						<div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full bg-basalt-secondary p-2.5 ring-1 ring-basalt-border">
-							<img src="/logo-80.png" alt="X-Ray" width={80} height={80} />
-						</div>
-						<p className="mt-5 text-lg font-semibold text-basalt-foreground">{title}</p>
-						<p className="mt-1 text-center text-xs text-basalt-muted-foreground">{description}</p>
-						<div className="mt-5 h-px w-full bg-basalt-border" />
-						<div className="flex-1" />
-						{action}
-					</div>
-					<div className="absolute right-0 bottom-0 left-0 flex items-center justify-center border-t border-basalt-border bg-basalt-secondary/50 py-2.5">
-						<span className="text-xs text-basalt-muted-foreground">Cloudflare Access</span>
-					</div>
-				</div>
-			</div>
-		</div>
+		<LoginScreen actions={<EnvironmentSwitch />}>
+			<LoginBadge
+				brandName="X-Ray"
+				brandLogo={<img src="/logo-24.png" alt="" width={16} height={16} />}
+				roleLabel="Access"
+				mark={
+					<img
+						src="/logo-80.png"
+						alt="X-Ray"
+						width={80}
+						height={80}
+						className="size-12 object-contain"
+					/>
+				}
+				title={title}
+				subtitle={subtitle}
+				error={error}
+				status="Cloudflare Access"
+				statusTone={statusTone}
+			>
+				<LoginProviderButton provider="cloudflare" variant="secondary" onClick={onRetry}>
+					Retry
+				</LoginProviderButton>
+			</LoginBadge>
+		</LoginScreen>
 	);
 }
 
@@ -87,12 +69,10 @@ export function SessionGate({ children }: { children: ReactNode }) {
 		return (
 			<IdentityBadge
 				title="Sign in required"
-				description={me.error ?? "Your session is missing or expired. Sign in and try again."}
-				action={
-					<Button variant="secondary" onClick={me.refresh}>
-						Retry
-					</Button>
-				}
+				subtitle="Sign in with Cloudflare Access"
+				error={me.error}
+				statusTone="neutral"
+				onRetry={me.refresh}
 			/>
 		);
 	}
@@ -101,12 +81,10 @@ export function SessionGate({ children }: { children: ReactNode }) {
 		return (
 			<IdentityBadge
 				title="Session error"
-				description={me.error}
-				action={
-					<Button variant="secondary" onClick={() => me.refresh()}>
-						Retry
-					</Button>
-				}
+				subtitle="Unable to verify your session"
+				error={me.error}
+				statusTone="danger"
+				onRetry={me.refresh}
 			/>
 		);
 	}
