@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "bun:test";
+
 import app from "../index.js";
 import { externalBinding } from "../test/external-binding.js";
 import { identityHeaders, localIdentityBindings } from "../test/signed-identity.js";

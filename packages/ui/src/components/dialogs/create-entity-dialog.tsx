@@ -11,6 +11,7 @@ import {
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
+
 import { createGroup } from "@/api/groups";
 import { createWatchlist } from "@/api/watchlists";
 import { WatchlistIconPicker } from "@/components/watchlist-icon-picker";

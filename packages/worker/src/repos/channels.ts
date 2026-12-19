@@ -116,8 +116,10 @@ export async function createChannel(
 ): Promise<Channel> {
 	const now = Date.now();
 	const result = await db
-		.prepare(`INSERT INTO channels (user_id, name, description, created_at_ms, sort_order)
- SELECT ?, ?, ?, ?, COALESCE(MAX(sort_order), -1) + 1 FROM channels WHERE user_id = ?`)
+		.prepare(
+			`INSERT INTO channels (user_id, name, description, created_at_ms, sort_order)
+ SELECT ?, ?, ?, ?, COALESCE(MAX(sort_order), -1) + 1 FROM channels WHERE user_id = ?`,
+		)
 		.bind(userId, input.name.trim(), input.description?.trim() || null, now, userId)
 		.run();
 	const id = Number(result.meta.last_row_id);
@@ -161,13 +163,15 @@ export async function orderChannels(
 ): Promise<Channel[] | null> {
 	const [updated, listed] = await db.batch<ChannelRow>([
 		db
-			.prepare(`
+			.prepare(
+				`
  WITH requested AS MATERIALIZED (SELECT key AS position, value AS id FROM json_each(?))
  UPDATE channels SET sort_order = (SELECT position FROM requested WHERE requested.id = channels.id)
  WHERE user_id = ?
  AND (SELECT COUNT(*) FROM channels WHERE user_id = ?) = (SELECT COUNT(*) FROM requested)
  AND (SELECT COUNT(DISTINCT c.id) FROM channels c JOIN requested r ON r.id = c.id WHERE c.user_id = ?) = (SELECT COUNT(*) FROM requested)
- `)
+ `,
+			)
 			.bind(JSON.stringify(ids), userId, userId, userId),
 		db.prepare(`${CHANNEL_SELECT} ORDER BY c.sort_order, c.id`).bind(userId),
 	]);
@@ -352,8 +356,10 @@ export async function updateChannelArticle(
 	input: ParsedArticle,
 ): Promise<ChannelArticle | null> {
 	const row = await db
-		.prepare(`UPDATE channel_articles SET title = ?, report_date = ?, markdown = ?, summary = ?, author = ?
- WHERE id = ? AND channel_id = ? AND user_id = ? RETURNING id`)
+		.prepare(
+			`UPDATE channel_articles SET title = ?, report_date = ?, markdown = ?, summary = ?, author = ?
+ WHERE id = ? AND channel_id = ? AND user_id = ? RETURNING id`,
+		)
 		.bind(
 			input.title,
 			input.reportDate,

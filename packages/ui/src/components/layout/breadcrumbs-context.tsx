@@ -40,9 +40,9 @@ export function useBreadcrumbs() {
 export function usePageBreadcrumbs(items: BreadcrumbItem[]) {
 	const { setBreadcrumbs } = useBreadcrumbs();
 	const key = items.map((item) => `${item.label}\0${item.href ?? ""}`).join("\n");
-	// biome-ignore lint/correctness/useExhaustiveDependencies: key serializes items structurally
 	useEffect(() => {
 		setBreadcrumbs(items);
 		return () => setBreadcrumbs([]);
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- key serializes items structurally
 	}, [setBreadcrumbs, key]);
 }

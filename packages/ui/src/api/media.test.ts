@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "bun:test";
+
 import { clearXVideoCache, proxyMediaUrl, resolveXVideo } from "./media";
 
 afterEach(() => {

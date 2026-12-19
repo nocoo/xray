@@ -1,5 +1,7 @@
+import { afterEach, describe, expect, test, vi } from "bun:test";
+
 import { Hono } from "hono";
-import { afterEach, describe, expect, test, vi } from "vitest";
+
 import app from "../index.js";
 import * as previews from "../lib/link-preview.js";
 import { createChannel, ingestChannelArticle } from "../repos/channels.js";

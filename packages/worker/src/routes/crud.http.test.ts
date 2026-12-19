@@ -1,5 +1,7 @@
+import { describe, expect, test } from "bun:test";
+
 import { Hono } from "hono";
-import { describe, expect, test } from "vitest";
+
 import { createSqliteD1, seedUsers } from "../test/sqlite-d1.js";
 import type { AppEnv, AuthUser } from "../types.js";
 import {

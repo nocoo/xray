@@ -1,4 +1,5 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "bun:test";
+
 import { readResponseBounded, resolveAiBaseUrl } from "./ai-endpoint.js";
 
 describe("resolveAiBaseUrl", () => {

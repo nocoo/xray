@@ -13,16 +13,13 @@
 		}
 	},
 	"scripts": {
-		"build": "tsc",
-		"typecheck": "tsc --noEmit",
-		"test": "vitest run",
-		"dev": "tsc --watch --preserveWatchOutput"
+		"build": "rm -rf dist && bun build --library src/index.ts --outdir dist",
+		"typecheck": "bun check --no-script",
+		"test": "bun test src",
+		"dev": "bun build --library src/index.ts --outdir dist --watch"
 	},
 	"devDependencies": {
-		"@types/mdast": "4.0.4",
-		"@vitest/coverage-v8": "5.1.2",
-		"typescript": "^7.0.2",
-		"vitest": "5.1.2"
+		"@types/mdast": "4.0.4"
 	},
 	"dependencies": {
 		"remark-gfm": "4.0.1",

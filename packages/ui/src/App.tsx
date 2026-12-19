@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router";
+
 import { AppProviders } from "@/components/app-providers";
 import { ChannelsProvider } from "@/components/channels-context";
 import { CreateDialogsProvider } from "@/components/dialogs/create-dialogs-context";

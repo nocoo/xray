@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+
 import { MOTION_BASE64, SVG_MEDIA } from "./media.js";
 import {
 	AI_BASE_URL,

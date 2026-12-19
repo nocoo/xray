@@ -1,4 +1,5 @@
 import { exportJWK, generateKeyPair, type JWTPayload, SignJWT } from "jose";
+
 import { externalBinding } from "./external-binding.js";
 
 const pair = await generateKeyPair("ES256");

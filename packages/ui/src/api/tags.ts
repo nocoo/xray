@@ -1,4 +1,5 @@
 import type { Tag } from "@xray/shared";
+
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "./client";
 
 export const fetchTags = () => apiGet<Tag[]>("/api/tags");

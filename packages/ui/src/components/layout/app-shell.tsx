@@ -2,8 +2,8 @@ import { ContentIsland, SidebarDrawer, SidebarProvider, ThemeToggle } from "@noc
 import { AppHeader, AppHeaderMenuButton, ProjectLinks } from "@nocoo/basalt/components/app-header";
 import {
 	AppMain,
-	AppSkipLink,
 	AppShell as BasaltAppShell,
+	AppSkipLink,
 } from "@nocoo/basalt/components/app-shell";
 import { useTheme } from "@nocoo/basalt/providers/theme";
 import {
@@ -17,8 +17,10 @@ import {
 	useState,
 } from "react";
 import { matchPath, useLocation } from "react-router";
+
 import { useIsMobile } from "@/hooks/use-mobile";
 import { documentTitle, SITE_TITLE } from "@/lib/document-title";
+
 import { BreadcrumbsProvider, useBreadcrumbs } from "./breadcrumbs-context";
 import { EnvironmentSwitch } from "./environment-switch";
 import { PageAsideProvider, usePageAsideHost } from "./page-aside";
@@ -51,7 +53,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
 	const { pathname, search } = useLocation();
 	const channelRoute = Boolean(
 		matchPath("/channels/:channelId", pathname) ||
-			matchPath("/channels/:channelId/articles/:articleId", pathname),
+		matchPath("/channels/:channelId/articles/:articleId", pathname),
 	);
 	const immersive = channelRoute && isMobile;
 	const openNavigation = useCallback(() => setMobileOpen(true), []);
@@ -81,7 +83,6 @@ function AppShellInner({ children }: { children: ReactNode }) {
 		if (!channelRoute) window.scrollTo({ top: 0, behavior: "instant" });
 	}, [channelRoute, search, pathname]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: close drawer on route or search change
 	useEffect(() => {
 		setMobileOpen(false);
 	}, [pathname, search]);

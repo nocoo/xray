@@ -22,7 +22,9 @@ import {
 import type { ManagedToken, Tag, TokenKind } from "@xray/shared";
 import type { MouseEvent } from "react";
 import { Link } from "react-router";
+
 import type { TagsVm } from "@/viewmodels/tags-vm";
+
 import { InlineAction } from "./inline-action";
 import { RelativeTimestamp } from "./relative-timestamp";
 import { TagAssignment } from "./tag-assignment";

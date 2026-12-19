@@ -1,5 +1,7 @@
+import { afterEach, describe, expect, test, vi } from "bun:test";
+
 import { Hono } from "hono";
-import { afterEach, describe, expect, test, vi } from "vitest";
+
 import { upsertAiConfig } from "../repos/ai-configs.js";
 import { createSqliteD1, seedUsers } from "../test/sqlite-d1.js";
 import type { AppEnv, AuthUser } from "../types.js";

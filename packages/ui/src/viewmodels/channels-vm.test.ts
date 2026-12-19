@@ -1,5 +1,7 @@
+import { describe, expect, test, vi } from "bun:test";
+
 import type { Channel, ChannelArticle } from "@xray/shared";
-import { describe, expect, test, vi } from "vitest";
+
 import { createChannelsVm } from "./channels-vm";
 
 const channel: Channel = {

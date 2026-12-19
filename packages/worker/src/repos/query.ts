@@ -7,6 +7,7 @@ import type {
 	QuerySources,
 	QueryTokenAccess,
 } from "@xray/shared";
+
 import {
 	encodeQueryCursor,
 	type QueryCursorContext,
@@ -50,7 +51,8 @@ export async function queryContent(
 	}
 	binds.push(query.limit + 1);
 	const { results } = await db
-		.prepare(`WITH content AS (
+		.prepare(
+			`WITH content AS (
  SELECT id, ${time} AS time_ms FROM ${table}
  WHERE user_id = ? AND ${foreignKey} = ?
  ), page AS MATERIALIZED (
@@ -74,7 +76,8 @@ export async function queryContent(
  'markdown', a.markdown, 'sourceLabel', a.source_label, 'createdAtMs', a.created_at_ms)`
  } AS data_json
  FROM page q JOIN ${table} ${post ? "p" : "a"} ON ${post ? "p" : "a"}.id = q.id
- ORDER BY q.time_ms ${query.order}, q.id ${query.order}`)
+ ORDER BY q.time_ms ${query.order}, q.id ${query.order}`,
+		)
 		.bind(...binds)
 		.all<{ id: number; time_ms: number; kind: "article" | "post"; data_json: string }>();
 	const rows = results ?? [];
@@ -107,11 +110,13 @@ export async function listQuerySources(
 ): Promise<QuerySources> {
 	const statements = (["watchlists", "channels"] as const).map((table) =>
 		db
-			.prepare(`
+			.prepare(
+				`
  SELECT id, name FROM ${table} WHERE user_id = ?
  AND (? = 1 OR id IN (SELECT value FROM json_each(?)))
  AND EXISTS (SELECT 1 FROM push_tokens WHERE id = ? AND user_id = ? AND revoked_at_ms IS NULL AND query_access = ?)
- ORDER BY id`)
+ ORDER BY id`,
+			)
 			.bind(
 				userId,
 				access.mode === "all" ? 1 : 0,

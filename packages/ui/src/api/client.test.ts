@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
-import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut } from "./client";
+import { afterEach, describe, expect, test, vi } from "bun:test";
+
+import { apiDelete, ApiError, apiGet, apiPatch, apiPost, apiPut } from "./client";
 
 afterEach(() => {
 	vi.unstubAllGlobals();

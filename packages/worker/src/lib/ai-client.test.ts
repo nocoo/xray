@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "bun:test";
+
 import { chatCompletion, parseCardTranslation, translateAndSummarize } from "./ai-client.js";
 
 const origFetch = globalThis.fetch;

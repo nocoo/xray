@@ -18,7 +18,9 @@ import {
 } from "@nocoo/basalt/icons";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { Link } from "react-router";
+
 import type { readPreferences } from "@/lib/channel-reader";
+
 import { CopyTextButton } from "./copy-text-button";
 
 type Preferences = ReturnType<typeof readPreferences>;

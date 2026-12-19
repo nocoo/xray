@@ -1,6 +1,9 @@
+import { afterEach, expect, test } from "bun:test";
+
 import { cleanup, renderHook } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+
 import { hasUnsavedDrafts, preventDraftUnload } from "@/lib/unsaved-drafts";
+
 import { useUnsavedDraft } from "./use-unsaved-draft";
 
 afterEach(cleanup);

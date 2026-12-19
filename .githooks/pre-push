@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")/.."
 
 echo "━━━ L2 real-HTTP + route coverage ━━━"
-# Isolation: unset remote CF credentials so wrangler cannot touch prod
+# Isolation: unset remote CF credentials so cf cannot touch prod
 env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID -u CF_API_TOKEN \
   bun run test:l2
 

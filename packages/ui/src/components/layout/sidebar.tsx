@@ -21,6 +21,7 @@ import { Plus } from "@nocoo/basalt/icons";
 import { XRAY_VERSION } from "@xray/shared";
 import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
+
 import { fetchGroups, type Group } from "@/api/groups";
 import { fetchWatchlists, type Watchlist } from "@/api/watchlists";
 import { useChannels } from "@/components/channels-context";
@@ -30,6 +31,7 @@ import { useAuthUser } from "@/hooks/me-context";
 import { cn, getAvatarColor } from "@/lib/utils";
 import { resolveIcon } from "@/lib/watchlist-icons";
 import { useVm } from "@/viewmodels/use-vm";
+
 import { getV2NavGroups, isActivePath, type UiNavItem } from "./nav-config";
 
 function useSidebarUser() {

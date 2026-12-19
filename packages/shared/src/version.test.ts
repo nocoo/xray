@@ -1,7 +1,8 @@
+import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, test } from "vitest";
+
 import { XRAY_VERSION } from "./version.js";
 
 const here = dirname(fileURLToPath(import.meta.url));

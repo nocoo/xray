@@ -3,7 +3,8 @@
  * Separate signed identities use the managed local issuer and normal JWT verification.
  * Expect: cross-tenant resource access → 404; revoked token → 401.
  */
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { ZHETO_WEBHOOK_URL } from "../../../../fixtures/primitives.js";
 import { actorHeaders, BASE, dataOf, ingestHeaders, jsonFetch } from "./helpers.js";
 

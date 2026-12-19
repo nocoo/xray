@@ -1,5 +1,7 @@
+import { describe, expect, test } from "bun:test";
+
 import type { ArticlePage, Channel, ChannelArticle, Tag } from "@xray/shared";
-import { describe, expect, test } from "vitest";
+
 import { actorHeaders, dataOf, ingestHeaders, jsonFetch, mintToken, rawHttp } from "./helpers.js";
 
 async function createChannel(actor: "a" | "b" = "a") {

@@ -1,5 +1,7 @@
+import { describe, expect, test, vi } from "bun:test";
+
 import { Hono } from "hono";
-import { describe, expect, test, vi } from "vitest";
+
 import type { AppEnv } from "../types.js";
 import { observability } from "./observability.js";
 

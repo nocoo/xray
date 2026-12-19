@@ -1,8 +1,10 @@
 import type { SourceType } from "@xray/shared";
+
 import { ExpandableText } from "@/components/expandable-text";
 import { useNow } from "@/hooks/use-now";
 import { POST_TEXT_CLAMP_LINES } from "@/lib/expandable-text";
 import { formatTimeAgo } from "@/lib/utils";
+
 import { PostCardShell, type TranslationResult, usePostCardActions } from "./post-card-shell";
 
 export type CustomItemCardProps = {

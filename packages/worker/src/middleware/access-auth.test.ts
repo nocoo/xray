@@ -1,6 +1,8 @@
+import { afterEach, describe, expect, test } from "bun:test";
+
 import { Hono } from "hono";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
-import { afterEach, describe, expect, test } from "vitest";
+
 import { assertBootEnv } from "../lib/env.js";
 import { identityHeaders, localIdentityBindings } from "../test/signed-identity.js";
 import { createSqliteD1 } from "../test/sqlite-d1.js";

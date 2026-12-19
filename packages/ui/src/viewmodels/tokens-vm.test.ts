@@ -1,5 +1,7 @@
+import { expect, test, vi } from "bun:test";
+
 import type { ManagedToken } from "@xray/shared";
-import { expect, test, vi } from "vitest";
+
 import { createTokensVm, filterTokens, tokenLabel } from "./tokens-vm";
 
 const watchlist: ManagedToken = {

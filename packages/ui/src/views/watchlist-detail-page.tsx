@@ -16,6 +16,7 @@ import {
 } from "@nocoo/basalt/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router";
+
 import * as aiApi from "@/api/ai";
 import type { Member } from "@/api/watchlists";
 import * as watchlistsApi from "@/api/watchlists";

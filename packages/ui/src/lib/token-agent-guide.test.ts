@@ -1,4 +1,5 @@
-import { expect, test } from "vitest";
+import { expect, test } from "bun:test";
+
 import { tokenAgentGuide } from "./token-agent-guide";
 
 test("each guide includes the active endpoint and safe credential setup, never token metadata", () => {

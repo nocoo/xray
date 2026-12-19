@@ -1,9 +1,11 @@
 import { LoadingScreen } from "@nocoo/basalt/components/loading-screen";
 import { LoginBadge, LoginProviderButton, LoginScreen } from "@nocoo/basalt/components/login-badge";
 import { type ReactNode, useEffect } from "react";
+
 import { MeProvider } from "@/hooks/me-context";
 import { useMe } from "@/hooks/use-me";
 import { documentTitle, SITE_TITLE } from "@/lib/document-title";
+
 import { EnvironmentSwitch } from "./layout/environment-switch";
 
 function XrayMark({ className }: { className?: string }) {

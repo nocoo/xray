@@ -1,4 +1,5 @@
 import { IconPicker } from "@nocoo/basalt/components/icon-picker";
+
 import { WATCHLIST_ICONS } from "@/lib/watchlist-icons";
 
 const OPTIONS = Object.entries(WATCHLIST_ICONS).map(([value, Icon]) => ({

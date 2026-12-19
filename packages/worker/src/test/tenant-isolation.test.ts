@@ -1,5 +1,7 @@
+import { describe, expect, test } from "bun:test";
+
 import { Hono } from "hono";
-import { describe, expect, test } from "vitest";
+
 import { addMember, deleteMember, listMembers, updateMember } from "../repos/members.js";
 import {
 	createWatchlist,

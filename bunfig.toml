@@ -1,0 +1,74 @@
+[fmt]
+useTabs = true
+tabWidth = 2
+printWidth = 100
+singleQuote = false
+semi = true
+sortImports = true
+ignorePatterns = [
+  "**/*.md",
+  "**/*.toml",
+  "**/*.yml",
+  "**/*.yaml",
+  "bun.lock",
+  ".github/workflows/**",
+  "**/node_modules/**",
+  "**/dist/**",
+  "**/.turbo/**",
+  "**/coverage/**",
+  "**/.cloudflare/**",
+  "**/.wrangler/**",
+  "**/docs/**",
+  "packages/worker/static/**",
+  "packages/worker/dist/**",
+  "**/reports/**",
+  "**/.cache/**",
+  "**/.alma-snapshots/**",
+  "**/.superset/**",
+  "**/packages/**/coverage/**",
+  "**/test-results/**",
+  "**/playwright-report/**",
+  "**/blob-report/**",
+]
+
+[lint]
+maxWarnings = 0
+plugins = ["react"]
+ignorePatterns = [
+  "**/node_modules/**",
+  "**/dist/**",
+  "**/.turbo/**",
+  "**/coverage/**",
+  "**/.cloudflare/**",
+  "**/.wrangler/**",
+  "**/docs/**",
+  "packages/worker/static/**",
+  "packages/worker/dist/**",
+  "**/reports/**",
+  "**/.cache/**",
+  "**/.alma-snapshots/**",
+  "**/.superset/**",
+  "**/packages/**/coverage/**",
+  "**/test-results/**",
+  "**/playwright-report/**",
+  "**/blob-report/**",
+]
+
+[lint.rules]
+"bun:test/no-focused-tests" = "error"
+"bun:test/no-disabled-tests" = "error"
+"eslint/no-unused-vars" = "error"
+"eslint/prefer-const" = "error"
+"react/no-danger" = "error"
+"typescript/no-non-null-assertion" = "error"
+
+[test]
+coverageSkipTestFiles = true
+coverageReporter = ["text", "lcov"]
+coverageDir = "./coverage"
+coveragePathIgnorePatterns = [
+  "**/node_modules/**",
+  "**/*.d.ts",
+  "**/*.test.ts",
+  "**/*.test.tsx",
+]

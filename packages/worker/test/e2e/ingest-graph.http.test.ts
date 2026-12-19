@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { createWatchlist, ingestHeaders, jsonFetch, mintToken, rawHttp } from "./helpers.js";
 
 describe("GET /api/v1/ingest/graph", () => {

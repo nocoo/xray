@@ -6,6 +6,7 @@ import { SensitiveInput } from "@nocoo/basalt/components/sensitive-input";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { Bot, PlugZap, Save, Settings2, UserRound } from "@nocoo/basalt/icons";
 import { useEffect, useMemo } from "react";
+
 import * as aiApi from "@/api/ai";
 import * as settingsApi from "@/api/settings";
 import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";

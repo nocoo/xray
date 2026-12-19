@@ -1,5 +1,7 @@
+import { describe, expect, test } from "bun:test";
+
 import type { ManagedToken, QueryPage, QuerySources, QueryTokenAccess } from "@xray/shared";
-import { describe, expect, test } from "vitest";
+
 import { actorHeaders, dataOf, ingestHeaders, jsonFetch, rawHttp } from "./helpers.js";
 
 const all: QueryTokenAccess = { mode: "all", watchlistIds: [], channelIds: [] };

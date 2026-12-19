@@ -1,5 +1,7 @@
+import { describe, expect, test, vi } from "bun:test";
+
 import type { DashboardAggregates } from "@xray/shared";
-import { describe, expect, test, vi } from "vitest";
+
 import { createDashboardVm } from "./dashboard-vm";
 
 const data: DashboardAggregates = {

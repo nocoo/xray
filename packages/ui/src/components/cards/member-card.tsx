@@ -1,6 +1,7 @@
 import { Avatar, AvatarFallback, LayerCard } from "@nocoo/basalt";
 import { Pencil, Trash2 } from "@nocoo/basalt/icons";
 import { memo } from "react";
+
 import type { Member } from "@/api/watchlists";
 import { InlineAction } from "@/components/inline-action";
 import { SourceChip } from "@/components/source-chip";

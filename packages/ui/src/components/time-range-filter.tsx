@@ -1,4 +1,5 @@
 import { SegmentControl } from "@nocoo/basalt";
+
 import type { TimeRangeValue } from "@/viewmodels/watchlist-detail-vm";
 
 const TIME_RANGE_OPTIONS: ReadonlyArray<{ value: Exclude<TimeRangeValue, "all">; label: string }> =

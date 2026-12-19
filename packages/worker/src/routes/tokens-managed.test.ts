@@ -1,9 +1,11 @@
+import { describe, expect, test } from "bun:test";
+
 import { Hono } from "hono";
-import { describe, expect, test } from "vitest";
+
 import {
+	browserHdr as hdr,
 	callWorker as call,
 	dataOf,
-	browserHdr as hdr,
 	ingestHdr,
 	makeTestEnv as makeEnv,
 } from "../test/http-harness.js";

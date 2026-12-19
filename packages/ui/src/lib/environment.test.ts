@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "bun:test";
+
 import type { LocalEnvironment } from "./environment";
 
 const ready: LocalEnvironment = {
@@ -22,6 +23,7 @@ afterEach(() => {
 	delete window.__XRAY_LOCAL__;
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
+	vi.resetModules();
 });
 function responses(...values: unknown[]) {
 	const fetcher = vi.fn();

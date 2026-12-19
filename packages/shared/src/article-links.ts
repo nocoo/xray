@@ -30,7 +30,7 @@ function skipBacktickSpan(s: string, i: number): number {
 
 function findMatchingBracket(s: string, openIdx: number): number {
 	let depth = 1;
-	for (let i = openIdx + 1; i < s.length; ) {
+	for (let i = openIdx + 1; i < s.length;) {
 		const ch = s[i];
 		if (ch === "\\" && i + 1 < s.length) i += 2;
 		else if (ch === "`") i = skipBacktickSpan(s, i);
@@ -48,7 +48,7 @@ function findMatchingBracket(s: string, openIdx: number): number {
 function parseInlineDest(s: string, openParen: number): { dest: string; end: number } | null {
 	let i = openParen + 1;
 	while (isSpace(s[i])) i++;
-	let dest = "";
+	let dest: string;
 	if (s[i] === "<") {
 		const endAngle = s.indexOf(">", i + 1);
 		if (endAngle === -1) return null;
@@ -56,7 +56,7 @@ function parseInlineDest(s: string, openParen: number): { dest: string; end: num
 		i = endAngle + 1;
 	} else {
 		const start = i;
-		for (let depth = 0; i < s.length && !isSpace(s[i]); ) {
+		for (let depth = 0; i < s.length && !isSpace(s[i]);) {
 			if (s[i] === "(") {
 				depth++;
 				i++;
@@ -70,7 +70,7 @@ function parseInlineDest(s: string, openParen: number): { dest: string; end: num
 	while (isSpace(s[i])) i++;
 	if (s[i] === '"' || s[i] === "'" || s[i] === "(") {
 		const closeQuote = s[i] === "(" ? ")" : s[i];
-		for (i++; i < s.length && s[i] !== closeQuote; ) i++;
+		for (i++; i < s.length && s[i] !== closeQuote;) i++;
 		if (i++ >= s.length) return null;
 		while (isSpace(s[i])) i++;
 	}
@@ -90,7 +90,7 @@ function skipImage(s: string, i: number): number | null {
 
 function extractLabelText(raw: string): string {
 	let out = "";
-	for (let i = 0; i < raw.length; ) {
+	for (let i = 0; i < raw.length;) {
 		if (raw[i] === "!" && raw[i + 1] === "[") {
 			const end = skipImage(raw, i + 1);
 			if (end !== null) {
@@ -194,7 +194,7 @@ export function extractArticleLinks(markdown: string): ArticleLink[] {
 		if (!prior || prior.label === url) links.set(url, { url, label });
 	};
 
-	for (let i = 0; i < body.length; ) {
+	for (let i = 0; i < body.length;) {
 		const ch = body[i];
 		if (ch === "\\" && i + 1 < body.length) {
 			i += 2;

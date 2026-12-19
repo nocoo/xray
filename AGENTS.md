@@ -1,6 +1,6 @@
 # X-Ray
 
-Tenant-scoped watchlists, channels, and content ingestion: React/Vite (`packages/ui`), Hono Worker/D1 (`packages/worker`), pure DTOs (`packages/shared`) in a Bun/Turbo monorepo.
+Tenant-scoped watchlists, channels, and content ingestion: React/Vite (`packages/ui`), Hono Worker/D1 (`packages/worker`), pure DTOs (`packages/shared`) in a Bun 1.5 workspace monorepo.
 Docs: [README](README.md) · [Index](docs/README.md) · [Charter](docs/01-rewrite-charter.md) · [Arch](docs/02-architecture.md) · [Envs](docs/12-local-environments.md) · [Retrospective](Retrospective.md)
 
 ## Commands & Pitfalls
@@ -31,9 +31,10 @@ Docs: [README](README.md) · [Index](docs/README.md) · [Charter](docs/01-rewrit
 
 Follows `system1-quality` ([quality-slots.yml](.github/workflows/quality-slots.yml), invoked by `pipeline.yml`; `quality / Z1: Gate` required on `main`).
 
-- `L1 Unit`: `>=80%` all 4 metrics (`scripts/check-coverage.sh`, Views + `packages/ui/dev/**` excluded), plus `bun run test:release`.
+- `L1 Unit`: aggregate `>=90%` lines and functions via `bun test --coverage` + `base-ci` `lcov_gate.ts` (`scripts/check-coverage.sh`, Views + `packages/ui/dev/**` excluded), plus `bun run test:release`. Bun LCOV omits `BRF/BRH` branch records and ignores `/* v8 ignore */` comments (such as `packages/worker/src/routes/media-proxy.ts`).
+- `S2 Lint` gaps (vs Biome): `bun lint` lacks `css/*`, `html/*`, `performance/noDelete`, and `security/noSecrets` (covered by G1 `gitleaks`).
 - `L2 Runtime` & `P1 Package`: `N/A` (Worker covered by L3/L4, not published to npm); physical iPhone Safari checks are `manual`.
-- Local hooks (`planned` gaps): `bun run prepare` activates `.husky/`; pre-commit `G1` skips if `gitleaks` is absent, and pre-push scans history serially.
+- Local hooks: run `git config core.hooksPath .githooks` to activate `.githooks/`; pre-commit `G1` skips if `gitleaks` is absent, and pre-push scans history serially.
 
 ## Resources & Isolation
 

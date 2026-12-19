@@ -1,4 +1,5 @@
 import type { Watchlist } from "@/api/watchlists";
+
 import { createSequencer, createStore, runSequenced } from "./store";
 
 export type WatchlistsApi = {

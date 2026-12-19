@@ -1,5 +1,7 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
+
 import { Hono } from "hono";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
 import { resetAuthorProfileCache } from "../lib/author-profile.js";
 import { externalBinding } from "../test/external-binding.js";
 import type { AppEnv } from "../types.js";

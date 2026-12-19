@@ -1,5 +1,7 @@
+import { describe, expect, test } from "bun:test";
+
 import { Hono } from "hono";
-import { describe, expect, test } from "vitest";
+
 import app from "../index.js";
 import { createWorkerHarness } from "../test/http-harness.js";
 import { identityHeaders } from "../test/signed-identity.js";

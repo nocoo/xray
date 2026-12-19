@@ -9,6 +9,7 @@ import {
 	X,
 } from "@nocoo/basalt/icons";
 import { useCallback, useEffect, useRef, useState } from "react";
+
 import { resolveXVideo } from "@/api/media";
 import { cn } from "@/lib/utils";
 
@@ -105,7 +106,6 @@ function LightboxStageSlide({ slide }: { slide: LightboxSlide }) {
 	);
 
 	// `attempt` intentionally retriggers on-demand resolution when the user clicks Retry.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: attempt retriggers video fetch on retry
 	useEffect(() => {
 		if (slide.kind !== "video") return;
 		if (initialSrc) {

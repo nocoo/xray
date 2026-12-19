@@ -1,6 +1,8 @@
+import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+
 import type { ParsedArticle } from "@xray/shared";
-import { describe, expect, test } from "vitest";
+
 import { createSqliteD1 } from "../test/sqlite-d1.js";
 import {
 	createChannel,

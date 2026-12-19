@@ -49,7 +49,6 @@ export async function fetchAuthorProfile(
 	if (hit && nowMs - hit.at < CACHE_TTL_MS) return hit.profile;
 
 	const url = `${AUTHOR_PROFILE_URL}?hash=${hash}`;
-	let status = 0;
 	let json: unknown;
 	try {
 		const res = await externalFetch(env, url, {
@@ -57,8 +56,7 @@ export async function fetchAuthorProfile(
 			headers: { accept: "application/json" },
 			signal: AbortSignal.timeout(4000),
 		});
-		status = res.status;
-		if (status !== 200) return { name: null, avatar: null };
+		if (res.status !== 200) return { name: null, avatar: null };
 		json = await res.json();
 	} catch {
 		return { name: null, avatar: null };

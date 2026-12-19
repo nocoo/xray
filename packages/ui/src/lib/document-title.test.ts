@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { documentTitle, SITE_TITLE } from "./document-title";
 
 describe("documentTitle", () => {

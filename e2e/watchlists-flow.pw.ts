@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+
 import { installExternalMedia } from "../fixtures/e2e";
 import { BROWSER, requireWorker } from "./helpers";
 

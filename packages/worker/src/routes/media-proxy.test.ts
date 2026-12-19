@@ -1,5 +1,7 @@
+import { afterEach, describe, expect, test, vi } from "bun:test";
+
 import { Hono } from "hono";
-import { afterEach, describe, expect, test, vi } from "vitest";
+
 import type { AppEnv } from "../types.js";
 import { extractXVideoUrl, mediaProxyRoute, resolveXVideoRoute } from "./media-proxy.js";
 

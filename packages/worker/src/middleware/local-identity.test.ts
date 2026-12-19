@@ -1,5 +1,7 @@
+import { describe, expect, test } from "bun:test";
+
 import { generateKeyPair } from "jose";
-import { describe, expect, test } from "vitest";
+
 import app from "../index.js";
 import { identityHeaders, localIdentityBindings, signIdentity } from "../test/signed-identity.js";
 import { createSqliteD1 } from "../test/sqlite-d1.js";

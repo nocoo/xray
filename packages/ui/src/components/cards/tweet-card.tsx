@@ -17,6 +17,7 @@ import {
 } from "@nocoo/basalt/icons";
 import type { SourceType } from "@xray/shared";
 import { memo, useCallback, useMemo, useState } from "react";
+
 import { proxyMediaUrl } from "@/api/media";
 import { ExpandableText } from "@/components/expandable-text";
 import { XVerified } from "@/components/icons/x-verified";
@@ -24,6 +25,7 @@ import { useNow } from "@/hooks/use-now";
 import { POST_TEXT_CLAMP_LINES, QUOTED_TEXT_CLAMP_LINES } from "@/lib/expandable-text";
 import type { Tweet, TweetMedia } from "@/lib/tweet-types";
 import { cn, formatCount, formatTimeAgo } from "@/lib/utils";
+
 import type { LightboxMediaItem, LightboxSlide } from "./media-lightbox";
 import { PostCardShell, type TranslationResult, usePostCardActions } from "./post-card-shell";
 

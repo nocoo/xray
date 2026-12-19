@@ -1,5 +1,5 @@
+import { expect } from "bun:test";
 import http from "node:http";
-import { expect } from "vitest";
 
 const runtimeBase = process.env.XRAY_L2_BASE;
 if (!runtimeBase) throw new Error("L2 requires its managed E2E runtime");

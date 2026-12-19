@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+
 import { type ExternalEnv, externalFetch } from "../lib/external.js";
 import { jsonErr, jsonOk, mapKekError, readJsonObject, requireUser } from "../lib/http.js";
 import {
@@ -19,7 +20,7 @@ export async function defaultZhetoUpstream(
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify(body),
 	});
-	let json: Record<string, unknown> = {};
+	let json: Record<string, unknown>;
 	try {
 		json = (await res.json()) as Record<string, unknown>;
 	} catch {

@@ -2,12 +2,14 @@ import { LayerCard } from "@nocoo/basalt";
 import { MessageSquareQuote } from "@nocoo/basalt/icons";
 import type { SourceType } from "@xray/shared";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
+
 import { translateWatchlist } from "@/api/ai";
 import { SourceChip } from "@/components/source-chip";
 import { readTranslateRow } from "@/lib/translate-result";
 import type { TweetMetrics } from "@/lib/tweet-types";
 import { cn } from "@/lib/utils";
 import { canSaveToZheto, postZhetoSave, type ZhetoSaveState } from "@/lib/zheto-save";
+
 import { WatchlistCardFooter } from "./watchlist-card-footer";
 
 export type TranslationResult = {

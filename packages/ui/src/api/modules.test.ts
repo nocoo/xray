@@ -1,4 +1,5 @@
-import { afterEach, describe, test, vi } from "vitest";
+import { afterEach, describe, test, vi } from "bun:test";
+
 import * as ai from "./ai";
 import * as dashboard from "./dashboard";
 import * as groups from "./groups";

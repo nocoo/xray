@@ -1,12 +1,12 @@
 import {
+	cartesianAxisProps,
 	CHART_PLOT_MARGIN,
 	ChartFrame,
 	ChartLegend,
 	ChartTooltipContent,
-	cartesianAxisProps,
 	chartTooltipProps,
-	GRID_PROPS,
 	getChartColor,
+	GRID_PROPS,
 	RESPONSIVE_CONTAINER_PROPS,
 } from "@nocoo/basalt/components/chart";
 import {
@@ -27,6 +27,7 @@ import {
 	XAxis,
 	YAxis,
 } from "recharts";
+
 import type { DashboardVm } from "@/viewmodels/dashboard-vm";
 
 const totalSeries = { key: "total", label: "Total", color: "hsl(var(--basalt-foreground))" };

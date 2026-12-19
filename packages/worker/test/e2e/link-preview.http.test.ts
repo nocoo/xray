@@ -1,5 +1,7 @@
+import { describe, expect, test } from "bun:test";
+
 import type { LinkPreview } from "@xray/shared";
-import { describe, expect, test } from "vitest";
+
 import { actorHeaders, dataOf, ingestHeaders, jsonFetch, rawHttp } from "./helpers.js";
 
 describe("article link preview HTTP boundaries", () => {

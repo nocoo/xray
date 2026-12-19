@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { createSqliteD1, seedUsers } from "../test/sqlite-d1.js";
 import { decryptAiApiKey, getAiConfig, upsertAiConfig } from "./ai-configs.js";
 
