@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { DashboardAggregates } from "@xray/shared";
+
 import { installExternalMedia } from "../fixtures/e2e";
 import { canonicalArticle, canonicalPost, FIXTURE_ANCHOR_MS } from "../fixtures/primitives";
 import { startLocalServer } from "../packages/ui/dev/local-server";

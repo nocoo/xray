@@ -19,6 +19,7 @@ import {
 } from "@nocoo/basalt/icons";
 import type { ManagedToken, TokenKind } from "@xray/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
+
 import * as tokensApi from "@/api/tokens";
 import { useChannels } from "@/components/channels-context";
 import { CopyTextButton } from "@/components/copy-text-button";

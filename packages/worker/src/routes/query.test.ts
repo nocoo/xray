@@ -1,6 +1,8 @@
+import { describe, expect, test } from "bun:test";
+
 import type { ManagedToken, QueryPage, QuerySources, QueryTokenAccess } from "@xray/shared";
 import { Hono } from "hono";
-import { describe, expect, test } from "vitest";
+
 import { sha256Hex } from "../lib/push-token-crypto.js";
 import { encodeQueryCursor, type QueryCursorContext } from "../lib/query-cursor.js";
 import { listQuerySources, queryContent } from "../repos/query.js";

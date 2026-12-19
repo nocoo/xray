@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+
 import { findActiveTokenByHash, touchPushToken } from "../repos/tokens.js";
 import type { AppEnv, AuthUser } from "../types.js";
 import { parseBearerToken, sha256Hex, timingSafeEqual } from "./push-token-crypto.js";
@@ -35,7 +36,7 @@ export async function authenticatePushToken(
 		return { ok: false, status: 401, error: "Invalid token" };
 	}
 
-	let scopes: string[] = [];
+	let scopes: string[];
 	try {
 		const parsed = JSON.parse(row.scopes) as unknown;
 		if (!Array.isArray(parsed)) {

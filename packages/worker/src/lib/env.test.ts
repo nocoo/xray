@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { externalBinding } from "../test/external-binding.js";
 import { localIdentityBindings } from "../test/signed-identity.js";
 import type { Bindings } from "../types.js";

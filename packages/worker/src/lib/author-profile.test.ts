@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "bun:test";
+
 import { externalBinding } from "../test/external-binding.js";
 import {
 	emailProfileHash,

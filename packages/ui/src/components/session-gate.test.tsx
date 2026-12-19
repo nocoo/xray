@@ -1,6 +1,9 @@
+import { afterEach, describe, expect, test, vi } from "bun:test";
+
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+
 import type { MeState } from "@/hooks/use-me";
+
 import { SessionGate } from "./session-gate";
 
 const useMeMock = vi.fn<() => MeState & { refresh: () => void }>();

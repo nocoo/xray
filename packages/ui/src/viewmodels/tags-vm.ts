@@ -1,5 +1,7 @@
 import type { Tag } from "@xray/shared";
+
 import type * as tagsApi from "@/api/tags";
+
 import { createSequencer, createStore, runMutation, runSequenced } from "./store";
 
 export function createTagsVm(api: typeof tagsApi) {

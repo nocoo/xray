@@ -20,5 +20,6 @@
 			"@/*": ["./src/*"]
 		}
 	},
-	"include": ["src", "dev"]
+	"include": ["src", "dev"],
+	"exclude": ["**/*.test.ts", "**/*.test.tsx", "src/test"]
 }

@@ -1,13 +1,14 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
+
+import * as urls from "./link-preview-url.js";
 import {
 	fetchLinkPreview,
+	parsePreviewHtml,
 	PREVIEW_MAX_BYTES,
 	PREVIEW_TIMEOUT_MS,
-	parsePreviewHtml,
 	previewCacheKey,
 	unavailablePreview,
 } from "./link-preview.js";
-import * as urls from "./link-preview-url.js";
 
 type Handler = {
 	element?: (element: { getAttribute: (name: string) => string | null }) => void;

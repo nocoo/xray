@@ -2,7 +2,7 @@
 set -euo pipefail
 
 echo "━━━ build @xray/shared ━━━"
-bunx turbo run build --filter=@xray/shared >/dev/null
+bun --cwd packages/shared run build >/dev/null
 
 PKGS=("@xray/shared:packages/shared" "@xray/worker:packages/worker" "@xray/ui:packages/ui")
 PIDS=()
@@ -11,13 +11,16 @@ LOGS=()
 cleanup() { rm -f "${LOGS[@]:-}"; }
 trap cleanup EXIT
 
+mkdir -p coverage
+rm -f coverage/lcov.info
+
 for entry in "${PKGS[@]}"; do
 	name="${entry%%:*}"
 	dir="${entry#*:}"
 	log="$(mktemp)"
 	LOGS+=("$log")
-	echo "━━━ $name vitest coverage (≥90/90/85/90) ━━━"
-	(bun --cwd "$dir" vitest run --coverage >"$log" 2>&1) &
+	echo "━━━ $name bun test --coverage ━━━"
+	(cd "$dir" && bun test --coverage --coverage-reporter=text --coverage-reporter=lcov --coverage-dir=coverage src >"$log" 2>&1) &
 	PIDS+=("$!")
 done
 
@@ -32,7 +35,7 @@ for i in "${!PIDS[@]}"; do
 	echo "━━━ $name coverage result ━━━"
 	cat "${LOGS[$i]}"
 	if [ "$rc" -ne 0 ]; then
-		echo "❌ $name tests or coverage threshold failed (exit $rc)"
+		echo "❌ $name tests failed (exit $rc)"
 		FAIL=1
 	fi
 done
@@ -40,5 +43,16 @@ done
 if [ "$FAIL" -ne 0 ]; then
 	exit 1
 fi
+
+for entry in "${PKGS[@]}"; do
+	dir="${entry#*:}"
+	lcov="$dir/coverage/lcov.info"
+	if [ ! -f "$lcov" ]; then
+		echo "❌ Missing $lcov" >&2
+		exit 1
+	fi
+	sed "s|^SF:|SF:${dir}/|" "$lcov" >> coverage/lcov.info
+done
+
 echo ""
-echo "✅ All packages meet ≥90/90/85/90 coverage thresholds"
+echo "✅ Merged aggregate LCOV into coverage/lcov.info"

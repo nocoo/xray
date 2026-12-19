@@ -13,6 +13,7 @@ import { Textarea } from "@nocoo/basalt/components/textarea";
 import { Check, Copy, Pencil, Plus, Trash2, Upload, Users } from "@nocoo/basalt/icons";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
+
 import type { Group } from "@/api/groups";
 import * as groupsApi from "@/api/groups";
 import * as watchlistsApi from "@/api/watchlists";

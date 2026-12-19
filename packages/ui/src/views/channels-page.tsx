@@ -38,6 +38,7 @@ import {
 	useParams,
 	useSearchParams,
 } from "react-router";
+
 import { ActionTooltip } from "@/components/action-tooltip";
 import { ArticleEditor } from "@/components/article-editor";
 import { ArticleFiltersBar } from "@/components/article-filters-bar";
@@ -219,9 +220,9 @@ export function ChannelsPage() {
 			const target = event.target instanceof Element ? event.target : null;
 			const blocked = Boolean(
 				document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]') ||
-					target?.closest(
-						'.channel-related-links, .channel-list-filters, input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"]',
-					),
+				target?.closest(
+					'.channel-related-links, .channel-list-filters, input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"]',
+				),
 			);
 			const inList = Boolean(list.current?.contains(target));
 			const action = readerAction(event, blocked, inList);

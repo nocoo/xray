@@ -1,10 +1,12 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+
 import { canonicalText, parseCanonicalItem } from "@xray/shared";
 import { build } from "esbuild";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { EXTERNAL_MEDIA_FIXTURES, e2eCatalog } from "../../../../fixtures/e2e.js";
+
+import { e2eCatalog, EXTERNAL_MEDIA_FIXTURES } from "../../../../fixtures/e2e.js";
 import {
 	DEMO_IDENTITY,
 	FIXTURE_ANCHOR_MS,

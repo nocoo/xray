@@ -1,4 +1,5 @@
-import { type ItemDto, isSourceType, type SourceType } from "@xray/shared";
+import { isSourceType, type ItemDto, type SourceType } from "@xray/shared";
+
 import { b64UrlToStr, strToB64Url } from "../lib/encoding.js";
 
 export type { ItemDto };
@@ -26,7 +27,7 @@ export type ItemRow = {
 
 function toItemDto(row: ItemRow): ItemDto {
 	if (!isSourceType(row.source_type)) throw new Error("invalid source_type");
-	let payload: unknown = null;
+	let payload: unknown;
 	try {
 		payload = JSON.parse(row.payload_json);
 	} catch {

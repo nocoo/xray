@@ -1,9 +1,11 @@
 import type { SourceType, XMedia, XTweet, XUser } from "@xray/shared";
+
 import type { TranslateResult } from "@/api/ai";
 import type { IngestLog, Member, TimelineItem, Watchlist } from "@/api/watchlists";
 import { POST_TEXT_CLAMP_LINES } from "@/lib/expandable-text";
 import { ITEMS_PAGE_LIMIT } from "@/lib/feed-columns";
 import type { Tweet, TweetMedia } from "@/lib/tweet-types";
+
 import { createStore, errMsg } from "./store";
 
 export type SourceFilterValue = "all" | SourceType;
@@ -162,8 +164,7 @@ function resolveAuthor(
 	authorId: string | undefined,
 	users: PayloadUser[],
 	payloadAuthor:
-		| { id?: string; username?: string; display_name?: string; avatar_url?: string }
-		| undefined,
+		{ id?: string; username?: string; display_name?: string; avatar_url?: string } | undefined,
 	item: TimelineItem,
 ): Tweet["author"] {
 	const fromIncludes = authorId ? users.find((u) => u.id === authorId) : undefined;

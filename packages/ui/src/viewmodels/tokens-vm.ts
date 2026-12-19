@@ -5,7 +5,9 @@ import {
 	type Tag,
 	type TokenKind,
 } from "@xray/shared";
+
 import type * as tokensApi from "@/api/tokens";
+
 import { createSequencer, createStore, runMutation, runSequenced } from "./store";
 
 export function filterTokens(tokens: ManagedToken[], query: string, kind: TokenKind | "all") {

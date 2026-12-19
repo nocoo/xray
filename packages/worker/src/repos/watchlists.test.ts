@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "bun:test";
+
 import { createSqliteD1, seedUsers } from "../test/sqlite-d1.js";
 import {
 	createWatchlist,

@@ -1,4 +1,5 @@
 import type { AiConfigPublic } from "@xray/shared";
+
 import { resolveAiBaseUrl } from "../lib/ai-endpoint.js";
 import {
 	decryptSecret,

@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+
 import { type ExternalEnv, externalFetch } from "../lib/external.js";
 import type { AppEnv } from "../types.js";
 

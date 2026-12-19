@@ -1,4 +1,5 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+
 import { installExternalMedia } from "../fixtures/e2e";
 import { FIXTURE_ANCHOR_ISO } from "../fixtures/primitives";
 import { BROWSER, browserApiHeaders, INGEST, WORKER } from "./helpers";

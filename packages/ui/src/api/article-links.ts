@@ -1,4 +1,5 @@
 import type { LinkPreview } from "@xray/shared";
+
 import { apiGet } from "./client";
 
 export function fetchArticleLinkPreview(

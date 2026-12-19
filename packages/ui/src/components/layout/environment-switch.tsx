@@ -1,5 +1,6 @@
 import { ConfirmDialog, SegmentControl, useConfirm } from "@nocoo/basalt";
 import { useState } from "react";
+
 import { getEnvironment, selectEnvironment } from "@/lib/environment";
 
 export function EnvironmentSwitch() {

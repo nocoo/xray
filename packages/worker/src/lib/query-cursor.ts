@@ -1,4 +1,5 @@
 import type { ContentQuery } from "@xray/shared";
+
 import { b64UrlToStr, bytesToHex, strToB64Url } from "./encoding.js";
 import { timingSafeEqual } from "./push-token-crypto.js";
 

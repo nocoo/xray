@@ -2,7 +2,8 @@
  * L2 real-HTTP matrix — every /api/* route on worker index (docs/06 OBJECTIVE).
  * Hits local Worker runtime via fetch (not app.request).
  */
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { AI_BASE_URL, AI_MODEL, ZHETO_WEBHOOK_URL } from "../../../../fixtures/primitives.js";
 import {
 	BASE,
@@ -172,7 +173,7 @@ describe("L2 real HTTP — all API routes", () => {
 			expect(push.accepted).toBeGreaterThanOrEqual(1);
 		}
 
-		let itemId = 0;
+		let itemId: number;
 		{
 			const { status, body } = await jsonFetch(`/api/watchlists/${wl.id}/items?limit=20`);
 			expect(status).toBe(200);

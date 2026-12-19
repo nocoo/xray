@@ -1,6 +1,7 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+
 import { build } from "esbuild";
 import { convertV4MiniflareOptions, Miniflare, Response as RuntimeResponse } from "miniflare";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 let runtime: InstanceType<typeof Miniflare>;
 
@@ -61,14 +62,20 @@ describe("link preview with native workerd HTMLRewriter", () => {
 		await runtime?.dispose();
 	});
 
-	async function parse(html: string) {
-		const response = await runtime.dispatchFetch("https://worker.test", {
+	async function dispatch(body: Record<string, unknown>) {
+		const url = await runtime.ready;
+		return fetch(url, {
 			method: "POST",
-			body: JSON.stringify({
-				html,
-				pageUrl: "https://news.example.com/path/page",
-				url: "https://news.example.com/original",
-			}),
+			headers: { "MF-Original-URL": "https://worker.test" },
+			body: JSON.stringify(body),
+		});
+	}
+
+	async function parse(html: string) {
+		const response = await dispatch({
+			html,
+			pageUrl: "https://news.example.com/path/page",
+			url: "https://news.example.com/original",
 		});
 		return response.json();
 	}
@@ -126,15 +133,9 @@ describe("link preview with native workerd HTMLRewriter", () => {
 		});
 	});
 	test("fetch pipeline validates DNS and redirects and parses HTML in the actual Worker runtime", async () => {
-		const dns = await runtime.dispatchFetch("https://worker.test", {
-			method: "POST",
-			body: JSON.stringify({ dns: true, url: "https://news.example.com/redirect" }),
-		});
+		const dns = await dispatch({ dns: true, url: "https://news.example.com/redirect" });
 		expect(await dns.text()).toBe("true");
-		const response = await runtime.dispatchFetch("https://worker.test", {
-			method: "POST",
-			body: JSON.stringify({ url: "https://news.example.com/redirect" }),
-		});
+		const response = await dispatch({ url: "https://news.example.com/redirect" });
 		expect(await response.json()).toMatchObject({
 			url: "https://news.example.com/redirect",
 			title: "Live OG",

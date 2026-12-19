@@ -14,9 +14,11 @@ import {
 import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { build } from "esbuild";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
+
 import { e2eCatalog } from "../../../fixtures/e2e";
 import {
 	DEMO_IDENTITY,
@@ -482,7 +484,9 @@ export async function startLocalRuntime(
 		let parsedBody: { authenticated?: boolean } | undefined;
 		try {
 			parsedBody = JSON.parse(bodyText) as { authenticated?: boolean };
-		} catch {}
+		} catch {
+			// Non-JSON readiness response body
+		}
 		if (!response.ok || parsedBody?.authenticated !== true) {
 			throw new Error(
 				`Local Worker failed authenticated readiness (${response.status}): ${bodyText.slice(0, 400)}`,

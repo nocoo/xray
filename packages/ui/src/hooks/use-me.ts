@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+
 import { ApiError } from "@/api/client";
 import { fetchMe, type MeUser } from "@/api/me";
 
@@ -14,7 +15,6 @@ export function useMe(): MeState & { refresh: () => void } {
 
 	const refresh = useCallback(() => setTick((t) => t + 1), []);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: tick forces refresh
 	useEffect(() => {
 		let cancelled = false;
 		setState({ status: "loading" });

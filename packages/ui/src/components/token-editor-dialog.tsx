@@ -17,9 +17,11 @@ import {
 } from "@nocoo/basalt/components/select";
 import type { ManagedToken, QueryTokenAccess, TokenKind } from "@xray/shared";
 import { useEffect, useRef, useState } from "react";
+
 import { useUnsavedDraft } from "@/hooks/use-unsaved-draft";
 import type { createTokensVm } from "@/viewmodels/tokens-vm";
 import { useVm } from "@/viewmodels/use-vm";
+
 import { CopyTextButton } from "./copy-text-button";
 import { QueryTokenAccessFields } from "./query-token-access";
 

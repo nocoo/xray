@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { decryptSecret, encryptSecret, parseKek } from "./secrets-crypto.js";
 
 const KEK_RAW = "0123456789abcdef0123456789abcdef"; // 32 chars

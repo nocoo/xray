@@ -1,7 +1,8 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import {
-	POST_TEXT_CLAMP_LINES,
 	parseLineHeightPx,
+	POST_TEXT_CLAMP_LINES,
 	QUOTED_TEXT_CLAMP_LINES,
 	resolveClampMaxHeight,
 	textBlockOverflows,

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { QueryPage } from "@xray/shared";
+
 import { installExternalMedia } from "../fixtures/e2e";
 import { canonicalArticle } from "../fixtures/primitives";
 import { BROWSER, browserApiHeaders, INGEST, WORKER } from "./helpers";

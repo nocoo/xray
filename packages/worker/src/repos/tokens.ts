@@ -1,4 +1,5 @@
 import type { ChannelKey, ManagedToken, QueryTokenInput } from "@xray/shared";
+
 import { bytesToHex } from "../lib/encoding.js";
 
 export type PushTokenRow = {
@@ -287,9 +288,11 @@ export async function createQueryToken(
 	const cursorKey = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
 	const now = Date.now();
 	const row = await db
-		.prepare(`INSERT INTO push_tokens
+		.prepare(
+			`INSERT INTO push_tokens
  (user_id, label, token_prefix, token_hash, scopes, created_at_ms, query_access, query_cursor_key)
- SELECT ?, ?, ?, ?, '["query:read"]', ?, ?, ? WHERE ${VALID_QUERY_ACCESS} RETURNING id`)
+ SELECT ?, ?, ?, ?, '["query:read"]', ?, ?, ? WHERE ${VALID_QUERY_ACCESS} RETURNING id`,
+		)
 		.bind(
 			userId,
 			input.label,
@@ -330,9 +333,11 @@ export async function updateQueryToken(
 ): Promise<boolean> {
 	const access = JSON.stringify(input.access);
 	const result = await db
-		.prepare(`UPDATE push_tokens SET label = ?, query_access = ?
+		.prepare(
+			`UPDATE push_tokens SET label = ?, query_access = ?
  WHERE id = ? AND user_id = ? AND revoked_at_ms IS NULL AND query_access IS NOT NULL
- AND ${VALID_QUERY_ACCESS}`)
+ AND ${VALID_QUERY_ACCESS}`,
+		)
 		.bind(input.label, access, id, userId, userId, access, access, userId, access, access)
 		.run();
 	return result.meta.changes > 0;
@@ -344,8 +349,10 @@ export async function revokeQueryToken(
 	id: number,
 ): Promise<boolean> {
 	const result = await db
-		.prepare(`UPDATE push_tokens SET revoked_at_ms = ?
- WHERE id = ? AND user_id = ? AND revoked_at_ms IS NULL AND query_access IS NOT NULL`)
+		.prepare(
+			`UPDATE push_tokens SET revoked_at_ms = ?
+ WHERE id = ? AND user_id = ? AND revoked_at_ms IS NULL AND query_access IS NOT NULL`,
+		)
 		.bind(Date.now(), id, userId)
 		.run();
 	return result.meta.changes > 0;

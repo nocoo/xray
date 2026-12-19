@@ -1,6 +1,5 @@
 import { MOTION_BASE64, SVG_MEDIA } from "./media.js";
 import { AI_BASE_URL, FIXTURE_ANCHOR_MS, MEDIA_URLS, ZHETO_WEBHOOK_URL } from "./primitives.js";
-
 import { type FixtureProviderEnv, PREVIEW_DOCUMENTS, PROVIDER_SCENARIOS } from "./protocol.js";
 
 const DNS_HOSTS = new Set([

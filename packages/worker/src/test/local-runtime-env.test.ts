@@ -1,4 +1,5 @@
-import { expect, test } from "vitest";
+import { expect, test } from "bun:test";
+
 import { isolatedEnv } from "../../dev/local-runtime";
 
 test("isolated local commands cannot inherit production credentials", () => {

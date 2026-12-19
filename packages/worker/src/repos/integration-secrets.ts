@@ -1,4 +1,5 @@
 import type { ZhetoSettingsPublic } from "@xray/shared";
+
 import {
 	decryptSecret,
 	encryptOrKeepSecret,

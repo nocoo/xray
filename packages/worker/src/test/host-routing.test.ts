@@ -1,5 +1,7 @@
+import { describe, expect, test } from "bun:test";
+
 import { Hono } from "hono";
-import { describe, expect, test } from "vitest";
+
 import app from "../index.js";
 import { classifyHost, isIngestAllowedPath } from "../lib/hosts.js";
 import { accessAuth } from "../middleware/access-auth.js";

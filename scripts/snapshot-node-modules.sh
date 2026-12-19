@@ -8,7 +8,7 @@
 # (packages/worker/node_modules/@xray/shared -> ../../../shared) rebind to the
 # snapshot's own staged packages. Scope containers (@…) are real directories
 # that hold such links, so they are recreated and recursed into instead of
-# being linked wholesale. .cache/.vite/.vitest stay snapshot-local at every
+# being linked wholesale. .cache/.vite stay snapshot-local at every
 # level so no runner writes through into the worktree.
 
 set -e
@@ -28,7 +28,7 @@ link_dir() (
 		[ -e "$entry" ] || continue
 		name=${entry##*/}
 		case $name in
-		.cache | .vite | .vitest) continue ;;
+		.cache | .vite) continue ;;
 		esac
 		if [ -L "$entry" ]; then
 			ln -s "$(readlink "$entry")" "$dst/$name"

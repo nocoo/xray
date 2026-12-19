@@ -1,5 +1,7 @@
+import { expect, test, vi } from "bun:test";
+
 import type { LinkPreview } from "@xray/shared";
-import { expect, test, vi } from "vitest";
+
 import { createArticleLinksVm } from "./article-links-vm";
 
 const urls = Array.from({ length: 5 }, (_, i) => `https://example.com/${i}`);

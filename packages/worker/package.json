@@ -6,9 +6,9 @@
 	"scripts": {
 		"build": "cf build",
 		"cf:typegen": "cf workers types",
-		"typecheck": "cf workers types && tsc --noEmit",
-		"test": "vitest run",
-		"test:e2e": "vitest run --config vitest.e2e.config.ts",
+		"typecheck": "cf workers types && bun check --no-script",
+		"test": "bun test src",
+		"test:e2e": "bun test/e2e/run.ts",
 		"dev": "cf dev",
 		"deploy": "cf deploy --prebuilt",
 		"deploy:check": "cf deploy --prebuilt --dry-run"
@@ -22,12 +22,9 @@
 	"devDependencies": {
 		"@cloudflare/vite-plugin": "2.0.0",
 		"@cloudflare/workers-types": "5.20261129.1",
-		"@vitest/coverage-v8": "5.1.2",
 		"cf": "1.0.0",
 		"esbuild": "0.28.2",
 		"miniflare": "5.20261207.1",
-		"typescript": "^7.0.2",
-		"vite": "^8.0.0",
-		"vitest": "5.1.2"
+		"vite": "^8.0.0"
 	}
 }

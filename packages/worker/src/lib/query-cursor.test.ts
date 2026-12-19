@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { decodeQueryCursor, encodeQueryCursor, type QueryCursorContext } from "./query-cursor.js";
 
 const context: QueryCursorContext = {

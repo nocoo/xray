@@ -1,3 +1,5 @@
+import { describe, expect, test } from "bun:test";
+
 import type {
 	ArticleInput,
 	Channel,
@@ -6,7 +8,7 @@ import type {
 	ManagedToken,
 	Tag,
 } from "@xray/shared";
-import { describe, expect, test } from "vitest";
+
 import { actorHeaders, dataOf, ingestHeaders, jsonFetch, rawHttp } from "./helpers.js";
 
 async function credentials(actor: "a" | "b" = "a") {

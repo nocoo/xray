@@ -1,4 +1,5 @@
 import type { Context, Next } from "hono";
+
 import type { AppEnv } from "../types.js";
 
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -60,13 +61,11 @@ export async function originCheck(c: Context<AppEnv>, next: Next) {
 		}
 
 		if (o.hostname !== host) {
-			if (
-				!(
-					isLocal &&
-					(o.hostname === "localhost" || o.hostname === "127.0.0.1") &&
-					(host === "localhost" || host === "127.0.0.1")
-				)
-			) {
+			if (!(
+				isLocal &&
+				(o.hostname === "localhost" || o.hostname === "127.0.0.1") &&
+				(host === "localhost" || host === "127.0.0.1")
+			)) {
 				return c.json({ success: false, error: "Cross-origin mutation blocked" }, 403);
 			}
 		}

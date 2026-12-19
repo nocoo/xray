@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+
 import { installExternalMedia } from "../fixtures/e2e";
 import { startLocalServer } from "../packages/ui/dev/local-server";
 import { BROWSER } from "./helpers";

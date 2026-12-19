@@ -11,8 +11,7 @@ const CONTENT_SQL = `WITH content AS (
 )`;
 
 type TrendRow = { date: string; count: number } & (
-	| { channelId: null; channelName: null }
-	| { channelId: number; channelName: string }
+	{ channelId: null; channelName: null } | { channelId: number; channelName: string }
 );
 
 function emptyDay(date: string): ContentDayPoint {
@@ -70,10 +69,12 @@ export async function getDashboardAggregates(
 		.bind(userId)
 		.first<{ c: number }>();
 	const content = await db
-		.prepare(`${CONTENT_SQL}
+		.prepare(
+			`${CONTENT_SQL}
       SELECT COUNT(*) AS total,
              COALESCE(SUM(received_at_ms >= ? AND received_at_ms <= ?), 0) AS recent
-      FROM content`)
+      FROM content`,
+		)
 		.bind(userId, userId, since, nowMs)
 		.first<{ total: number; recent: number }>();
 	const pendingAi = await db
@@ -89,7 +90,8 @@ export async function getDashboardAggregates(
 		.first<{ c: number }>();
 	const trendSince = Date.parse(`${eachUtcDay(nowMs, DASHBOARD_TREND_DAYS)[0]}T00:00:00Z`);
 	const { results: contentDays } = await db
-		.prepare(`SELECT strftime('%Y-%m-%d', ingested_at_ms / 1000, 'unixepoch') AS date,
+		.prepare(
+			`SELECT strftime('%Y-%m-%d', ingested_at_ms / 1000, 'unixepoch') AS date,
              NULL AS channelId, NULL AS channelName, COUNT(*) AS count
       FROM items WHERE user_id = ? AND ingested_at_ms BETWEEN ? AND ?
       GROUP BY date
@@ -100,7 +102,8 @@ export async function getDashboardAggregates(
       JOIN channels c ON c.id = a.channel_id AND c.user_id = a.user_id
       WHERE a.user_id = ? AND a.created_at_ms BETWEEN ? AND ?
       GROUP BY date, a.channel_id
-      ORDER BY date, channelId`)
+      ORDER BY date, channelId`,
+		)
 		.bind(userId, trendSince, nowMs, userId, trendSince, nowMs)
 		.all<TrendRow>();
 	const byDate = new Map<string, ContentDayPoint>();

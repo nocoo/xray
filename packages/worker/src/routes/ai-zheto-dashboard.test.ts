@@ -1,6 +1,8 @@
+import { describe, expect, test } from "bun:test";
+
 import type { DashboardAggregates } from "@xray/shared";
 import { Hono } from "hono";
-import { describe, expect, test } from "vitest";
+
 import { encryptSecret, parseKek } from "../lib/secrets-crypto.js";
 import { externalBinding } from "../test/external-binding.js";
 import { createSqliteD1, seedUsers } from "../test/sqlite-d1.js";

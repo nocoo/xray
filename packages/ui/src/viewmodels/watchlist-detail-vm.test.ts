@@ -1,5 +1,7 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "bun:test";
+
 import type { Member, TimelineItem, Watchlist } from "@/api/watchlists";
+
 import {
 	createWatchlistDetailVm,
 	estimateItemHeight,

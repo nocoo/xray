@@ -1,7 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import { chromium } from "@playwright/test";
+
 import { installExternalMedia } from "../fixtures/e2e";
 import { FIXTURE_ANCHOR_ISO, FIXTURE_VERSION } from "../fixtures/primitives";
 import { startLocalServer } from "../packages/ui/dev/local-server";

@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { defaultZhetoUpstream } from "./zheto.js";
 
 describe("defaultZhetoUpstream", () => {

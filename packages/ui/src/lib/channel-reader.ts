@@ -1,4 +1,5 @@
 import type { ArticleFilters } from "@xray/shared";
+
 import { environmentScope, ingestBase } from "./environment";
 
 export function ingestEndpoint() {

@@ -1,8 +1,9 @@
 import type { Context, Next } from "hono";
 import { createLocalJWKSet, createRemoteJWKSet, type JWTPayload, jwtVerify } from "jose";
+
 import { parseAllowedEmails } from "../lib/env.js";
 import { classifyHost, isIngestAllowedPath } from "../lib/hosts.js";
-import { UserBindConflictError, upsertUserByAccess } from "../repos/users.js";
+import { upsertUserByAccess, UserBindConflictError } from "../repos/users.js";
 import type { AppEnv, AuthUser } from "../types.js";
 
 let jwksCache: ReturnType<typeof createRemoteJWKSet> | null = null;

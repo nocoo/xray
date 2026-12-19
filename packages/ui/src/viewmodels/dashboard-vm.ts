@@ -1,4 +1,5 @@
 import type { DashboardAggregates } from "@/api/dashboard";
+
 import { createResourceVm } from "./store";
 
 export type DashboardApi = {

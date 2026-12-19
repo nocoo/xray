@@ -13,10 +13,12 @@ import { TagBadge } from "@nocoo/basalt/components/tag-badge";
 import { Plus, X } from "@nocoo/basalt/icons";
 import type { Tag } from "@xray/shared";
 import { useEffect, useId, useRef, useState } from "react";
+
 import { OptionsSkeleton } from "@/components/loading-skeletons";
 import { useUnsavedDraft } from "@/hooks/use-unsaved-draft";
 import type { TagsVm } from "@/viewmodels/tags-vm";
 import { useVm } from "@/viewmodels/use-vm";
+
 import { TagLabels } from "./tag-labels";
 
 export function TagAssignment({

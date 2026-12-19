@@ -1,15 +1,17 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+
 import { decodeJwt } from "jose";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+
 import {
 	type LocalRuntime,
 	removeOwned,
-	STATE_ROOT,
 	startLocalRuntime,
+	STATE_ROOT,
 	validateOwned,
 } from "../../dev/local-runtime.js";
 

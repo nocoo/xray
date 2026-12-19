@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { createSqliteD1 } from "../test/sqlite-d1.js";
 import {
 	DASHBOARD_TREND_DAYS,
@@ -35,8 +36,10 @@ async function item(
 	status = "not_requested",
 ) {
 	await db
-		.prepare(`INSERT INTO items (user_id,watchlist_id,source_type,external_id,text,created_at_ms,ingested_at_ms,payload_json,ai_status)
- VALUES (?,?,?,?,?,0,?,'{}',?)`)
+		.prepare(
+			`INSERT INTO items (user_id,watchlist_id,source_type,external_id,text,created_at_ms,ingested_at_ms,payload_json,ai_status)
+ VALUES (?,?,?,?,?,0,?,'{}',?)`,
+		)
 		.bind(userId, watchlistId, source, id, id, received, status)
 		.run();
 }
@@ -49,8 +52,10 @@ async function report(
 	channelId = userId === "u1" ? 1 : 2,
 ) {
 	await db
-		.prepare(`INSERT INTO channel_articles (user_id,channel_id,external_id,title,report_date,markdown,source_key_id,source_label,created_at_ms)
- VALUES (?,?,?,?,'2000-01-01','# Report',?,'Reporter',?)`)
+		.prepare(
+			`INSERT INTO channel_articles (user_id,channel_id,external_id,title,report_date,markdown,source_key_id,source_label,created_at_ms)
+ VALUES (?,?,?,?,'2000-01-01','# Report',?,'Reporter',?)`,
+		)
 		.bind(userId, channelId, id, id, channelId, received)
 		.run();
 }

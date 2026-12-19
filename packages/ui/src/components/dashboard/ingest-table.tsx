@@ -7,6 +7,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@nocoo/basalt/components/table";
+
 import type { IngestLog } from "@/api/dashboard";
 import { RelativeTimestamp } from "@/components/relative-timestamp";
 import { cn } from "@/lib/utils";

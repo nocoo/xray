@@ -5,6 +5,7 @@ import { SectionRule } from "@nocoo/basalt/components/section-rule";
 import { StatCard, StatGrid } from "@nocoo/basalt/components/stat-card";
 import { Activity, ChartNoAxesCombined, Eye, Layers, Radio, TrendingUp } from "@nocoo/basalt/icons";
 import { useEffect, useMemo } from "react";
+
 import type { DashboardAggregates } from "@/api/dashboard";
 import * as dashboardApi from "@/api/dashboard";
 import { ContentTrendChart } from "@/components/dashboard/charts";

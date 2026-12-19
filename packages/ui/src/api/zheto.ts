@@ -1,4 +1,5 @@
 import type { ZhetoSettingsPublic } from "@xray/shared";
+
 import { apiGet, apiPost, apiPut } from "./client";
 
 export type ZhetoSettings = ZhetoSettingsPublic;

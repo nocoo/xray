@@ -1,4 +1,5 @@
 import type { AiConfigPublic } from "@xray/shared";
+
 import { apiGet, apiPost, apiPut } from "./client";
 
 export type AiConfig = AiConfigPublic;

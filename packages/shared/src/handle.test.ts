@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { normalizeHandle } from "./handle.js";
 
 describe("normalizeHandle", () => {

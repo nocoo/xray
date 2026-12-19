@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { mintPushToken, sha256Hex } from "../lib/push-token-crypto.js";
 import { addMember } from "../repos/members.js";
 import { createPushToken } from "../repos/tokens.js";

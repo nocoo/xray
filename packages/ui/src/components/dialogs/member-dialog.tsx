@@ -16,6 +16,7 @@ import { Textarea } from "@nocoo/basalt/components/textarea";
 import { Pencil, UserPlus } from "@nocoo/basalt/icons";
 import type { SourceType } from "@xray/shared";
 import { useEffect, useId, useState } from "react";
+
 import { addGroupMember } from "@/api/groups";
 import { addMember, type Member, patchMember } from "@/api/watchlists";
 import { TagChecklist, useTags } from "@/components/tags-context";
@@ -23,8 +24,7 @@ import { useUnsavedDraft } from "@/hooks/use-unsaved-draft";
 import { useVm } from "@/viewmodels/use-vm";
 
 export type AddMemberTarget =
-	| { kind: "watchlist"; id: number; name?: string }
-	| { kind: "group"; id: number; name?: string };
+	{ kind: "watchlist"; id: number; name?: string } | { kind: "group"; id: number; name?: string };
 
 type MemberDialogProps =
 	| {

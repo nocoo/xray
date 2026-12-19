@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { isSourceType, SOURCE_TYPE_LABELS, SOURCE_TYPES } from "./source.js";
 
 describe("SOURCE_TYPES", () => {

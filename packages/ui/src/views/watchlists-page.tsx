@@ -5,6 +5,7 @@ import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { Eye, Languages, Plus, Users } from "@nocoo/basalt/icons";
 import { useEffect, useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
+
 import * as watchlistsApi from "@/api/watchlists";
 import { useCreateDialogs } from "@/components/dialogs/create-dialogs-context";
 import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";

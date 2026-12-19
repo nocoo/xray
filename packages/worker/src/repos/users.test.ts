@@ -1,6 +1,7 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { createSqliteD1 } from "../test/sqlite-d1.js";
-import { UserBindConflictError, upsertUserByAccess } from "./users.js";
+import { upsertUserByAccess, UserBindConflictError } from "./users.js";
 
 describe("upsertUserByAccess", () => {
 	test("inserts new user on first login and updates existing identity", async () => {

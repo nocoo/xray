@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+
 import { assertBootEnv } from "./lib/env.js";
 import { classifyHost } from "./lib/hosts.js";
 import { accessAuth } from "./middleware/access-auth.js";
@@ -17,8 +18,8 @@ import { articleLinkPreviewRoute } from "./routes/link-preview.js";
 import { liveRoute } from "./routes/live.js";
 import { meRoute } from "./routes/me.js";
 import { mediaProxyRoute, resolveXVideoRoute } from "./routes/media-proxy.js";
-import { queryRoute } from "./routes/query.js";
 import * as queryTokens from "./routes/query-tokens.js";
+import { queryRoute } from "./routes/query.js";
 import { getSettingsRoute, patchSettingsRoute } from "./routes/settings.js";
 import * as tags from "./routes/tags.js";
 import * as tokens from "./routes/tokens.js";

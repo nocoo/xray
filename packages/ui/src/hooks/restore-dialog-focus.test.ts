@@ -1,6 +1,8 @@
+import { afterEach, describe, expect, test } from "bun:test";
+
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement, StrictMode, useState } from "react";
-import { afterEach, describe, expect, test } from "vitest";
+
 import { useRestoreDialogFocus } from "./restore-dialog-focus";
 
 function Probe({ remount = false }: { remount?: boolean }) {

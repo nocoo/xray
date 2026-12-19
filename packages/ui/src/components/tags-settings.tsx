@@ -30,12 +30,14 @@ import {
 } from "@nocoo/basalt/icons";
 import type { Tag } from "@xray/shared";
 import { useRef, useState } from "react";
+
 import { InlineAction } from "@/components/inline-action";
 import { LoadingSkeleton } from "@/components/loading-skeletons";
 import { SectionLabel } from "@/components/section-label";
 import { useTags } from "@/components/tags-context";
 import { useUnsavedDraft } from "@/hooks/use-unsaved-draft";
 import { useVm } from "@/viewmodels/use-vm";
+
 import { useChannels } from "./channels-context";
 
 const palette = ["slate", "blue", "violet", "teal", "amber", "rose"] as const;

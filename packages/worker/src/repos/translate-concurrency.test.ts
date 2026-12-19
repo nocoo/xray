@@ -1,11 +1,12 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { createSqliteD1 } from "../test/sqlite-d1.js";
 import {
 	claimTranslateItems,
 	markTranslateResult,
 	runTranslateBatch,
-	STALE_PENDING_MS,
 	selectTranslateCandidates,
+	STALE_PENDING_MS,
 } from "./translate.js";
 import * as watchlists from "./watchlists.js";
 

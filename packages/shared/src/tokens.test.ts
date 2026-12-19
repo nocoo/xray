@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+
 import { parseTokenLabel, TOKEN_LABEL_MAX } from "./tokens.js";
 
 describe("parseTokenLabel", () => {
