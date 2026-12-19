@@ -2,6 +2,12 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.16
+
+### Changed
+
+- Migrate to bun 1.5 native tooling
+
 ## v2.8.15
 
 ### Changed
