@@ -3,7 +3,7 @@ import type { Context } from "hono";
 
 import { readBoundedBody } from "../lib/http.js";
 import { requirePushToken, touchPushToken } from "../lib/push-token-auth.js";
-import { getChannel, ingestChannelArticle } from "../repos/channels.js";
+import { channelExists, ingestChannelArticle } from "../repos/channels.js";
 import type { AppEnv } from "../types.js";
 
 const MAX_BODY_BYTES = 1_048_576;
@@ -21,8 +21,8 @@ export async function ingestArticlesRoute(c: Context<AppEnv>) {
 		return c.json({ ok: false, error: "token not scoped to a channel" }, 403);
 	}
 
-	const channel = await getChannel(c.env.DB, auth.user.id, auth.channelId);
-	if (!channel) return c.json({ ok: false, error: "channel not found" }, 404);
+	const exists = await channelExists(c.env.DB, auth.user.id, auth.channelId);
+	if (!exists) return c.json({ ok: false, error: "channel not found" }, 404);
 
 	const body = await readBoundedBody(c, MAX_BODY_BYTES);
 	if (!body.ok) return c.json({ ok: false, error: body.error }, body.status);
@@ -40,7 +40,7 @@ export async function ingestArticlesRoute(c: Context<AppEnv>) {
 	const result = await ingestChannelArticle(
 		c.env.DB,
 		auth.user.id,
-		channel.id,
+		auth.channelId,
 		{ keyId: auth.tokenId, label: auth.label },
 		input.value,
 	);
@@ -53,11 +53,11 @@ export async function ingestArticlesRoute(c: Context<AppEnv>) {
 		(c.env.ENVIRONMENT || "").toLowerCase() === "production"
 			? "https://xray.hexly.ai"
 			: "https://xray.dev.hexly.ai";
-	const url = `${browserBase}/channels/${channel.id}/articles/${result.article.id}`;
+	const url = `${browserBase}/channels/${auth.channelId}/articles/${result.article.id}`;
 	return c.json(
 		{
 			id: result.article.id,
-			channelId: channel.id,
+			channelId: auth.channelId,
 			url,
 			duplicate: result.status === "duplicate",
 		},
