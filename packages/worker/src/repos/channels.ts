@@ -97,6 +97,14 @@ export async function listChannels(db: D1Database, userId: string): Promise<Chan
 	return (results ?? []).map(toChannelDto);
 }
 
+export async function channelExists(db: D1Database, userId: string, id: number): Promise<boolean> {
+	const row = await db
+		.prepare("SELECT 1 AS ok FROM channels WHERE user_id = ? AND id = ? LIMIT 1")
+		.bind(userId, id)
+		.first<{ ok: number }>();
+	return row !== null;
+}
+
 export async function getChannel(
 	db: D1Database,
 	userId: string,
@@ -134,7 +142,10 @@ export async function updateChannel(
 	id: number,
 	input: { name?: string; description?: string | null },
 ): Promise<Channel | null> {
-	const existing = await getChannel(db, userId, id);
+	const existing = await db
+		.prepare("SELECT name, description FROM channels WHERE user_id = ? AND id = ? LIMIT 1")
+		.bind(userId, id)
+		.first<{ name: string; description: string | null }>();
 	if (!existing) return null;
 	await db
 		.prepare(`UPDATE channels SET name = ?, description = ? WHERE user_id = ? AND id = ?`)

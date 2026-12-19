@@ -4,7 +4,7 @@ import type { Context } from "hono";
 import { jsonErr, jsonOk, parseIdParam, requireUser } from "../lib/http.js";
 import { publicPreviewUrl } from "../lib/link-preview-url.js";
 import { fetchLinkPreview, previewCacheKey, unavailablePreview } from "../lib/link-preview.js";
-import { getChannel, getChannelArticle } from "../repos/channels.js";
+import { channelExists, getChannelArticle } from "../repos/channels.js";
 import type { AppEnv } from "../types.js";
 
 export async function articleLinkPreviewRoute(c: Context<AppEnv>): Promise<Response> {
@@ -14,7 +14,7 @@ export async function articleLinkPreviewRoute(c: Context<AppEnv>): Promise<Respo
 	const channelId = parseIdParam(c.req.param("id"));
 	const articleId = parseIdParam(c.req.param("articleId"));
 	if (!channelId || !articleId) return jsonErr(c, "invalid id", 400);
-	if (!(await getChannel(c.env.DB, user.id, channelId))) return jsonErr(c, "Not found", 404);
+	if (!(await channelExists(c.env.DB, user.id, channelId))) return jsonErr(c, "Not found", 404);
 	const article = await getChannelArticle(c.env.DB, user.id, channelId, articleId);
 	if (!article) return jsonErr(c, "Not found", 404);
 	const raw = c.req.query("url");
