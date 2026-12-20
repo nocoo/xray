@@ -176,28 +176,42 @@ export function Sidebar({
 
 			{collapsed && !inDrawer ? (
 				<SidebarNav className="items-center gap-1 pt-1">
-					{flatItems.map((item: UiNavItem) => (
-						<Tooltip key={item.href} delayDuration={0}>
-							<TooltipTrigger asChild>
-								<SidebarIconItem
+					{flatItems.map((item: UiNavItem) => {
+						const hasChannelUnread =
+							item.href === "/channels" && channels.some((channel) => channel.hasUnread);
+						if (!hasChannelUnread) {
+							return (
+								<SidebarItem
+									key={item.href}
 									href={item.href}
 									active={isActivePath(pathname, item.href)}
-									aria-label={item.label}
+									icon={<item.icon aria-hidden="true" strokeWidth={1.5} />}
+									label={item.label}
 									data-nav-label={item.label}
-								>
-									<item.icon aria-hidden="true" strokeWidth={1.5} />
-									{item.href === "/channels" && channels.some((channel) => channel.hasUnread) && (
+								/>
+							);
+						}
+						return (
+							<Tooltip key={item.href} delayDuration={0}>
+								<TooltipTrigger asChild>
+									<SidebarIconItem
+										href={item.href}
+										active={isActivePath(pathname, item.href)}
+										aria-label={item.label}
+										data-nav-label={item.label}
+									>
+										<item.icon aria-hidden="true" strokeWidth={1.5} />
 										<span className="absolute right-1 top-1">
 											<UnreadDot />
 										</span>
-									)}
-								</SidebarIconItem>
-							</TooltipTrigger>
-							<TooltipContent side="right" sideOffset={8}>
-								{item.label}
-							</TooltipContent>
-						</Tooltip>
-					))}
+									</SidebarIconItem>
+								</TooltipTrigger>
+								<TooltipContent side="right" sideOffset={8}>
+									{item.label}
+								</TooltipContent>
+							</Tooltip>
+						);
+					})}
 				</SidebarNav>
 			) : (
 				<SidebarNav className="pt-1" data-testid="sidebar-nav">
@@ -262,11 +276,10 @@ export function Sidebar({
 										key={item.href}
 										href={item.href}
 										active={isActivePath(pathname, item.href)}
+										icon={<item.icon aria-hidden="true" strokeWidth={1.5} />}
+										label={item.label}
 										data-nav-label={item.label}
-									>
-										<item.icon aria-hidden="true" strokeWidth={1.5} />
-										<span className="flex-1 truncate text-left">{item.label}</span>
-									</SidebarItem>
+									/>
 								))}
 							</SidebarGroup>
 						);
