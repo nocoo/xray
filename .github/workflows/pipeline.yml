@@ -32,7 +32,7 @@ jobs:
     uses: nocoo/base-ci/.github/workflows/deploy-worker.yml@75d55d94f2e58d570dac29bcda444b4ffa7b6efd # v2026.28
     with:
       deploy-cli: cf
-      cf-version: "1.0.0"
+      cf-version: "1.2.0"
       runtime-version: "1.5.0"
       install-policy: "blocked"
       artifact-name: cf-output
