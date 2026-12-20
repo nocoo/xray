@@ -2,6 +2,13 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.17
+
+### Changed
+
+- Upgrade `@nocoo/basalt` to `3.7.0` and adopt structured `SidebarItem` controls
+- Cover channel stats and slim exists checks in D1
+
 ## v2.8.16
 
 ### Changed
