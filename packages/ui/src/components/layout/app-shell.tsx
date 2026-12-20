@@ -47,7 +47,6 @@ function headerChrome(pathname: string, crumbs: { label: string; href?: string }
 
 function AppShellInner({ children }: { children: ReactNode }) {
 	const isMobile = useIsMobile();
-	const [collapsed, setCollapsed] = useState(false);
 	const [mobileOpen, setMobileOpen] = useState(false);
 	const menuButtonRef = useRef<HTMLButtonElement>(null);
 	const { pathname, search } = useLocation();
@@ -96,7 +95,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
 			<BasaltAppShell layout={channelRoute ? "responsive" : "workspace"}>
 				<AppSkipLink>Skip to main content</AppSkipLink>
 				{!isMobile ? (
-					<SidebarProvider collapsed={collapsed} onCollapsedChange={setCollapsed}>
+					<SidebarProvider>
 						<Sidebar />
 					</SidebarProvider>
 				) : (

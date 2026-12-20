@@ -11,7 +11,7 @@
 		"test": "bun test src"
 	},
 	"dependencies": {
-		"@nocoo/basalt": "^3.6.5",
+		"@nocoo/basalt": "^3.7.0",
 		"@xray/shared": "workspace:*",
 		"clsx": "^2.1.1",
 		"react": "19.3.1",
