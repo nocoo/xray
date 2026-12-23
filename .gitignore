@@ -47,6 +47,8 @@ next-env.d.ts
 # Local data
 data/
 *.db
+*.sqlite
+*.sqlite3
 !database/.gitkeep
 reports/
 .alma-snapshots/
@@ -56,6 +58,10 @@ reports/
 .cache/
 *.push-token
 .xray-push.env
+*.pem
+*.key
+*.p12
+*.pfx
 
 # Local agent/test config fixtures
 config/
