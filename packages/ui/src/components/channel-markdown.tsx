@@ -1,3 +1,11 @@
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@nocoo/basalt/components/table";
 import { memo, useState } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkCjkFriendly from "remark-cjk-friendly/parseOnly";
@@ -28,9 +36,14 @@ const components: Components = {
 	),
 	table: ({ children }) => (
 		<div className="channel-table">
-			<table>{children}</table>
+			<Table>{children}</Table>
 		</div>
 	),
+	thead: ({ children }) => <TableHeader>{children}</TableHeader>,
+	tbody: ({ children }) => <TableBody>{children}</TableBody>,
+	tr: ({ children }) => <TableRow>{children}</TableRow>,
+	th: ({ children }) => <TableHead>{children}</TableHead>,
+	td: ({ children }) => <TableCell>{children}</TableCell>,
 };
 const plugins = [remarkGfm, remarkCjkFriendly];
 export const ChannelMarkdown = memo(function ChannelMarkdown({ markdown }: { markdown: string }) {

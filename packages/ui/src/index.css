@@ -242,16 +242,6 @@
 	max-width: 100%;
 	overflow-x: auto;
 }
-.channel-prose table {
-	border-collapse: collapse;
-	min-width: 100%;
-}
-.channel-prose th,
-.channel-prose td {
-	border: 1px solid hsl(var(--basalt-border));
-	padding: 0.4em 0.7em;
-	text-align: left;
-}
 .channel-prose hr {
 	margin-block: 1.5em;
 }

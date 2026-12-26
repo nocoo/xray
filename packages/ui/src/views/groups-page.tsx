@@ -165,11 +165,13 @@ export function GroupsPage() {
 								outlined={selected}
 								className="group relative animate-fade-up"
 							>
-								<button
+								<Button
 									type="button"
+									variant="ghost"
+									size="lg"
 									onClick={() => selectGroup(g.id)}
 									aria-pressed={selected}
-									className="basalt-focus basalt-focus-inset flex w-full cursor-pointer items-center gap-3 rounded-basalt-card p-basalt-card pr-20 text-left"
+									className="basalt-focus-inset h-auto w-full justify-start gap-3 p-basalt-card pr-20 text-left active:scale-100"
 								>
 									<div
 										className={cn(
@@ -201,7 +203,7 @@ export function GroupsPage() {
 											{g.memberCount} {g.memberCount === 1 ? "member" : "members"}
 										</p>
 									</div>
-								</button>
+								</Button>
 								<div className="absolute top-1/2 right-3 flex -translate-y-1/2 items-center gap-1">
 									<InlineAction
 										aria-label={`Rename ${g.name}`}
