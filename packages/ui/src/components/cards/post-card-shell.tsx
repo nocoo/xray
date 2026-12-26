@@ -9,7 +9,7 @@ import type { TweetMetrics } from "@/lib/tweet-types";
 import { cn } from "@/lib/utils";
 import { canSaveToZheto, postZhetoSave, type ZhetoSaveState } from "@/lib/zheto-save";
 
-import { WatchlistCardFooter } from "./watchlist-card-footer";
+import { type PostFooterDetails, WatchlistCardFooter } from "./watchlist-card-footer";
 
 export type TranslationResult = {
 	translatedText: string;
@@ -153,6 +153,7 @@ export function PostCardShell({
 	showFooter = true,
 	url,
 	metrics,
+	details,
 	translation,
 	save,
 	onOpenDetail,
@@ -170,6 +171,7 @@ export function PostCardShell({
 	showFooter?: boolean;
 	url?: string | null;
 	metrics?: TweetMetrics;
+	details?: PostFooterDetails;
 	translation?: { showing?: "original" | "translated"; loading: boolean; onClick: () => void };
 	save?: { state: ZhetoSaveState; onClick: () => void };
 	onOpenDetail?: (opener: HTMLElement) => void;
@@ -200,6 +202,7 @@ export function PostCardShell({
 				<WatchlistCardFooter
 					url={url}
 					metrics={metrics}
+					details={details}
 					translation={translation}
 					save={save}
 					onOpenDetail={onOpenDetail}

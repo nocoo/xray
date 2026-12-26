@@ -126,6 +126,13 @@ export const TweetCard = memo(function TweetCard({
 				showFooter={showActionBar}
 				url={tweet.url}
 				metrics={tweet.metrics}
+				details={{
+					createdAt: tweet.created_at,
+					lang: tweet.lang,
+					copyText: presentation.text || displayTweet.text,
+					authorHandle: tweet.author.username,
+					authorUrl: `https://x.com/${tweet.author.username}`,
+				}}
 				translation={translationControl}
 				save={saveControl}
 				onOpenDetail={openDetail}

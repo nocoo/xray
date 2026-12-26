@@ -1,36 +1,61 @@
-import { Button } from "@nocoo/basalt";
-import { Popover, PopoverContent, PopoverTrigger } from "@nocoo/basalt/components/popover";
+import { Button, toast } from "@nocoo/basalt";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuGroup,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@nocoo/basalt/components/dropdown-menu";
 import {
 	ArrowLeftRight,
+	ArrowUpRight,
+	Bookmark,
 	BookOpen,
 	Check,
+	Clock3,
+	Copy,
 	Ellipsis,
 	ExternalLink,
 	Eye,
 	Heart,
 	Languages,
+	Link2,
 	LinkIcon,
+	MessageCircle,
+	Quote,
+	Repeat2,
 	Trash2,
+	UserRound,
 } from "@nocoo/basalt/icons";
 
 import { ActionTooltip } from "@/components/action-tooltip";
+import { copyChannelText } from "@/lib/channel-reader";
 import type { TweetMetrics } from "@/lib/tweet-types";
-import { cn, formatCount } from "@/lib/utils";
+import { cn, formatCount, formatLocalDateTime } from "@/lib/utils";
 import type { ZhetoSaveState } from "@/lib/zheto-save";
+
+export type PostFooterDetails = {
+	createdAt?: string;
+	lang?: string;
+	copyText?: string;
+	authorHandle?: string;
+	authorUrl?: string;
+};
 
 const summaryMetrics = [
 	{ key: "like_count", label: "Likes", Icon: Heart },
 	{ key: "view_count", label: "Views", Icon: Eye },
 ] as const;
 
-const metricLabels = {
-	like_count: "Likes",
-	view_count: "Views",
-	reply_count: "Replies",
-	retweet_count: "Reposts",
-	quote_count: "Quotes",
-	bookmark_count: "Bookmarks",
-} satisfies Record<keyof TweetMetrics, string>;
+const detailMetrics = [
+	{ key: "like_count", label: "Likes", Icon: Heart },
+	{ key: "retweet_count", label: "Reposts", Icon: Repeat2 },
+	{ key: "reply_count", label: "Replies", Icon: MessageCircle },
+	{ key: "view_count", label: "Views", Icon: Eye },
+	{ key: "quote_count", label: "Quotes", Icon: Quote },
+	{ key: "bookmark_count", label: "Saved", fullLabel: "Bookmarks", Icon: Bookmark },
+] as const;
 
 const saveLabels = {
 	idle: "Save to zhe.to",
@@ -42,9 +67,16 @@ const saveLabels = {
 const toolClass =
 	"text-basalt-muted-foreground max-sm:min-h-basalt-touch max-sm:min-w-basalt-touch pointer-coarse:min-h-basalt-touch pointer-coarse:min-w-basalt-touch";
 
+async function copyWithToast(text: string, successLabel: string) {
+	const result = await copyChannelText(text, navigator.clipboard);
+	if (result === "Copied") toast.success(successLabel);
+	else toast.danger(result);
+}
+
 export function WatchlistCardFooter({
 	url,
 	metrics,
+	details,
 	translation,
 	save,
 	onOpenDetail,
@@ -52,12 +84,24 @@ export function WatchlistCardFooter({
 }: {
 	url?: string | null;
 	metrics?: TweetMetrics;
+	details?: PostFooterDetails;
 	translation?: { showing?: "original" | "translated"; loading: boolean; onClick: () => void };
 	save?: { state: ZhetoSaveState; onClick: () => void };
 	onOpenDetail?: (opener: HTMLElement) => void;
 	onRemove?: () => void;
 }) {
-	const hasMore = Boolean(metrics || onRemove);
+	const copyText = details?.copyText?.trim() || undefined;
+	const hasAuthorLink = Boolean(details?.authorUrl && details?.authorHandle);
+	const parsedDate = details?.createdAt ? new Date(details.createdAt) : null;
+	const formattedDate =
+		parsedDate && Number.isFinite(parsedDate.getTime())
+			? formatLocalDateTime(parsedDate).slice(0, 16)
+			: null;
+	const hasMetaHeader = Boolean(formattedDate || details?.lang);
+	const hasTopPanel = Boolean(hasMetaHeader || metrics);
+	const hasCopyOrNav = Boolean(copyText || url || hasAuthorLink);
+	const hasMore = Boolean(hasTopPanel || hasCopyOrNav || onRemove);
+
 	if (!url && !translation && !save && !onOpenDetail && !hasMore) return null;
 
 	const showing = translation?.showing;
@@ -158,8 +202,8 @@ export function WatchlistCardFooter({
 					</ActionTooltip>
 				)}
 				{hasMore && (
-					<Popover>
-						<PopoverTrigger asChild>
+					<DropdownMenu>
+						<DropdownMenuTrigger asChild>
 							<Button
 								variant="ghost"
 								size="icon-sm"
@@ -169,40 +213,126 @@ export function WatchlistCardFooter({
 							>
 								<Ellipsis aria-hidden="true" />
 							</Button>
-						</PopoverTrigger>
-						<PopoverContent
+						</DropdownMenuTrigger>
+						<DropdownMenuContent
 							align="end"
-							arrow={false}
+							className="w-64 max-w-[calc(100vw-1rem)]"
 							aria-label="Post details"
-							className="w-52 p-2"
 						>
-							{metrics && (
-								<dl aria-label="Post statistics" className="grid gap-1 px-2 py-1.5 text-xs">
-									{(Object.keys(metricLabels) as Array<keyof TweetMetrics>).map((key) => (
-										<div key={key} className="flex items-center justify-between gap-2">
-											<dt className="text-basalt-muted-foreground">{metricLabels[key]}</dt>
-											<dd className="tabular-nums">{metrics[key].toLocaleString()}</dd>
-										</div>
-									))}
-								</dl>
-							)}
-							{onRemove && (
-								<div
-									className={cn("grid gap-1", metrics && "mt-1 border-t border-basalt-border pt-1")}
-								>
-									<Button
-										variant="ghost"
-										size="sm"
-										className="justify-start text-basalt-danger hover:text-basalt-danger max-sm:min-h-basalt-touch pointer-coarse:min-h-basalt-touch"
-										icon={<Trash2 aria-hidden="true" />}
-										onClick={onRemove}
-									>
-										Remove post
-									</Button>
+							{hasMetaHeader && (
+								<div className="mx-basalt-menu-inset flex items-center justify-between gap-2 px-basalt-menu-x py-1.5 text-[11px] text-basalt-muted-foreground">
+									{formattedDate ? (
+										<span className="inline-flex min-w-0 items-center gap-1.5 tabular-nums">
+											<Clock3 className="size-3 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+											<time dateTime={details?.createdAt} className="truncate">
+												{formattedDate}
+											</time>
+										</span>
+									) : (
+										<span />
+									)}
+									{details?.lang && (
+										<span className="shrink-0 rounded-basalt-xs bg-basalt-muted px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase leading-none text-basalt-muted-foreground">
+											{details.lang}
+										</span>
+									)}
 								</div>
 							)}
-						</PopoverContent>
-					</Popover>
+
+							{metrics && (
+								<dl
+									aria-label="Post statistics"
+									className="mx-basalt-menu-inset grid grid-cols-3 gap-1 pb-1"
+								>
+									{detailMetrics.map((item) => {
+										const { key, label, Icon } = item;
+										const fullLabel = "fullLabel" in item ? item.fullLabel : label;
+										const value = metrics[key];
+										return (
+											<div
+												key={key}
+												title={`${fullLabel}: ${value.toLocaleString()}`}
+												className="flex min-w-0 flex-col gap-0.5 rounded-basalt-sm bg-basalt-muted/65 px-2 py-1.5"
+											>
+												<dt className="flex items-center gap-1 text-[10px] leading-none text-basalt-muted-foreground">
+													<Icon className="size-3 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+													<span className="truncate">{label}</span>
+												</dt>
+												<dd className="text-xs font-semibold leading-tight text-basalt-foreground tabular-nums">
+													{formatCount(value)}
+												</dd>
+											</div>
+										);
+									})}
+								</dl>
+							)}
+
+							{hasTopPanel && (hasCopyOrNav || onRemove) && <DropdownMenuSeparator />}
+
+							{hasCopyOrNav && (
+								<DropdownMenuGroup>
+									{copyText && (
+										<DropdownMenuItem
+											onSelect={() => void copyWithToast(copyText, "Post text copied")}
+										>
+											<Copy
+												className="size-basalt-icon shrink-0 text-basalt-muted-foreground"
+												strokeWidth={1.5}
+												aria-hidden="true"
+											/>
+											<span>Copy post text</span>
+										</DropdownMenuItem>
+									)}
+									{url && (
+										<DropdownMenuItem onSelect={() => void copyWithToast(url, "Link copied")}>
+											<Link2
+												className="size-basalt-icon shrink-0 text-basalt-muted-foreground"
+												strokeWidth={1.5}
+												aria-hidden="true"
+											/>
+											<span>Copy link</span>
+										</DropdownMenuItem>
+									)}
+									{hasAuthorLink && details?.authorUrl && details?.authorHandle && (
+										<DropdownMenuItem asChild>
+											<a
+												href={details.authorUrl}
+												target="_blank"
+												rel="noopener noreferrer"
+												className="flex items-center"
+											>
+												<UserRound
+													className="size-basalt-icon shrink-0 text-basalt-muted-foreground"
+													strokeWidth={1.5}
+													aria-hidden="true"
+												/>
+												<span className="min-w-0 flex-1 truncate">@{details.authorHandle}</span>
+												<ArrowUpRight
+													className="ms-auto size-3.5 shrink-0 text-basalt-muted-foreground"
+													strokeWidth={1.5}
+													aria-hidden="true"
+												/>
+											</a>
+										</DropdownMenuItem>
+									)}
+								</DropdownMenuGroup>
+							)}
+
+							{onRemove && (
+								<>
+									{hasCopyOrNav && <DropdownMenuSeparator />}
+									<DropdownMenuItem variant="destructive" onSelect={onRemove}>
+										<Trash2
+											className="size-basalt-icon shrink-0"
+											strokeWidth={1.5}
+											aria-hidden="true"
+										/>
+										<span>Remove post</span>
+									</DropdownMenuItem>
+								</>
+							)}
+						</DropdownMenuContent>
+					</DropdownMenu>
 				)}
 			</div>
 		</div>

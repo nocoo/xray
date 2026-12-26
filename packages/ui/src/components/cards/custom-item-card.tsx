@@ -94,6 +94,10 @@ export function CustomItemCard({
 				showInsight={isTranslated && Boolean(actions.summaryText)}
 				insightText={actions.summaryText}
 				url={url}
+				details={{
+					createdAt,
+					copyText: title ? `${title}\n\n${displayBody}` : displayBody,
+				}}
 				translation={translationControl}
 				save={saveControl}
 				onOpenDetail={openDetail}
