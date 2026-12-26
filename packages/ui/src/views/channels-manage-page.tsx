@@ -196,7 +196,7 @@ export function ChannelsManagePage() {
 				{!creating && state.error && <Banner tone="danger" size="sm" description={state.error} />}
 				<StatsRow
 					columns={3}
-					gridClassName="grid-cols-3 gap-2 sm:gap-3"
+					gridClassName="grid-cols-3"
 					loading={state.catalogLoading && !state.channels.length}
 					items={[
 						{ label: "Channels", value: state.channels.length, icon: Radio },
@@ -211,7 +211,6 @@ export function ChannelsManagePage() {
 							icon: KeyRound,
 						},
 					]}
-					cardClassName="[&_[data-slot=stat-card-heading]]:gap-2 sm:[&_[data-slot=stat-card-value]]:text-4xl"
 				/>
 				<DialogContent size="lg" disablePointerDismissal aria-describedby={undefined}>
 					<DialogHeader>

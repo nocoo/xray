@@ -152,7 +152,7 @@ export function TokensPage() {
 			/>
 			<StatsRow
 				columns={3}
-				gridClassName="grid-cols-3 sm:grid-cols-3"
+				gridClassName="grid-cols-3"
 				loading={state.loading && !state.tokens.length}
 				items={sections.map((section) => ({
 					label: section.label,
@@ -160,7 +160,6 @@ export function TokensPage() {
 					icon: section.icon,
 					iconColor: `hidden xl:block ${section.tone}`,
 				}))}
-				cardClassName="max-sm:[&_[data-slot=stat-card-heading]]:min-h-basalt-control-lg"
 			/>
 			{state.error && !creating && !editing && !revoking && (
 				<Banner role="alert" tone="danger" size="sm" description={state.error} />

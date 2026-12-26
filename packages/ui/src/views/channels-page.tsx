@@ -447,7 +447,6 @@ export function ChannelsPage() {
 											<Button
 												variant="outline"
 												size="icon"
-												className="aria-pressed:border-basalt-primary aria-pressed:text-basalt-primary"
 												aria-label="Use sans-serif font"
 												aria-pressed={preferences.sans}
 												onClick={() =>
@@ -489,7 +488,6 @@ export function ChannelsPage() {
 											<Button
 												variant="outline"
 												size="icon"
-												className="aria-pressed:border-basalt-primary aria-pressed:text-basalt-primary"
 												aria-label="Use full reading width"
 												aria-pressed={preferences.fullWidth}
 												onClick={() =>
@@ -540,150 +538,142 @@ export function ChannelsPage() {
 				</p>
 			)}
 
-			<div
-				className="channel-panes"
-				data-reading={reading}
-				data-has-links={hasLinks && !stackedLinks}
-			>
-				<LayerCard
-					outlined
-					padding="none"
-					className="channel-list-column channel-side-panel rounded-none ring-0 md:rounded-basalt-lg md:ring-1"
-				>
-					<div className="channel-panel-heading">
-						<h2 className="inline-flex items-center gap-2 text-sm font-semibold">
-							<ListFilter className="h-4 w-4 text-basalt-muted-foreground" aria-hidden="true" />
-							Reports
-						</h2>
-						<div className="flex items-center gap-2">
-							<ActionTooltip label="Mark all channel articles as read">
-								<Button
-									variant="outline"
-									size="icon"
-									aria-label="Mark all channel articles as read"
-									disabled={!channel?.hasUnread || listLoading || state.busy || editing || deleting}
-									onClick={() => void vm.markAllRead(channelId)}
-								>
-									<CheckCheck className="h-4 w-4" aria-hidden="true" />
-								</Button>
-							</ActionTooltip>
-							<ActionTooltip label="Refresh articles">
-								<Button
-									variant="outline"
-									size="icon"
-									aria-label="Refresh articles"
-									disabled={
-										listLoading || state.catalogLoading || state.busy || editing || deleting
-									}
-									onClick={() => void vm.refreshReports(channelId)}
-								>
-									<RefreshCw className="h-4 w-4" aria-hidden="true" />
-								</Button>
-							</ActionTooltip>
-							<Badge className="h-6 min-w-7 justify-center border-basalt-border/40 px-2 py-0 tabular-nums text-basalt-muted-foreground">
-								{matchingList ? state.items.length : 0}
-								{matchingList && state.nextCursor !== null ? "+" : ""}
-								<span className="sr-only"> reports loaded</span>
-							</Badge>
+			{(() => {
+				const listPaneContent = (
+					<>
+						<div className="channel-panel-heading">
+							<h2 className="inline-flex items-center gap-2 text-sm font-semibold">
+								<ListFilter className="h-4 w-4 text-basalt-muted-foreground" aria-hidden="true" />
+								Reports
+							</h2>
+							<div className="flex items-center gap-2">
+								<ActionTooltip label="Mark all channel articles as read">
+									<Button
+										variant="outline"
+										size="icon"
+										aria-label="Mark all channel articles as read"
+										disabled={
+											!channel?.hasUnread || listLoading || state.busy || editing || deleting
+										}
+										onClick={() => void vm.markAllRead(channelId)}
+									>
+										<CheckCheck className="h-4 w-4" aria-hidden="true" />
+									</Button>
+								</ActionTooltip>
+								<ActionTooltip label="Refresh articles">
+									<Button
+										variant="outline"
+										size="icon"
+										aria-label="Refresh articles"
+										disabled={
+											listLoading || state.catalogLoading || state.busy || editing || deleting
+										}
+										onClick={() => void vm.refreshReports(channelId)}
+									>
+										<RefreshCw className="h-4 w-4" aria-hidden="true" />
+									</Button>
+								</ActionTooltip>
+								<Badge className="h-6 min-w-7 justify-center border-basalt-border/40 px-2 py-0 tabular-nums text-basalt-muted-foreground">
+									{matchingList ? state.items.length : 0}
+									{matchingList && state.nextCursor !== null ? "+" : ""}
+									<span className="sr-only"> reports loaded</span>
+								</Badge>
+							</div>
 						</div>
-					</div>
-					<ArticleFiltersBar
-						key={channelId}
-						filterQuery={filterQuery}
-						disabled={editing || deleting || state.busy}
-						onApply={(next) => {
-							setMobileList(true);
-							void navigate(articlePath(channelId, 0, next));
-						}}
-					/>
-					<section
-						className="channel-list"
-						ref={list}
-						aria-label="Articles"
-						aria-busy={listLoading}
-						tabIndex={-1}
-					>
-						{(matchingList ? state.items : []).map((item) => (
-							<Button
-								key={item.id}
-								ref={item.id === articleId ? selectedButton : undefined}
-								variant="ghost"
-								className="channel-list-item"
-								disabled={editing || deleting || state.busy}
-								aria-current={item.id === articleId ? "true" : undefined}
-								onClick={() => select(item.id)}
-							>
-								<span className="flex w-full min-w-0 flex-col gap-1 text-left">
-									<span className="flex items-center gap-1.5 text-xs text-basalt-muted-foreground">
-										<CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-										<span className="min-w-0 flex-1 truncate">
-											{item.reportDate} · {item.sourceLabel}
+						<ArticleFiltersBar
+							key={channelId}
+							filterQuery={filterQuery}
+							disabled={editing || deleting || state.busy}
+							onApply={(next) => {
+								setMobileList(true);
+								void navigate(articlePath(channelId, 0, next));
+							}}
+						/>
+						<section
+							className="channel-list"
+							ref={list}
+							aria-label="Articles"
+							aria-busy={listLoading}
+							tabIndex={-1}
+						>
+							{(matchingList ? state.items : []).map((item) => (
+								<Button
+									key={item.id}
+									ref={item.id === articleId ? selectedButton : undefined}
+									variant="ghost"
+									className="channel-list-item"
+									disabled={editing || deleting || state.busy}
+									aria-current={item.id === articleId ? "true" : undefined}
+									onClick={() => select(item.id)}
+								>
+									<span className="flex w-full min-w-0 flex-col gap-1 text-left">
+										<span className="flex items-center gap-1.5 text-xs text-basalt-muted-foreground">
+											<CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+											<span className="min-w-0 flex-1 truncate">
+												{item.reportDate} · {item.sourceLabel}
+											</span>
+											{!item.isRead && <UnreadDot />}
 										</span>
-										{!item.isRead && <UnreadDot />}
+										<span className="whitespace-normal font-medium">{item.title}</span>
+										{item.summary && (
+											<span className="line-clamp-2 whitespace-normal text-sm font-normal text-basalt-muted-foreground">
+												{item.summary}
+											</span>
+										)}
 									</span>
-									<span className="whitespace-normal font-medium">{item.title}</span>
-									{item.summary && (
-										<span className="line-clamp-2 whitespace-normal text-sm font-normal text-basalt-muted-foreground">
-											{item.summary}
-										</span>
-									)}
-								</span>
-							</Button>
-						))}
-						{listLoading && (!matchingList || !state.items.length) && (
-							<RowsSkeleton label="Loading reports" />
-						)}
-						{!listLoading && state.items.length === 0 && (
-							<LayerCard.Empty
-								className="channel-empty"
-								role="status"
-								icon={
-									state.error ? (
-										<TriangleAlert aria-hidden="true" />
-									) : filterQuery ? (
-										<SearchX aria-hidden="true" />
-									) : (
-										<Inbox aria-hidden="true" />
-									)
-								}
-								title={
-									state.error
-										? "Reports unavailable"
-										: filterQuery
-											? "No matching reports"
-											: "No reports yet"
-								}
-								action={
-									state.error ? (
-										<Button
-											variant="outline"
-											size="sm"
-											onClick={() => void vm.loadArticles(channelId, filterQuery)}
-										>
-											Retry reports
-										</Button>
-									) : undefined
-								}
-							/>
-						)}
-						{matchingList && state.nextCursor !== null && (
-							<Button
-								variant="ghost"
-								disabled={state.loading}
-								className="m-2"
-								onClick={() => void vm.loadArticles(channelId, filterQuery, true)}
-							>
-								Load more
-							</Button>
-						)}
-					</section>
-				</LayerCard>
-				<LayerCard
-					outlined
-					padding="none"
-					className="channel-reading-panel rounded-none ring-0 md:rounded-basalt-lg md:ring-1"
-				>
-					<LayerCard.Well className="channel-detail bg-basalt-bright! p-0">
+								</Button>
+							))}
+							{listLoading && (!matchingList || !state.items.length) && (
+								<RowsSkeleton label="Loading reports" />
+							)}
+							{!listLoading && state.items.length === 0 && (
+								<LayerCard.Empty
+									className="channel-empty"
+									role="status"
+									icon={
+										state.error ? (
+											<TriangleAlert aria-hidden="true" />
+										) : filterQuery ? (
+											<SearchX aria-hidden="true" />
+										) : (
+											<Inbox aria-hidden="true" />
+										)
+									}
+									title={
+										state.error
+											? "Reports unavailable"
+											: filterQuery
+												? "No matching reports"
+												: "No reports yet"
+									}
+									action={
+										state.error ? (
+											<Button
+												variant="outline"
+												size="sm"
+												onClick={() => void vm.loadArticles(channelId, filterQuery)}
+											>
+												Retry reports
+											</Button>
+										) : undefined
+									}
+								/>
+							)}
+							{matchingList && state.nextCursor !== null && (
+								<Button
+									variant="ghost"
+									disabled={state.loading}
+									className="m-2"
+									onClick={() => void vm.loadArticles(channelId, filterQuery, true)}
+								>
+									Load more
+								</Button>
+							)}
+						</section>
+					</>
+				);
+				const readingPaneContent = (
+					<div className="channel-detail">
 						<div
 							ref={documentRef}
 							role="document"
@@ -770,10 +760,32 @@ export function ChannelsPage() {
 							)}
 							{stackedLinks && linksPanel}
 						</div>
-					</LayerCard.Well>
-				</LayerCard>
-				{!stackedLinks && linksPanel}
-			</div>
+					</div>
+				);
+				return (
+					<div
+						className="channel-panes"
+						data-reading={reading}
+						data-has-links={hasLinks && !stackedLinks}
+					>
+						{isMobile ? (
+							<div className="channel-list-column channel-side-panel">{listPaneContent}</div>
+						) : (
+							<LayerCard outlined padding="none" className="channel-list-column channel-side-panel">
+								{listPaneContent}
+							</LayerCard>
+						)}
+						{isMobile ? (
+							<div className="channel-reading-panel">{readingPaneContent}</div>
+						) : (
+							<LayerCard outlined padding="none" className="channel-reading-panel">
+								{readingPaneContent}
+							</LayerCard>
+						)}
+						{!stackedLinks && linksPanel}
+					</div>
+				);
+			})()}
 			{article && (
 				<>
 					<Dialog

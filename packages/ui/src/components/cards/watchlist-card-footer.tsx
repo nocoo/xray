@@ -99,11 +99,9 @@ export function WatchlistCardFooter({
 					<Button
 						variant="ghost"
 						size="icon-sm"
-						className={cn(
-							toolClass,
-							showing === "translated" && "bg-basalt-accent text-basalt-accent-foreground",
-						)}
+						className={toolClass}
 						aria-label={translateLabel}
+						aria-pressed={showing === "translated"}
 						title={translateLabel}
 						loading={translation.loading}
 						icon={<TranslationIcon aria-hidden="true" />}

@@ -87,7 +87,7 @@ export function WatchlistsPage() {
 					const color = getAvatarColor(wl.name);
 					return (
 						<Link key={wl.id} to={`/watchlist/${wl.id}`} className="group">
-							<LayerCard className="animate-fade-up transition-colors hover:bg-basalt-accent/50">
+							<LayerCard className="animate-fade-up">
 								<div className="flex items-center gap-3">
 									<div
 										className={cn("flex h-10 w-10 items-center justify-center rounded-lg", color)}
@@ -95,7 +95,9 @@ export function WatchlistsPage() {
 										<WlIcon className="h-5 w-5 text-white" strokeWidth={1.5} />
 									</div>
 									<div className="min-w-0 flex-1">
-										<h3 className="truncate text-sm font-medium">{wl.name}</h3>
+										<h3 className="truncate text-sm font-medium group-hover:underline">
+											{wl.name}
+										</h3>
 										{wl.description && (
 											<p className="truncate text-xs text-basalt-muted-foreground">
 												{wl.description}

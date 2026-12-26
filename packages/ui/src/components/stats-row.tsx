@@ -1,8 +1,6 @@
 import { StatCard, StatGrid } from "@nocoo/basalt/components/stat-card";
 import type { LucideIcon } from "@nocoo/basalt/icons";
 
-import { cn } from "@/lib/utils";
-
 export type StatRowItem = {
 	label: string;
 	value: string | number;
@@ -28,24 +26,33 @@ export function StatsRow({
 }) {
 	return (
 		<StatGrid columns={columns} className={gridClassName}>
-			{items.map((stat) => (
-				<StatCard
-					key={stat.label}
-					label={stat.label}
-					value={stat.value}
-					subtitle={stat.subtitle}
-					loading={loading}
-					icon={<stat.icon aria-hidden="true" strokeWidth={1.5} />}
-					iconColor={stat.iconColor ?? defaultIconColor}
-					className={cn(
-						"max-sm:p-3 max-sm:[&_[data-slot=stat-card-heading]_p]:text-xs",
-						typeof stat.value === "string"
-							? "[&_[data-slot=stat-card-value]]:text-base"
-							: "max-sm:[&_[data-slot=stat-card-value]]:text-2xl",
-						cardClassName,
-					)}
-				/>
-			))}
+			{items.map((stat) => {
+				const isStringValue = typeof stat.value === "string";
+				return (
+					<StatCard
+						key={stat.label}
+						label={stat.label}
+						value={isStringValue ? undefined : stat.value}
+						status={
+							isStringValue && !loading ? (
+								<p className="text-basalt-base font-semibold tabular-nums text-basalt-foreground">
+									{stat.value}
+								</p>
+							) : undefined
+						}
+						ariaLabel={
+							isStringValue && !loading
+								? [stat.label, stat.value, stat.subtitle].filter(Boolean).join(" ")
+								: undefined
+						}
+						subtitle={stat.subtitle}
+						loading={loading}
+						icon={<stat.icon aria-hidden="true" strokeWidth={1.5} />}
+						iconColor={stat.iconColor ?? defaultIconColor}
+						className={cardClassName}
+					/>
+				);
+			})}
 		</StatGrid>
 	);
 }

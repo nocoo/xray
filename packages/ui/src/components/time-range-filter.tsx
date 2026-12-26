@@ -19,8 +19,7 @@ export function TimeRangeFilter({
 }) {
 	return (
 		<SegmentControl
-			legend="Time range"
-			className="[&>legend]:sr-only"
+			aria-label="Time range"
 			value={value}
 			onValueChange={(next) => onChange(next as TimeRangeValue)}
 			allOption={{ value: "all", label: "All" }}

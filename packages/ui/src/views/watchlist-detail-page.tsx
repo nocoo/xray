@@ -276,7 +276,6 @@ export function WatchlistDetailPage() {
 								<Button
 									variant="outline"
 									size="icon"
-									className="focus-visible:ring-offset-0"
 									type="button"
 									onClick={toggleActivity}
 									title="Activity / ingest logs"
@@ -288,7 +287,6 @@ export function WatchlistDetailPage() {
 								<Button
 									variant="outline"
 									size="icon"
-									className="focus-visible:ring-offset-0"
 									type="button"
 									onClick={() =>
 										setPanel((current) => (current === "settings" ? null : "settings"))
@@ -314,15 +312,12 @@ export function WatchlistDetailPage() {
 						}
 						filters={
 							<div className="flex w-full flex-wrap items-center justify-between gap-basalt-space-lg">
-								<TabsList
-									aria-label="Watchlist view"
-									className="h-basalt-control shrink-0 flex-nowrap [&_[role=tab]]:h-full [&_[role=tab]]:gap-1.5 [&_[role=tab]]:py-0"
-								>
-									<TabsTrigger value="members">
+								<TabsList aria-label="Watchlist view" className="shrink-0 flex-nowrap">
+									<TabsTrigger value="members" className="gap-basalt-control-gap">
 										<Users className="size-4" strokeWidth={1.5} aria-hidden="true" />
 										Members ({s.members.length})
 									</TabsTrigger>
-									<TabsTrigger value="posts">
+									<TabsTrigger value="posts" className="gap-basalt-control-gap">
 										<ScrollText className="size-4" strokeWidth={1.5} aria-hidden="true" />
 										Posts ({s.items.length})
 									</TabsTrigger>
@@ -495,10 +490,7 @@ export function WatchlistDetailPage() {
 										aria-hidden
 									>
 										{s.loadingMore ? (
-											<Skeleton
-												className="h-3 dark:bg-basalt-muted-foreground/15"
-												style={{ width: "calc(var(--spacing) * 32)" }}
-											/>
+											<Skeleton className="h-3" style={{ width: "calc(var(--spacing) * 32)" }} />
 										) : null}
 									</div>
 								) : (

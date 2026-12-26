@@ -163,12 +163,8 @@ export function GroupsPage() {
 						<li key={g.id}>
 							<LayerCard
 								padding="none"
-								className={cn(
-									"group relative animate-fade-up transition-[background-color,box-shadow]",
-									selected
-										? "bg-basalt-primary/[0.06] ring-2 ring-basalt-primary dark:bg-basalt-primary/[0.12]"
-										: "hover:bg-basalt-accent/50",
-								)}
+								outlined={selected}
+								className="group relative animate-fade-up"
 							>
 								<button
 									type="button"

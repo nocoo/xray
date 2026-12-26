@@ -122,7 +122,7 @@ export function TagsSettings() {
 					}
 				/>
 			)}
-			<LayerCard padding="none" className="bg-basalt-secondary">
+			<LayerCard>
 				<LayerCard.Header className="flex-col gap-3">
 					<div className="grid w-full min-w-0 grid-cols-1 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
 						<div className="relative min-w-0">
@@ -167,15 +167,12 @@ export function TagsSettings() {
 									aria-pressed={color === item}
 									disabled={state.loading}
 									onClick={() => setColor(color === item ? "all" : item)}
-									className={`h-auto min-w-0 flex-col gap-1 rounded-basalt-md px-2 py-2 sm:flex-row sm:gap-2 ${color === item ? "bg-basalt-accent ring-1 ring-basalt-ring" : "hover:bg-basalt-accent"}`}
+									className="h-auto min-w-0 flex-col gap-1 px-2 py-2 sm:flex-row sm:gap-2"
 								>
 									<TagBadge name={TAG_COLORS[item].label} color={item} size="sm" />
 									<div className="text-sm font-semibold tabular-nums text-basalt-foreground">
 										{initialLoading ? (
-											<Skeleton
-												className="h-4 dark:bg-basalt-muted-foreground/15"
-												style={{ width: "calc(var(--spacing) * 4)" }}
-											/>
+											<Skeleton className="h-4" style={{ width: "calc(var(--spacing) * 4)" }} />
 										) : (
 											count
 										)}
@@ -188,10 +185,7 @@ export function TagsSettings() {
 					<div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
 						<div role="status" className="text-sm text-basalt-muted-foreground">
 							{initialLoading ? (
-								<Skeleton
-									className="h-4 dark:bg-basalt-muted-foreground/15"
-									style={{ width: "calc(var(--spacing) * 24)" }}
-								/>
+								<Skeleton className="h-4" style={{ width: "calc(var(--spacing) * 24)" }} />
 							) : (
 								<>
 									<span className="font-medium text-basalt-foreground">

@@ -42,15 +42,12 @@ function LinkCard({ link, vm }: { link: ArticleLinkState; vm: ArticleLinksVm }) 
 	}, [link.url, vm]);
 	return (
 		<li ref={element} className="min-w-0">
-			<LayerCard
-				padding="none"
-				className="block rounded-basalt-lg bg-basalt-card p-0 text-basalt-foreground ring-1 ring-basalt-border/40"
-			>
+			<LayerCard padding="none">
 				<a
 					href={link.url}
 					target="_blank"
 					rel="noopener noreferrer"
-					className="group block min-w-0 rounded-basalt-lg outline-none transition-colors hover:bg-basalt-secondary/80 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-basalt-ring"
+					className="basalt-focus basalt-focus-inset group block min-w-0 rounded-basalt-inherit transition-colors hover:bg-basalt-hover"
 					aria-label={`${title} (opens in a new tab)`}
 				>
 					<div className="space-y-2 p-4">
@@ -128,7 +125,7 @@ export function ArticleLinksPanel({
 				<LayerCard
 					outlined
 					padding="none"
-					className="channel-related-links channel-side-panel ring-inset"
+					className="channel-related-links channel-side-panel"
 					role="complementary"
 					aria-label="Related article links"
 				>

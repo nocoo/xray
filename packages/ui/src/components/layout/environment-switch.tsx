@@ -12,8 +12,7 @@ export function EnvironmentSwitch() {
 	return (
 		<>
 			<SegmentControl
-				legend="Environment"
-				className="[&>legend]:sr-only [&_[data-slot=segment-control-viewport]]:overflow-visible"
+				aria-label="Environment"
 				value={environment.mode ?? ""}
 				disabled={busy}
 				onValueChange={async (mode) => {

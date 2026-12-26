@@ -2,8 +2,6 @@ import { LayerCard } from "@nocoo/basalt";
 import { Skeleton } from "@nocoo/basalt/components/skeleton";
 import type { ReactNode } from "react";
 
-import { cn } from "@/lib/utils";
-
 export function LoadingSkeleton({
 	label,
 	className,
@@ -16,10 +14,7 @@ export function LoadingSkeleton({
 	return (
 		<div role="status" aria-label={label}>
 			<span className="sr-only">{label}</span>
-			<div
-				aria-hidden="true"
-				className={cn("dark:[&_.bg-basalt-muted]:bg-basalt-muted-foreground/15", className)}
-			>
+			<div aria-hidden="true" className={className}>
 				{children}
 			</div>
 		</div>
