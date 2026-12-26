@@ -107,11 +107,11 @@ export function CreateEntityDialog({
 						<div className="mb-1 flex items-center gap-3">
 							<div
 								className={cn(
-									"flex h-10 w-10 items-center justify-center rounded-lg",
+									"flex h-10 w-10 items-center justify-center rounded-basalt-md",
 									getAvatarColor(name || kind),
 								)}
 							>
-								<PreviewIcon className="h-5 w-5 text-white" strokeWidth={2} />
+								<PreviewIcon className="h-5 w-5" strokeWidth={2} />
 							</div>
 							<DialogTitle>{cfg.title}</DialogTitle>
 						</div>

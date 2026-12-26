@@ -179,14 +179,14 @@ export function PostCardShell({
 			)}
 
 			{showInsight && insightText && (
-				<LayerCard.Body className="relative px-4 py-3">
+				<LayerCard.Body className="relative">
 					<div className="flex gap-2">
-						<MessageSquareQuote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-500 dark:text-violet-400" />
+						<MessageSquareQuote className="mt-1 h-3.5 w-3.5 shrink-0 text-basalt-tag-violet-foreground" />
 						<div className="min-w-0 flex-1">
-							<span className="text-xs font-semibold tracking-wider text-violet-600/80 uppercase dark:text-violet-400/80">
+							<span className="text-xs font-semibold tracking-wider text-basalt-tag-violet-foreground uppercase">
 								AI Insight
 							</span>
-							<p className="mt-0.5 text-sm leading-relaxed text-basalt-foreground/80">
+							<p className="mt-1 text-sm leading-relaxed text-basalt-foreground/80">
 								{insightText}
 							</p>
 						</div>

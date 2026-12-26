@@ -1,10 +1,11 @@
-import { Badge, Button } from "@nocoo/basalt";
+import { Button } from "@nocoo/basalt";
 import {
 	Collapsible,
 	CollapsibleContent,
 	CollapsibleTrigger,
 } from "@nocoo/basalt/components/collapsible";
 import { DataTable, type DataTableColumn } from "@nocoo/basalt/components/data-table";
+import { TagBadge } from "@nocoo/basalt/components/tag-badge";
 import {
 	Activity,
 	ArrowUpRight,
@@ -178,6 +179,7 @@ export function TokensTable({
 					: channel
 						? "bg-basalt-tag-rose text-basalt-tag-rose-foreground"
 						: "bg-basalt-tag-blue text-basalt-tag-blue-foreground";
+				const tagColor = query ? "teal" : channel ? "rose" : "blue";
 				return (
 					<div className="min-w-0 space-y-basalt-content-gap">
 						<div className="flex min-w-0 items-center gap-basalt-content-gap">
@@ -191,7 +193,7 @@ export function TokensTable({
 									{token.label}
 								</p>
 								<div className="mt-basalt-space-sm flex flex-wrap items-center gap-x-basalt-content-gap gap-y-basalt-space-sm">
-									<Badge className={tone}>{query ? "Read only" : "Write"}</Badge>
+									<TagBadge name={query ? "Read only" : "Write"} color={tagColor} size="sm" />
 									<code className="text-basalt-sm text-basalt-muted-foreground">
 										{token.tokenPrefix}...
 									</code>
@@ -253,7 +255,7 @@ export function TokensTable({
 					Access
 				</>
 			),
-			headerClassName: "hidden w-[32%] @min-[36rem]/tokens:table-cell @min-[60rem]/tokens:w-[24%]",
+			headerClassName: "hidden w-1/3 @min-[36rem]/tokens:table-cell @min-[60rem]/tokens:w-1/4",
 			cellClassName: "hidden @min-[36rem]/tokens:table-cell",
 			accessor: (token) => <TokenAccess token={token} sources={sources} />,
 		},
@@ -272,7 +274,7 @@ export function TokensTable({
 					Tags
 				</>
 			),
-			headerClassName: "hidden w-[18%] @min-[60rem]/tokens:table-cell",
+			headerClassName: "hidden w-1/5 @min-[60rem]/tokens:table-cell",
 			cellClassName: "hidden @min-[60rem]/tokens:table-cell",
 			accessor: assignment,
 		},
@@ -299,7 +301,7 @@ export function TokensTable({
 			header: "Actions",
 			sortable: false,
 			textAlign: "end",
-			headerClassName: "w-[7.25rem] sm:w-24",
+			headerClassName: "w-28 sm:w-24",
 			cellClassName: "align-top @min-[36rem]/tokens:align-middle",
 			accessor: (token) => (
 				<div className="flex justify-end gap-basalt-space-sm">

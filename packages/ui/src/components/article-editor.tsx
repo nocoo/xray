@@ -35,7 +35,7 @@ export function ArticleEditor({
 	);
 	return (
 		<form
-			className="mt-5 min-w-0 font-sans"
+			className="min-w-0 font-sans"
 			aria-label="Edit article"
 			onSubmit={(event) => {
 				event.preventDefault();

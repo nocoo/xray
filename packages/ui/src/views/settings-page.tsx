@@ -169,7 +169,7 @@ export function SettingsPage() {
 									</Button>
 								</div>
 								{(ai.testMsg || ai.error || ai.saved) && (
-									<div className="space-y-1.5 sm:col-span-2" role="status" aria-live="polite">
+									<div className="space-y-2 sm:col-span-2" role="status" aria-live="polite">
 										{ai.testMsg && (
 											<Banner
 												tone={ai.testOk === false ? "danger" : "neutral"}

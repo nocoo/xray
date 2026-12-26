@@ -38,7 +38,7 @@ const saveLabels = {
 } satisfies Record<ZhetoSaveState, string>;
 
 const toolClass =
-	"h-8 min-w-8 px-2 text-basalt-muted-foreground max-sm:min-h-basalt-touch max-sm:min-w-basalt-touch pointer-coarse:min-h-basalt-touch pointer-coarse:min-w-basalt-touch";
+	"text-basalt-muted-foreground max-sm:min-h-basalt-touch max-sm:min-w-basalt-touch pointer-coarse:min-h-basalt-touch pointer-coarse:min-w-basalt-touch";
 
 export function WatchlistCardFooter({
 	url,
@@ -66,11 +66,11 @@ export function WatchlistCardFooter({
 	const TranslationIcon = showing ? ArrowLeftRight : Languages;
 
 	return (
-		<LayerCard.Footer className="flex-nowrap items-center gap-2 px-2 py-1">
+		<LayerCard.Footer className="flex-nowrap items-center gap-2">
 			{metrics && (
 				<dl
 					aria-label="Key post statistics"
-					className="flex items-center gap-2.5 whitespace-nowrap text-xs text-basalt-muted-foreground tabular-nums"
+					className="flex items-center gap-3 whitespace-nowrap text-xs text-basalt-muted-foreground tabular-nums"
 				>
 					{summaryMetrics.map(({ key, label, Icon }) => (
 						<div key={key} className="flex items-center gap-1">
@@ -81,7 +81,7 @@ export function WatchlistCardFooter({
 					))}
 				</dl>
 			)}
-			<div className="ml-auto flex shrink-0 items-center gap-0.5">
+			<div className="ml-auto flex shrink-0 items-center gap-1">
 				{url && (
 					<Button asChild variant="ghost" size="icon-sm" className={toolClass}>
 						<a
@@ -128,7 +128,7 @@ export function WatchlistCardFooter({
 							className="w-56 p-2"
 						>
 							{metrics && (
-								<dl aria-label="Post statistics" className="grid gap-1 px-2 py-1.5 text-xs">
+								<dl aria-label="Post statistics" className="grid gap-1 px-2 py-2 text-xs">
 									{(Object.keys(metricLabels) as Array<keyof TweetMetrics>).map((key) => (
 										<div key={key} className="flex items-center justify-between gap-2">
 											<dt className="text-basalt-muted-foreground">{metricLabels[key]}</dt>

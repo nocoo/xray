@@ -217,7 +217,7 @@ export function ChannelsManagePage() {
 						<DialogTitle>New channel</DialogTitle>
 					</DialogHeader>
 					<form
-						className="mt-5 space-y-4"
+						className="space-y-4"
 						onSubmit={async (event) => {
 							event.preventDefault();
 							const channel = await vm.create(name, description);
@@ -270,8 +270,8 @@ export function ChannelsManagePage() {
 						</DialogFooter>
 					</form>
 				</DialogContent>
-				<LayerCard padding="none">
-					<LayerCard.Header className="flex flex-wrap items-center justify-between gap-3">
+				<LayerCard>
+					<LayerCard.Header className="flex-wrap">
 						<h2 className="flex items-center gap-2 text-base font-semibold">
 							<ListOrdered className="h-4 w-4 text-basalt-muted-foreground" aria-hidden="true" />
 							Your channels

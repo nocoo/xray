@@ -64,14 +64,14 @@ export function ArticleFiltersBar({
 				<div className="relative min-w-0 flex-1">
 					<Search
 						aria-hidden="true"
-						className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-basalt-muted-foreground"
+						className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-basalt-muted-foreground"
 					/>
 					<Input
 						aria-label="Search reports"
 						placeholder="Search reports…"
 						value={draft.query}
 						maxLength={200}
-						className="h-11 pl-8 pr-12 text-base md:h-basalt-control md:pr-8 md:text-sm"
+						className="h-11 pl-9 pr-12 text-base md:h-basalt-control md:pr-8 md:text-sm"
 						disabled={disabled}
 						onChange={(event) => setDraft({ ...draft, query: event.target.value })}
 					/>
@@ -79,7 +79,7 @@ export function ArticleFiltersBar({
 						type="submit"
 						variant="ghost"
 						size="icon"
-						className="absolute right-0 top-0 h-11 w-11 md:right-0.5 md:top-1/2 md:h-basalt-control-inset md:w-basalt-control-inset md:-translate-y-1/2"
+						className="absolute right-0 top-0 h-11 w-11 md:right-1 md:top-1/2 md:h-basalt-control-inset md:w-basalt-control-inset md:-translate-y-1/2"
 						aria-label="Apply keyword search"
 						disabled={disabled}
 					>
@@ -104,7 +104,7 @@ export function ArticleFiltersBar({
 						>
 							<SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
 							{count > 0 && (
-								<span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-basalt-primary px-1 text-xs text-basalt-primary-foreground">
+								<span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-basalt-full bg-basalt-primary px-1 text-xs text-basalt-primary-foreground">
 									{count}
 								</span>
 							)}
@@ -140,7 +140,7 @@ export function ArticleFiltersBar({
 							</Field>
 							<div className="space-y-2">
 								<div className="flex items-center justify-between text-sm">
-									<span className="inline-flex items-center gap-1.5 font-medium">
+									<span className="inline-flex items-center gap-2 font-medium">
 										<Tags className="h-4 w-4 text-basalt-muted-foreground" aria-hidden="true" />
 										Tags
 									</span>
@@ -177,7 +177,7 @@ export function ArticleFiltersBar({
 												<label
 													key={tag.id}
 													htmlFor={`${id}-tag-${tag.id}`}
-													className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1 py-2 hover:bg-basalt-accent"
+													className="flex min-w-0 cursor-pointer items-center gap-2 rounded-basalt-sm px-1 py-2 hover:bg-basalt-hover"
 												>
 													<Checkbox
 														id={`${id}-tag-${tag.id}`}
@@ -232,7 +232,7 @@ export function ArticleFiltersBar({
 					<Button
 						variant="ghost"
 						size="sm"
-						className="h-11 gap-1 px-2 text-sm md:h-6 md:px-1 md:text-xs"
+						className="max-md:min-h-basalt-touch"
 						disabled={disabled}
 						onClick={() => onApply("")}
 					>

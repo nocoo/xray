@@ -162,7 +162,7 @@ export function MemberDialog(props: MemberDialogProps) {
 				<form onSubmit={(e) => void submit(e)} className="grid gap-5">
 					<DialogHeader>
 						<div className="mb-1 flex items-center gap-3">
-							<div className="flex h-10 w-10 items-center justify-center rounded-lg bg-basalt-primary/15 text-basalt-primary">
+							<div className="flex h-10 w-10 items-center justify-center rounded-basalt-md bg-basalt-primary/15 text-basalt-primary">
 								<HeaderIcon className="h-5 w-5" strokeWidth={2} />
 							</div>
 							<div>

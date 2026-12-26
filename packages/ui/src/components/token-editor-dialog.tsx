@@ -108,7 +108,7 @@ export function TokenEditorDialog({
 					)}
 				</DialogHeader>
 				{state.secret ? (
-					<div className="mt-basalt-layout space-y-basalt-layout">
+					<div className="space-y-basalt-layout">
 						<Field label="API key" htmlFor="new-token-secret">
 							<Input
 								id="new-token-secret"
@@ -126,7 +126,7 @@ export function TokenEditorDialog({
 					</div>
 				) : (
 					<form
-						className="mt-basalt-layout space-y-basalt-layout"
+						className="space-y-basalt-layout"
 						onSubmit={async (event) => {
 							event.preventDefault();
 							if (invalidAccess || (kind === "channel" && !selectedChannel)) return;

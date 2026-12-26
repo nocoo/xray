@@ -100,11 +100,11 @@ function EntityNavItem({
 		<SidebarItem href={href} active={active} data-nav-label={name}>
 			<div
 				className={cn(
-					"flex h-5 w-5 shrink-0 items-center justify-center rounded",
+					"flex h-5 w-5 shrink-0 items-center justify-center rounded-basalt-xs",
 					getAvatarColor(name),
 				)}
 			>
-				<Icon className="h-3 w-3 text-white" strokeWidth={2} />
+				<Icon className="h-3 w-3" strokeWidth={2} />
 			</div>
 			<span className="flex-1 truncate text-left">{name}</span>
 			{unread && <UnreadDot />}
@@ -115,7 +115,7 @@ function EntityNavItem({
 function NewEntityItem({ label, onClick }: { label: string; onClick: () => void }) {
 	return (
 		<SidebarItem onClick={onClick} className="text-basalt-muted-foreground/70">
-			<div className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-dashed border-basalt-muted-foreground/30">
+			<div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-basalt-xs border border-dashed border-basalt-muted-foreground/30">
 				<Plus className="h-3 w-3" strokeWidth={2} />
 			</div>
 			<span className="flex-1 text-left">{label}</span>
@@ -145,9 +145,7 @@ export function Sidebar({
 	const avatar = (
 		<Avatar>
 			{user.image ? <AvatarImage src={user.image} alt={user.name} /> : null}
-			<AvatarFallback className={cn("text-white", getAvatarColor(user.name))}>
-				{user.initial}
-			</AvatarFallback>
+			<AvatarFallback className={getAvatarColor(user.name)}>{user.initial}</AvatarFallback>
 		</Avatar>
 	);
 

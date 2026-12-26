@@ -1,4 +1,4 @@
-import { Empty } from "@nocoo/basalt/components/empty";
+import { Badge, LayerCard } from "@nocoo/basalt";
 import {
 	Table,
 	TableBody,
@@ -10,7 +10,6 @@ import {
 
 import type { IngestLog } from "@/api/dashboard";
 import { RelativeTimestamp } from "@/components/relative-timestamp";
-import { cn } from "@/lib/utils";
 
 function Metric({
 	label,
@@ -22,27 +21,23 @@ function Metric({
 	tone: "ok" | "muted" | "bad";
 }) {
 	return (
-		<span
-			className={cn(
-				"inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums",
-				tone === "ok" && "bg-basalt-info-tint text-basalt-info",
-				tone === "muted" && "bg-basalt-muted text-basalt-muted-foreground",
-				tone === "bad" && "bg-basalt-danger-tint text-basalt-danger",
-			)}
+		<Badge
+			tone={tone === "ok" ? "info" : tone === "bad" ? "danger" : "neutral"}
+			className="tabular-nums"
 		>
 			{label} {value}
-		</span>
+		</Badge>
 	);
 }
 
 export function IngestTable({ logs }: { logs: IngestLog[] }) {
 	if (logs.length === 0) {
-		return <Empty className="py-8" title="No ingest activity yet." />;
+		return <LayerCard.Empty title="No ingest activity yet." />;
 	}
 
 	return (
 		<div className="overflow-x-auto">
-			<Table className="min-w-[640px]">
+			<Table className="min-w-160">
 				<TableHeader>
 					<TableRow>
 						<TableHead>Watchlist</TableHead>
@@ -68,7 +63,7 @@ export function IngestTable({ logs }: { logs: IngestLog[] }) {
 								)}
 							</TableCell>
 							<TableCell>
-								<div className="flex flex-wrap gap-1.5">
+								<div className="flex flex-wrap gap-2">
 									<Metric label="+" value={log.accepted} tone="ok" />
 									<Metric label="dup" value={log.deduped} tone="muted" />
 									<Metric label="rej" value={log.rejected} tone="bad" />

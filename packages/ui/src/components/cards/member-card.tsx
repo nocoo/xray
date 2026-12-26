@@ -76,7 +76,7 @@ export const MemberCard = memo(function MemberCard({
 			)}
 
 			<div className="min-w-0 flex-1 pr-6">
-				<div className="mb-1 flex flex-wrap items-center gap-1.5">
+				<div className="mb-1 flex flex-wrap items-center gap-2">
 					<SourceChip sourceType={member.sourceType} />
 				</div>
 
@@ -96,20 +96,20 @@ export const MemberCard = memo(function MemberCard({
 				{handleBlock}
 
 				{member.tags.length > 0 && (
-					<div className="mt-1.5">
+					<div className="mt-2">
 						<TagLabels tags={member.tags} />
 					</div>
 				)}
 
 				{member.note && (
-					<p className="mt-0.5 line-clamp-1 text-basalt-xs text-basalt-muted-foreground/70 italic">
+					<p className="mt-1 line-clamp-1 text-basalt-xs text-basalt-muted-foreground/70 italic">
 						{member.note}
 					</p>
 				)}
 			</div>
 
 			{(onEdit || onDelete) && (
-				<div className="absolute top-2 right-2 flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 max-sm:opacity-100">
+				<div className="absolute top-2 right-2 flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 max-sm:opacity-100">
 					{onEdit && (
 						<InlineAction aria-label={`Edit ${handleLabel}`} title="Edit" onClick={onEdit}>
 							<Pencil aria-hidden="true" className="h-3.5 w-3.5" />

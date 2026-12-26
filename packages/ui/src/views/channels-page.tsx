@@ -573,7 +573,7 @@ export function ChannelsPage() {
 										<RefreshCw className="h-4 w-4" aria-hidden="true" />
 									</Button>
 								</ActionTooltip>
-								<Badge className="h-6 min-w-7 justify-center border-basalt-border/40 px-2 py-0 tabular-nums text-basalt-muted-foreground">
+								<Badge variant="outline" className="tabular-nums">
 									{matchingList ? state.items.length : 0}
 									{matchingList && state.nextCursor !== null ? "+" : ""}
 									<span className="sr-only"> reports loaded</span>
@@ -607,7 +607,7 @@ export function ChannelsPage() {
 									onClick={() => select(item.id)}
 								>
 									<span className="flex w-full min-w-0 flex-col gap-1 text-left">
-										<span className="flex items-center gap-1.5 text-xs text-basalt-muted-foreground">
+										<span className="flex items-center gap-1 text-xs text-basalt-muted-foreground">
 											<CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
 											<span className="min-w-0 flex-1 truncate">
 												{item.reportDate} · {item.sourceLabel}
@@ -692,13 +692,13 @@ export function ChannelsPage() {
 										<h1 className="text-xl font-semibold leading-snug">{article.title}</h1>
 										<TagLabels tags={article.tags} />
 										<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-basalt-muted-foreground">
-											<span className="inline-flex items-center gap-1.5">
+											<span className="inline-flex items-center gap-1">
 												<CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
 												<time dateTime={article.reportDate} title="Report date">
 													{article.reportDate}
 												</time>
 											</span>
-											<span className="inline-flex items-center gap-1.5" title="Received">
+											<span className="inline-flex items-center gap-1" title="Received">
 												<Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
 												<span className="sr-only">Received</span>
 												<time dateTime={new Date(article.createdAtMs).toISOString()}>
@@ -706,13 +706,13 @@ export function ChannelsPage() {
 												</time>
 											</span>
 											{article.author && (
-												<span className="inline-flex items-center gap-1.5">
+												<span className="inline-flex items-center gap-1">
 													<UserRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
 													<span className="sr-only">Author:</span>
 													<span>{article.author}</span>
 												</span>
 											)}
-											<span className="inline-flex items-center gap-1.5">
+											<span className="inline-flex items-center gap-1">
 												<Bot className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
 												<span className="sr-only">Agent:</span>
 												<span>{article.sourceLabel}</span>
@@ -807,13 +807,7 @@ export function ChannelsPage() {
 								<DialogTitle>Edit article</DialogTitle>
 							</DialogHeader>
 							{state.error && (
-								<Banner
-									role="alert"
-									tone="danger"
-									size="sm"
-									className="mt-4"
-									description={state.error}
-								/>
+								<Banner role="alert" tone="danger" size="sm" description={state.error} />
 							)}
 							<ArticleEditor
 								key={article.id}

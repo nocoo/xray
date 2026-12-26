@@ -26,7 +26,7 @@ import { CopyTextButton } from "./copy-text-button";
 type Preferences = ReturnType<typeof readPreferences>;
 
 const actionClassName =
-	"min-h-11 w-full justify-start gap-3 border-0 px-3 text-left text-sm font-medium [&_svg]:stroke-[1.5]";
+	"min-h-11 w-full justify-start gap-3 px-3 text-left text-sm font-medium [&_svg]:stroke-[1.5]";
 
 export function MobileReaderActions({
 	channelId,
@@ -148,7 +148,7 @@ export function MobileReaderActions({
 					<div className="px-3 py-2">
 						<PopoverTitle className="text-sm font-semibold leading-5">Channel actions</PopoverTitle>
 					</div>
-					<div className="flex flex-col gap-0.5">
+					<div className="flex flex-col gap-1">
 						<CopyTextButton
 							text={text}
 							label="Copy full article"

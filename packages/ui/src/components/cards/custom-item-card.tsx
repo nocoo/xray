@@ -1,3 +1,4 @@
+import { Badge } from "@nocoo/basalt";
 import type { SourceType } from "@xray/shared";
 
 import { ExpandableText } from "@/components/expandable-text";
@@ -83,11 +84,7 @@ export function CustomItemCard({
 			onRemove={onRemove}
 		>
 			<div className="flex flex-wrap items-center gap-2 pr-16">
-				{producer && (
-					<span className="rounded-full bg-basalt-accent px-2 py-0.5 text-xs font-medium tracking-wide text-basalt-muted-foreground uppercase">
-						{producer}
-					</span>
-				)}
+				{producer && <Badge className="uppercase">{producer}</Badge>}
 				<span className="text-xs text-basalt-muted-foreground">
 					{formatTimeAgo(createdAt, "compact", nowMs)}
 				</span>

@@ -50,15 +50,14 @@ export function TagAssignment({
 	const id = useId();
 	const ids = tags.map((tag) => tag.id);
 	return (
-		<div className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm">
+		<div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
 			<TagLabels tags={tags} />
 			<Popover open={open} onOpenChange={setOpen}>
 				<PopoverTrigger asChild>
 					<Button
 						type="button"
-						size="sm"
+						size={tags.length ? "icon-sm" : "sm"}
 						variant="outline"
-						className={tags.length ? "h-7 w-7 shrink-0 p-0" : "h-7 gap-1 px-2 text-xs"}
 						aria-label={`Edit ${label} tags`}
 						onClick={() => vm.setState({ error: null })}
 					>
@@ -82,12 +81,7 @@ export function TagAssignment({
 							</PopoverDescription>
 						</div>
 						<PopoverClose asChild>
-							<Button
-								size="icon"
-								variant="ghost"
-								className="h-7 w-7 shrink-0"
-								aria-label="Close tag picker"
-							>
+							<Button size="icon-sm" variant="ghost" aria-label="Close tag picker">
 								<X className="h-4 w-4" aria-hidden="true" />
 							</Button>
 						</PopoverClose>
@@ -109,7 +103,7 @@ export function TagAssignment({
 									<label
 										htmlFor={`${id}-${tag.id}`}
 										key={tag.id}
-										className="flex min-w-0 cursor-pointer items-center gap-3 rounded-md px-2 py-2 hover:bg-basalt-accent"
+										className="flex min-w-0 cursor-pointer items-center gap-3 rounded-basalt-sm px-2 py-2 hover:bg-basalt-hover"
 									>
 										<Checkbox
 											id={`${id}-${tag.id}`}

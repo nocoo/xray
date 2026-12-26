@@ -61,7 +61,7 @@ export function ContentTrendChart({ activity }: { activity: ReturnType<Dashboard
 			}
 			dataAlternative={
 				<details className="mt-2">
-					<summary className="w-fit cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-basalt-ring">
+					<summary className="w-fit cursor-pointer rounded-basalt-xs focus-visible:outline-2 focus-visible:outline-basalt-ring">
 						View daily counts
 					</summary>
 					<div className="overflow-x-auto">

@@ -123,7 +123,7 @@ export function TagsSettings() {
 				/>
 			)}
 			<LayerCard>
-				<LayerCard.Header className="flex-col gap-3">
+				<LayerCard.Header className="flex-col items-start gap-3">
 					<div className="grid w-full min-w-0 grid-cols-1 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
 						<div className="relative min-w-0">
 							<Search
@@ -196,7 +196,7 @@ export function TagsSettings() {
 							)}
 						</div>
 						{filtering && (
-							<Button size="sm" variant="ghost" className="h-7 px-2" onClick={clearFilters}>
+							<Button size="sm" variant="ghost" onClick={clearFilters}>
 								<X className="h-3.5 w-3.5" aria-hidden="true" />
 								Clear filters
 							</Button>
@@ -204,72 +204,76 @@ export function TagsSettings() {
 					</div>
 				</LayerCard.Header>
 				{initialLoading ? (
-					<LoadingSkeleton
-						label="Loading tags"
-						className="grid grid-cols-1 gap-3 px-4 pb-4 lg:grid-cols-2"
-					>
-						{[1, 2, 3, 4, 5, 6, 7, 8].map((id) => (
-							<LayerCard.Well
-								key={id}
-								className="flex items-center justify-between gap-3 rounded-basalt-md p-3"
-							>
-								<Skeleton className="h-6 rounded-full" width="35%" />
-								<div className="flex shrink-0 gap-1">
-									<Skeleton
-										className="h-basalt-control-sm rounded-basalt-md max-sm:min-h-basalt-touch max-sm:min-w-basalt-touch"
-										style={{ width: "var(--basalt-size-control-sm)" }}
-									/>
-									<Skeleton
-										className="h-basalt-control-sm rounded-basalt-md max-sm:min-h-basalt-touch max-sm:min-w-basalt-touch"
-										style={{ width: "var(--basalt-size-control-sm)" }}
-									/>
-								</div>
-							</LayerCard.Well>
-						))}
-					</LoadingSkeleton>
+					<LayerCard.Body>
+						<LoadingSkeleton label="Loading tags" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+							{[1, 2, 3, 4, 5, 6, 7, 8].map((id) => (
+								<LayerCard
+									key={id}
+									padding="sm"
+									className="flex items-center justify-between gap-3"
+								>
+									<Skeleton className="h-6 rounded-basalt-full" width="35%" />
+									<div className="flex shrink-0 gap-1">
+										<Skeleton
+											className="h-basalt-control-sm rounded-basalt-md max-sm:min-h-basalt-touch max-sm:min-w-basalt-touch"
+											style={{ width: "var(--basalt-size-control-sm)" }}
+										/>
+										<Skeleton
+											className="h-basalt-control-sm rounded-basalt-md max-sm:min-h-basalt-touch max-sm:min-w-basalt-touch"
+											style={{ width: "var(--basalt-size-control-sm)" }}
+										/>
+									</div>
+								</LayerCard>
+							))}
+						</LoadingSkeleton>
+					</LayerCard.Body>
 				) : state.error && state.tags.length === 0 ? (
 					<LayerCard.Empty
-						className="py-8"
 						icon={<TagIcon className="h-6 w-6" aria-hidden="true" />}
 						title="Tags could not be loaded"
 					/>
 				) : filtered.length ? (
-					<ul aria-label="Tags" className="grid grid-cols-1 gap-3 px-4 pb-4 lg:grid-cols-2">
-						{filtered.map((tag) => (
-							<li key={tag.id} className="min-w-0">
-								<LayerCard.Well className="grid h-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-basalt-md p-3">
-									<div className="min-w-0 flex-1">
-										<TagBadge
-											name={tag.name.trim()}
-											title={tag.name}
-											className="inline-block truncate align-middle"
-										/>
-									</div>
-									<div className="flex shrink-0 items-center justify-end gap-1">
-										<InlineAction
-											aria-label={`Rename ${tag.name}`}
-											title="Rename tag"
-											onClick={(event) => edit(tag, event.currentTarget)}
-										>
-											<Pencil aria-hidden="true" />
-										</InlineAction>
-										<InlineAction
-											destructive
-											aria-label={`Delete ${tag.name}`}
-											title="Delete tag"
-											onClick={(event) => {
-												opener.current = event.currentTarget;
-												vm.setState({ error: null });
-												setDeleting(tag);
-											}}
-										>
-											<Trash2 aria-hidden="true" />
-										</InlineAction>
-									</div>
-								</LayerCard.Well>
-							</li>
-						))}
-					</ul>
+					<LayerCard.Body>
+						<ul aria-label="Tags" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+							{filtered.map((tag) => (
+								<li key={tag.id} className="min-w-0">
+									<LayerCard
+										padding="sm"
+										className="grid h-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3"
+									>
+										<div className="min-w-0 flex-1">
+											<TagBadge
+												name={tag.name.trim()}
+												title={tag.name}
+												className="inline-block truncate align-middle"
+											/>
+										</div>
+										<div className="flex shrink-0 items-center justify-end gap-1">
+											<InlineAction
+												aria-label={`Rename ${tag.name}`}
+												title="Rename tag"
+												onClick={(event) => edit(tag, event.currentTarget)}
+											>
+												<Pencil aria-hidden="true" />
+											</InlineAction>
+											<InlineAction
+												destructive
+												aria-label={`Delete ${tag.name}`}
+												title="Delete tag"
+												onClick={(event) => {
+													opener.current = event.currentTarget;
+													vm.setState({ error: null });
+													setDeleting(tag);
+												}}
+											>
+												<Trash2 aria-hidden="true" />
+											</InlineAction>
+										</div>
+									</LayerCard>
+								</li>
+							))}
+						</ul>
+					</LayerCard.Body>
 				) : (
 					<LayerCard.Empty
 						icon={<TagIcon className="h-6 w-6" aria-hidden="true" />}
@@ -311,7 +315,7 @@ export function TagsSettings() {
 						<DialogTitle>{editor === "new" ? "New tag" : "Rename tag"}</DialogTitle>
 					</DialogHeader>
 					<form
-						className="mt-5 space-y-4"
+						className="space-y-4"
 						onSubmit={async (event) => {
 							event.preventDefault();
 							if (!editor || state.busy) return;

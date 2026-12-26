@@ -39,10 +39,10 @@ export type LightboxMediaItem = {
 };
 
 const FLOATING_BUTTON =
-	"flex size-10 [@media(pointer:coarse)]:size-11 items-center justify-center rounded-full border border-white/15 bg-black/50 text-white/90 backdrop-blur-sm transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80";
+	"flex size-10 [@media(pointer:coarse)]:size-11 items-center justify-center rounded-basalt-full border border-white/15 bg-black/65 text-white/90 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80";
 
 const IMMERSIVE_SHELL =
-	"fixed inset-0 top-0 left-0 flex h-dvh w-screen max-h-none max-w-none translate-x-0 translate-y-0 flex-col overflow-hidden rounded-none border-0 bg-black/92 p-0 text-white shadow-none ring-0 backdrop-blur-md focus:outline-none sm:w-screen sm:max-w-none sm:p-0 basalt-focus";
+	"fixed inset-0 top-0 left-0 flex h-dvh w-screen max-h-none max-w-none translate-x-0 translate-y-0 flex-col overflow-hidden rounded-none border-0 p-0 text-white shadow-none ring-0 focus:outline-none sm:w-screen sm:max-w-none sm:p-0 basalt-focus";
 
 function VideoFallback({
 	poster,
@@ -64,7 +64,7 @@ function VideoFallback({
 				/>
 			) : null}
 			<div className="absolute inset-0 z-10 flex items-center justify-center p-4">
-				<div className="flex max-w-sm flex-col items-center gap-3 rounded-xl border border-white/15 bg-black/75 px-6 py-5 text-center backdrop-blur-sm">
+				<div className="flex max-w-sm flex-col items-center gap-3 rounded-basalt-lg border border-white/15 bg-black/80 px-6 py-5 text-center">
 					<p role="alert" className="text-sm text-white">
 						Unable to play this video inline.
 					</p>
@@ -142,7 +142,7 @@ function LightboxStageSlide({ slide }: { slide: LightboxSlide }) {
 	if (slide.kind === "image") {
 		if (failed) {
 			return (
-				<div className="pointer-events-auto flex flex-col items-center justify-center gap-3 rounded-xl border border-white/15 bg-black/75 px-6 py-5 text-white backdrop-blur-sm">
+				<div className="pointer-events-auto flex flex-col items-center justify-center gap-3 rounded-basalt-lg border border-white/15 bg-black/80 px-6 py-5 text-white">
 					<p role="alert" className="text-sm">
 						Unable to load this image.
 					</p>
@@ -181,7 +181,7 @@ function LightboxStageSlide({ slide }: { slide: LightboxSlide }) {
 					/>
 				) : null}
 				<div className="absolute inset-0 z-10 flex items-center justify-center p-4">
-					<div className="flex items-center gap-2 rounded-full border border-white/15 bg-black/70 px-4 py-2 text-sm text-white backdrop-blur-sm">
+					<div className="flex items-center gap-2 rounded-basalt-full border border-white/15 bg-black/80 px-4 py-2 text-sm text-white">
 						<Loader2 className="size-4 animate-spin" aria-hidden />
 						<span>Loading video…</span>
 					</div>
@@ -335,7 +335,7 @@ export function MediaLightbox({
 						<span
 							aria-live="polite"
 							aria-atomic="true"
-							className="pointer-events-auto rounded-full border border-white/15 bg-black/50 px-3 py-1.5 text-xs font-medium text-white/90 tabular-nums backdrop-blur-sm"
+							className="pointer-events-auto rounded-basalt-full border border-white/15 bg-black/65 px-3 py-1 text-xs font-medium text-white/90 tabular-nums"
 						>
 							{clampedIndex + 1} / {count}
 						</span>
@@ -422,7 +422,7 @@ export function MediaLightbox({
 										aria-label={`Show media ${i + 1}`}
 										aria-current={isActive ? "true" : undefined}
 										className={cn(
-											"relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white/10 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:h-16 sm:w-16",
+											"relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-basalt-sm bg-white/10 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:h-16 sm:w-16",
 											isActive
 												? "scale-105 opacity-100 ring-2 ring-white motion-reduce:transform-none"
 												: "opacity-50 ring-1 ring-white/20 hover:opacity-85",

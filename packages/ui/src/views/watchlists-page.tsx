@@ -1,6 +1,5 @@
 import { Button, LayerCard } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
-import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { Eye, Languages, Plus, Users } from "@nocoo/basalt/icons";
 import { useEffect, useMemo } from "react";
@@ -68,7 +67,7 @@ export function WatchlistsPage() {
 
 			{!loading && watchlists.length === 0 && !error && (
 				<LayerCard>
-					<Empty
+					<LayerCard.Empty
 						icon={<Eye className="h-10 w-10" aria-hidden="true" strokeWidth={1.5} />}
 						title="No watchlists yet."
 						action={
@@ -90,9 +89,12 @@ export function WatchlistsPage() {
 							<LayerCard className="animate-fade-up">
 								<div className="flex items-center gap-3">
 									<div
-										className={cn("flex h-10 w-10 items-center justify-center rounded-lg", color)}
+										className={cn(
+											"flex h-10 w-10 items-center justify-center rounded-basalt-md",
+											color,
+										)}
 									>
-										<WlIcon className="h-5 w-5 text-white" strokeWidth={1.5} />
+										<WlIcon className="h-5 w-5" strokeWidth={1.5} />
 									</div>
 									<div className="min-w-0 flex-1">
 										<h3 className="truncate text-sm font-medium group-hover:underline">
@@ -106,17 +108,17 @@ export function WatchlistsPage() {
 									</div>
 								</div>
 								<div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-basalt-muted-foreground">
-									<span className="inline-flex items-center gap-1.5">
+									<span className="inline-flex items-center gap-1">
 										<Users className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.5} />
 										{wl.memberCount} member{wl.memberCount !== 1 ? "s" : ""}
 									</span>
 									{wl.translateEnabled ? (
-										<span className="inline-flex items-center gap-1.5 text-basalt-tag-success-foreground">
+										<span className="inline-flex items-center gap-1 text-basalt-tag-success-foreground">
 											<Languages className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.5} />
 											Translate on
 										</span>
 									) : (
-										<span className="inline-flex items-center gap-1.5">
+										<span className="inline-flex items-center gap-1">
 											<Languages className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.5} />
 											Translate off
 										</span>

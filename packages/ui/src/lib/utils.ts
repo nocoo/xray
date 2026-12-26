@@ -67,21 +67,16 @@ export function formatTimeAgo(
 }
 
 const AVATAR_COLORS = [
-	"bg-rose-600",
-	"bg-pink-600",
-	"bg-fuchsia-700",
-	"bg-purple-600",
-	"bg-violet-600",
-	"bg-indigo-600",
-	"bg-blue-600",
-	"bg-sky-700",
-	"bg-cyan-700",
-	"bg-teal-700",
-	"bg-emerald-700",
-	"bg-green-700",
-	"bg-amber-700",
-	"bg-orange-700",
-	"bg-red-600",
+	"bg-basalt-tag-rose text-basalt-tag-rose-foreground",
+	"bg-basalt-tag-blue text-basalt-tag-blue-foreground",
+	"bg-basalt-tag-violet text-basalt-tag-violet-foreground",
+	"bg-basalt-tag-teal text-basalt-tag-teal-foreground",
+	"bg-basalt-tag-amber text-basalt-tag-amber-foreground",
+	"bg-basalt-tag-slate text-basalt-tag-slate-foreground",
+	"bg-basalt-tag-success text-basalt-tag-success-foreground",
+	"bg-basalt-tag-warning text-basalt-tag-warning-foreground",
+	"bg-basalt-tag-danger text-basalt-tag-danger-foreground",
+	"bg-basalt-tag-info text-basalt-tag-info-foreground",
 ] as const;
 
 function hashString(str: string): number {

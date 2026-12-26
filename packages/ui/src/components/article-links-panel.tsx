@@ -136,14 +136,13 @@ export function ArticleLinksPanel({
 								Related links
 							</h2>
 							<div className="flex items-center gap-2">
-								<Badge className="h-6 min-w-7 justify-center border-basalt-border/40 px-2 py-0 tabular-nums text-basalt-muted-foreground">
+								<Badge variant="outline" className="tabular-nums">
 									{links.length}
 									<span className="sr-only"> related links</span>
 								</Badge>
 								<Button
 									variant="ghost"
-									size="icon"
-									className="h-8 w-8"
+									size="icon-sm"
 									aria-label="Close related links"
 									onClick={onClose}
 								>

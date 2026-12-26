@@ -128,12 +128,12 @@ export const TweetCard = memo(function TweetCard({
 		>
 			{(tweet.is_retweet || tweet.is_reply || tweet.is_quote) && (
 				<div
-					className="flex items-center gap-1.5 pr-14 text-xs font-medium text-basalt-muted-foreground"
+					className="flex items-center gap-2 pr-14 text-xs font-medium text-basalt-muted-foreground"
 					data-testid="tweet-context"
 				>
 					{tweet.is_retweet && (
 						<>
-							<Repeat2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden />
+							<Repeat2 className="h-3.5 w-3.5 text-basalt-success" aria-hidden />
 							{tweet.retweeted_by ? (
 								<span>
 									<a
@@ -159,7 +159,7 @@ export const TweetCard = memo(function TweetCard({
 					)}
 					{tweet.is_quote && (
 						<>
-							<Quote className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" aria-hidden />
+							<Quote className="h-3.5 w-3.5 text-basalt-info" aria-hidden />
 							<span>
 								{tweet.quoted_tweet?.author.username
 									? `Quoting @${tweet.quoted_tweet.author.username}`
@@ -191,7 +191,7 @@ export const TweetCard = memo(function TweetCard({
 				)}
 				<div className="min-w-0 flex-1 pr-12">
 					<div className="flex flex-col">
-						<div className="flex items-center gap-1.5">
+						<div className="flex items-center gap-1">
 							<a
 								href={`https://x.com/${tweet.author.username}`}
 								target="_blank"
@@ -203,7 +203,7 @@ export const TweetCard = memo(function TweetCard({
 							</a>
 							{tweet.author.is_verified && <XVerified className="h-4 w-4" />}
 						</div>
-						<div className="flex items-center gap-1.5 text-sm text-basalt-muted-foreground">
+						<div className="flex items-center gap-1 text-sm text-basalt-muted-foreground">
 							<a
 								href={`https://x.com/${tweet.author.username}`}
 								target="_blank"
@@ -239,16 +239,16 @@ export const TweetCard = memo(function TweetCard({
 
 			{tweet.entities &&
 				(tweet.entities.hashtags.length > 0 || tweet.entities.mentioned_users.length > 0) && (
-					<div className="flex flex-wrap gap-1.5">
+					<div className="flex flex-wrap gap-2">
 						{tweet.entities.hashtags.map((tag) => (
-							<Badge key={tag} className="h-5 text-xs">
-								<Hash className="mr-0.5 h-2.5 w-2.5" />
+							<Badge key={tag}>
+								<Hash className="size-basalt-icon-sm" aria-hidden />
 								{tag}
 							</Badge>
 						))}
 						{tweet.entities.mentioned_users.map((user) => (
-							<Badge key={user} className="h-5 text-xs">
-								<AtSign className="mr-0.5 h-2.5 w-2.5" />
+							<Badge key={user}>
+								<AtSign className="size-basalt-icon-sm" aria-hidden />
 								{user}
 							</Badge>
 						))}
@@ -258,7 +258,7 @@ export const TweetCard = memo(function TweetCard({
 			{tweet.quoted_tweet && (
 				<div
 					data-testid="quoted-embed"
-					className="relative overflow-hidden rounded-xl ring-1 ring-basalt-border/30"
+					className="relative overflow-hidden rounded-basalt-lg ring-1 ring-basalt-border/30"
 				>
 					<Quote
 						className="pointer-events-none absolute right-1 bottom-0 h-14 w-14 text-basalt-foreground/[0.08]"
@@ -310,7 +310,7 @@ export const TweetCard = memo(function TweetCard({
 								href={tweet.quoted_tweet.url}
 								target="_blank"
 								rel="noopener noreferrer"
-								className="ml-auto rounded-md p-0.5 text-basalt-muted-foreground transition-colors hover:bg-basalt-accent hover:text-basalt-foreground"
+								className="ml-auto rounded-basalt-sm p-1 text-basalt-muted-foreground transition-colors hover:bg-basalt-hover hover:text-basalt-foreground"
 								title={tweet.is_quote ? "Open quoted post on X" : "Open original post on X"}
 								onClick={(e) => e.stopPropagation()}
 							>
@@ -337,14 +337,14 @@ export const TweetCard = memo(function TweetCard({
 						)}
 
 						<div className="flex items-center gap-3 text-xs text-basalt-muted-foreground">
-							<span className="flex items-center gap-0.5">
+							<span className="flex items-center gap-1">
 								<Heart className="h-3 w-3" /> {formatCount(tweet.quoted_tweet.metrics.like_count)}
 							</span>
-							<span className="flex items-center gap-0.5">
+							<span className="flex items-center gap-1">
 								<Repeat2 className="h-3 w-3" />{" "}
 								{formatCount(tweet.quoted_tweet.metrics.retweet_count)}
 							</span>
-							<span className="flex items-center gap-0.5">
+							<span className="flex items-center gap-1">
 								<Eye className="h-3 w-3" /> {formatCount(tweet.quoted_tweet.metrics.view_count)}
 							</span>
 						</div>
@@ -372,7 +372,7 @@ function linkifyText(text: string): React.ReactNode {
 				href={url}
 				target="_blank"
 				rel="noopener noreferrer"
-				className="text-blue-500 hover:underline dark:text-blue-400"
+				className="text-basalt-link hover:underline"
 				onClick={(e) => e.stopPropagation()}
 			>
 				{url}
@@ -443,7 +443,7 @@ function MediaGrid({
 			}
 		: undefined;
 	const gridHeight = compact ? "h-44" : "h-60";
-	const roundedClass = compact ? "rounded-md" : "rounded-lg";
+	const roundedClass = compact ? "rounded-basalt-sm" : "rounded-basalt-md";
 
 	if (allPhotos && media.length >= 2 && media.length <= 4) {
 		return (
@@ -485,11 +485,11 @@ function MediaGrid({
 	}
 
 	const scrollMediaClass = compact
-		? "h-28 w-auto max-w-[200px] object-cover"
-		: "h-40 w-auto max-w-[280px] object-cover";
+		? "h-28 w-auto max-w-50 object-cover"
+		: "h-40 w-auto max-w-70 object-cover";
 
 	return (
-		<div className={compact ? "flex gap-1.5 overflow-x-auto" : "flex gap-2 overflow-x-auto"}>
+		<div className="flex gap-2 overflow-x-auto">
 			{media.map((m) => {
 				const containerClass = `relative shrink-0 overflow-hidden ${roundedClass} bg-basalt-muted`;
 				if (m.type === "PHOTO") {
@@ -547,7 +547,7 @@ function VideoMedia({
 	const aspectRatio = media.width && media.height ? `${media.width}/${media.height}` : "16/9";
 
 	const badge = (
-		<span className="pointer-events-none absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 text-[11px] font-medium text-white shadow-sm backdrop-blur-md">
+		<span className="pointer-events-none absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-basalt-full bg-basalt-popover/90 px-2 py-1 text-basalt-xs font-medium text-basalt-popover-foreground ring-1 ring-basalt-border">
 			{isGif ? (
 				"GIF"
 			) : (
@@ -563,7 +563,7 @@ function VideoMedia({
 		return (
 			<button
 				type="button"
-				className="group relative block w-full cursor-pointer appearance-none border-0 bg-black p-0 text-left basalt-focus basalt-focus-inset"
+				className="group relative block w-full cursor-pointer appearance-none border-0 bg-basalt-muted p-0 text-left basalt-focus basalt-focus-inset"
 				onClick={(e) => {
 					e.stopPropagation();
 					e.preventDefault();
@@ -617,7 +617,7 @@ function VideoMedia({
 						muted
 						playsInline
 						preload="metadata"
-						className={cn("pointer-events-none block bg-black", className)}
+						className={cn("pointer-events-none block bg-basalt-muted", className)}
 						style={compactTile ? undefined : { aspectRatio }}
 						aria-hidden
 					>
@@ -630,8 +630,8 @@ function VideoMedia({
 					/>
 				)}
 				<span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-					<span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-neutral-950 shadow-[0_4px_20px_rgba(0,0,0,0.3)] ring-1 ring-black/10 transition-transform duration-150 group-hover:scale-105 group-hover:bg-white">
-						<Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden />
+					<span className="flex h-11 w-11 items-center justify-center rounded-basalt-full bg-basalt-popover text-basalt-foreground shadow-basalt-floating ring-1 ring-basalt-border transition-transform duration-150 group-hover:scale-105">
+						<Play className="ml-1 h-5 w-5 fill-current" aria-hidden />
 					</span>
 				</span>
 				{badge}
@@ -673,7 +673,7 @@ function PhotoItem({
 					aria-label="Open image"
 				>
 					<img src={src} alt="" className={cn("block", className)} loading="lazy" />
-					<div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 transition-opacity group-hover:opacity-100">
+					<div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-basalt-scrim opacity-0 transition-opacity group-hover:opacity-100">
 						<Search className="h-6 w-6 text-white opacity-90 drop-shadow-md" />
 					</div>
 				</button>

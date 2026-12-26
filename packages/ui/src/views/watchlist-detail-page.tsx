@@ -1,7 +1,6 @@
 import { Button, LayerCard, Switch, Tabs, TabsContent, TabsList, TabsTrigger } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { Dock, DockBody } from "@nocoo/basalt/components/dock";
-import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { Skeleton } from "@nocoo/basalt/components/skeleton";
 import {
@@ -157,15 +156,14 @@ export function WatchlistDetailPage() {
 			width={usePushDock ? "20rem" : "min(20rem, 100%)"}
 			onDismiss={closePanel}
 			aria-label={panelTitle}
-			className={usePushDock ? "h-full rounded-[16px] md:rounded-basalt-island" : "h-full"}
+			className={usePushDock ? "h-full rounded-basalt-island" : "h-full"}
 		>
 			<div className="flex shrink-0 items-center justify-between border-b border-basalt-border px-4 py-3">
 				<p className="text-sm font-semibold">{panelTitle}</p>
 				<Button
 					type="button"
 					variant="outline"
-					size="icon"
-					className="h-8 w-8"
+					size="icon-sm"
 					onClick={closePanel}
 					aria-label="Close panel"
 				>
@@ -359,7 +357,7 @@ export function WatchlistDetailPage() {
 									</div>
 								) : (
 									<LayerCard>
-										<Empty
+										<LayerCard.Empty
 											icon={<Users aria-hidden="true" strokeWidth={1.5} />}
 											title="No members yet."
 										/>
@@ -387,7 +385,7 @@ export function WatchlistDetailPage() {
 						{!s.loading && s.items.length === 0 && (
 							<LayerCard>
 								{s.sourceFilter !== "all" || s.timeRange !== "all" ? (
-									<Empty
+									<LayerCard.Empty
 										icon={<Eye className="h-8 w-8 text-basalt-muted-foreground" />}
 										title="No matching posts."
 										description="Try a wider time range or another source."
@@ -398,7 +396,7 @@ export function WatchlistDetailPage() {
 										}
 									/>
 								) : (
-									<Empty
+									<LayerCard.Empty
 										icon={<Eye className="h-8 w-8 text-basalt-muted-foreground" />}
 										title="No items yet."
 										description="Push posts with a watchlist token."

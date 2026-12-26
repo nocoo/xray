@@ -1,6 +1,5 @@
 import { Button, ConfirmDialog, LayerCard } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
-import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import {
 	Select,
@@ -143,7 +142,7 @@ export function GroupsPage() {
 			{s.error && <Banner tone="danger" size="sm" description={s.error} />}
 			{!s.loading && s.groups.length === 0 && !s.error && (
 				<LayerCard>
-					<Empty
+					<LayerCard.Empty
 						icon={<Users className="h-10 w-10" aria-hidden="true" strokeWidth={1.5} />}
 						title="No groups yet."
 						action={
@@ -174,14 +173,14 @@ export function GroupsPage() {
 								>
 									<div
 										className={cn(
-											"flex h-10 w-10 shrink-0 items-center justify-center rounded-lg",
+											"flex h-10 w-10 shrink-0 items-center justify-center rounded-basalt-md",
 											getAvatarColor(g.name),
 										)}
 									>
-										<GroupIcon className="h-5 w-5 text-white" strokeWidth={1.5} />
+										<GroupIcon className="h-5 w-5" strokeWidth={1.5} />
 									</div>
 									<div className="min-w-0 flex-1">
-										<div className="flex items-center gap-1.5">
+										<div className="flex items-center gap-2">
 											<span
 												className={cn(
 													"truncate text-sm font-medium",
@@ -268,33 +267,34 @@ export function GroupsPage() {
 							Add
 						</Button>
 					</LayerCard.Header>
+					{!s.membersLoading && s.membersError && !s.members.length && (
+						<LayerCard.Empty
+							icon={<Users aria-hidden="true" />}
+							title="Members unavailable"
+							action={
+								<Button
+									variant="outline"
+									size="sm"
+									onClick={() => {
+										if (s.selectedId != null) void vm.loadMembers(s.selectedId);
+									}}
+								>
+									Retry members
+								</Button>
+							}
+						/>
+					)}
 					<LayerCard.Body className="space-y-basalt-layout">
 						{s.membersLoading && !s.members.length ? (
 							<RowsSkeleton label="Loading members" count={3} />
-						) : s.membersError && !s.members.length ? (
-							<LayerCard.Empty
-								icon={<Users aria-hidden="true" />}
-								title="Members unavailable"
-								action={
-									<Button
-										variant="outline"
-										size="sm"
-										onClick={() => {
-											if (s.selectedId != null) void vm.loadMembers(s.selectedId);
-										}}
-									>
-										Retry members
-									</Button>
-								}
-							/>
-						) : s.members.length === 0 ? (
+						) : s.membersError && !s.members.length ? null : s.members.length === 0 ? (
 							<p className="text-sm text-basalt-muted-foreground">No members in this group.</p>
 						) : (
 							<ul className="space-y-2">
 								{s.members.map((m) => (
 									<li
 										key={m.id}
-										className="flex items-center justify-between rounded-md bg-basalt-muted/40 px-3 py-2 text-sm"
+										className="flex items-center justify-between rounded-basalt-md bg-basalt-muted/40 px-3 py-2 text-sm"
 									>
 										<span>
 											<span className="text-basalt-muted-foreground">{m.sourceType}</span> · @
@@ -336,7 +336,7 @@ export function GroupsPage() {
 						</div>
 
 						<div className="flex flex-wrap items-end gap-2 border-t border-basalt-border pt-3">
-							<div className="min-w-[12rem] flex-1 space-y-1">
+							<div className="min-w-48 flex-1 space-y-1">
 								<p className="text-xs font-medium text-basalt-muted-foreground">
 									Copy into watchlist
 								</p>

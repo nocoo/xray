@@ -53,7 +53,7 @@ export function ExpandableText({ lines, className, children }: ExpandableTextPro
 					variant="link"
 					size="sm"
 					data-testid="expandable-text-toggle"
-					className="mt-1 h-auto px-0 text-xs font-medium text-sky-600 dark:text-sky-400"
+					className="mt-1 h-auto px-0 text-xs"
 					aria-expanded={expanded}
 					onClick={(e) => {
 						e.stopPropagation();
