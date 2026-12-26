@@ -386,7 +386,7 @@ export function ChannelsPage() {
 									/>
 									<ActionTooltip label="Edit article">
 										<Button
-											variant="outline"
+											variant="ghost"
 											size="icon"
 											aria-label="Edit article"
 											disabled={
@@ -403,7 +403,7 @@ export function ChannelsPage() {
 									</ActionTooltip>
 									<ActionTooltip label="Delete article">
 										<Button
-											variant="outline"
+											variant="ghost"
 											size="icon"
 											className="text-basalt-danger"
 											aria-label="Delete article"
@@ -423,7 +423,7 @@ export function ChannelsPage() {
 								{articleId > 0 && !mobileList && (
 									<ActionTooltip label="Back to reports">
 										<Button
-											variant="outline"
+											variant="ghost"
 											className="channel-back"
 											size="icon"
 											aria-label="Back to reports"
@@ -445,7 +445,7 @@ export function ChannelsPage() {
 											label={preferences.sans ? "Use serif font" : "Use sans-serif font"}
 										>
 											<Button
-												variant="outline"
+												variant={preferences.sans ? "secondary" : "ghost"}
 												size="icon"
 												aria-label="Use sans-serif font"
 												aria-pressed={preferences.sans}
@@ -458,7 +458,7 @@ export function ChannelsPage() {
 										</ActionTooltip>
 										<ActionTooltip label={`Decrease font size · ${preferences.size}px`}>
 											<Button
-												variant="outline"
+												variant="ghost"
 												size="icon"
 												aria-label="Decrease font size"
 												disabled={preferences.size <= 16}
@@ -471,7 +471,7 @@ export function ChannelsPage() {
 										</ActionTooltip>
 										<ActionTooltip label={`Increase font size · ${preferences.size}px`}>
 											<Button
-												variant="outline"
+												variant="ghost"
 												size="icon"
 												aria-label="Increase font size"
 												disabled={preferences.size >= 22}
@@ -486,7 +486,7 @@ export function ChannelsPage() {
 											label={preferences.fullWidth ? "Use readable width" : "Use full width"}
 										>
 											<Button
-												variant="outline"
+												variant={preferences.fullWidth ? "secondary" : "ghost"}
 												size="icon"
 												aria-label="Use full reading width"
 												aria-pressed={preferences.fullWidth}
@@ -505,7 +505,7 @@ export function ChannelsPage() {
 									<ActionTooltip label={`Related links (${links.length})`}>
 										<Button
 											ref={linksButton}
-											variant="outline"
+											variant={hasLinks && showLinks ? "secondary" : "ghost"}
 											size="icon"
 											aria-label="Related links"
 											aria-expanded={hasLinks && showLinks}
@@ -517,7 +517,7 @@ export function ChannelsPage() {
 										</Button>
 									</ActionTooltip>
 									<ActionTooltip label="Manage channel">
-										<Button variant="outline" size="icon" asChild>
+										<Button variant="ghost" size="icon" asChild>
 											<Link to={`/channels/${channelId}/settings`} aria-label="Manage channel">
 												<Settings aria-hidden="true" className="h-4 w-4" />
 											</Link>
@@ -549,7 +549,7 @@ export function ChannelsPage() {
 							<div className="flex items-center gap-2">
 								<ActionTooltip label="Mark all channel articles as read">
 									<Button
-										variant="outline"
+										variant="ghost"
 										size="icon"
 										aria-label="Mark all channel articles as read"
 										disabled={
@@ -562,7 +562,7 @@ export function ChannelsPage() {
 								</ActionTooltip>
 								<ActionTooltip label="Refresh articles">
 									<Button
-										variant="outline"
+										variant="ghost"
 										size="icon"
 										aria-label="Refresh articles"
 										disabled={

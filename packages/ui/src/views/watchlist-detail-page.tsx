@@ -162,7 +162,7 @@ export function WatchlistDetailPage() {
 				<p className="text-sm font-semibold">{panelTitle}</p>
 				<Button
 					type="button"
-					variant="outline"
+					variant="ghost"
 					size="icon-sm"
 					onClick={closePanel}
 					aria-label="Close panel"
@@ -272,7 +272,7 @@ export function WatchlistDetailPage() {
 									Reload
 								</Button>
 								<Button
-									variant="outline"
+									variant={panel === "activity" ? "secondary" : "ghost"}
 									size="icon"
 									type="button"
 									onClick={toggleActivity}
@@ -283,7 +283,7 @@ export function WatchlistDetailPage() {
 									<ScrollText className="h-4 w-4" />
 								</Button>
 								<Button
-									variant="outline"
+									variant={panel === "settings" ? "secondary" : "ghost"}
 									size="icon"
 									type="button"
 									onClick={() =>

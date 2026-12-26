@@ -97,7 +97,7 @@ export function WatchlistCardFooter({
 				)}
 				{translation && (
 					<Button
-						variant="ghost"
+						variant={showing === "translated" ? "secondary" : "ghost"}
 						size="icon-sm"
 						className={toolClass}
 						aria-label={translateLabel}

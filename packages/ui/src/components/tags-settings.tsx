@@ -162,7 +162,7 @@ export function TagsSettings() {
 							return (
 								<Button
 									key={item}
-									variant="ghost"
+									variant={color === item ? "secondary" : "ghost"}
 									aria-label={`Filter ${item} tags`}
 									aria-pressed={color === item}
 									disabled={state.loading}

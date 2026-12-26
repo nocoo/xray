@@ -96,7 +96,7 @@ export function ArticleFiltersBar({
 					<PopoverTrigger asChild>
 						<Button
 							type="button"
-							variant="outline"
+							variant={count > 0 || open ? "secondary" : "ghost"}
 							size="icon"
 							className="relative h-11 w-11 shrink-0 md:h-basalt-control md:w-basalt-control"
 							aria-label={count ? `Filter reports (${count} active)` : "Filter reports"}

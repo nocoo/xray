@@ -12,7 +12,7 @@ export function CopyTextButton({
 	disabled,
 	className,
 	iconOnly = false,
-	variant = "outline",
+	variant,
 	size,
 }: {
 	text: string;
@@ -33,7 +33,7 @@ export function CopyTextButton({
 	const Icon = status === "Copied" ? Check : status ? TriangleAlert : Copy;
 	const button = (
 		<Button
-			variant={variant}
+			variant={variant ?? (iconOnly ? "ghost" : "outline")}
 			size={size ?? (iconOnly ? "icon" : "sm")}
 			className={className}
 			disabled={disabled || copying}
