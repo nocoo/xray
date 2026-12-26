@@ -1144,3 +1144,81 @@ test("translate tracks translating flag and ignores overlapping translate calls"
 	await first;
 	expect(vm.getState().translating).toBe(false);
 });
+
+test("itemToTweet maps entities for main and quoted tweets and estimateItemHeight accounts for summary", () => {
+	const mapped = itemToTweet({
+		...item,
+		payload: {
+			author: { id: "u1", username: "alice", display_name: "Alice" },
+			body: {
+				tweet: {
+					id: "t-ent",
+					text: "Read https://t.co/a #Design @bob",
+					author_id: "u1",
+					entities: {
+						urls: [
+							{
+								start: 5,
+								end: 19,
+								url: "https://t.co/a",
+								expanded_url: "https://basaltui.com/tokens",
+								display_url: "basaltui.com/tokens",
+							},
+							{ start: 0, end: 0, url: "   " },
+						],
+						hashtags: [{ start: 20, end: 27, tag: "Design" }],
+						mentions: [{ start: 28, end: 32, username: "@bob" }],
+					},
+					referenced_tweets: [{ type: "quoted", id: "q-ent" }],
+				},
+				includes: {
+					users: [{ id: "u2", username: "bob", name: "Bob" }],
+					tweets: [
+						{
+							id: "q-ent",
+							text: "Quoted https://t.co/q",
+							author_id: "u2",
+							entities: {
+								urls: [{ start: 7, end: 21, url: "https://t.co/q" }],
+							},
+						},
+					],
+				},
+			},
+		},
+	});
+	expect(mapped?.entities).toEqual({
+		urls: [
+			{
+				url: "https://t.co/a",
+				expanded_url: "https://basaltui.com/tokens",
+				display_url: "basaltui.com/tokens",
+			},
+		],
+		hashtags: ["Design"],
+		mentioned_users: ["bob"],
+	});
+	expect(mapped?.quoted_tweet?.entities).toEqual({
+		urls: [{ url: "https://t.co/q" }],
+		hashtags: [],
+		mentioned_users: [],
+	});
+
+	const emptyEntities = itemToTweet({
+		...item,
+		payload: {
+			body: {
+				tweet: {
+					id: "t-empty-ent",
+					text: "plain",
+					entities: { urls: [], hashtags: [], mentions: [] },
+				},
+			},
+		},
+	});
+	expect(emptyEntities?.entities).toBeUndefined();
+
+	const withoutSummary = estimateItemHeight({ ...item, summaryText: null });
+	const withSummary = estimateItemHeight({ ...item, summaryText: "Short AI insight" });
+	expect(withSummary).toBeGreaterThan(withoutSummary);
+});

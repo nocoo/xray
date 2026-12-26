@@ -1,0 +1,216 @@
+import type { Tweet, TweetUrlEntity } from "./tweet-types";
+
+export type TweetLinkItem = {
+	url: string;
+	hostname: string;
+	displayLabel: string;
+	isXArticle: boolean;
+	isArticle: boolean;
+};
+
+export type TextToken =
+	| { kind: "text"; value: string }
+	| { kind: "url"; href: string; label: string }
+	| { kind: "hashtag"; tag: string; href: string }
+	| { kind: "mention"; username: string; href: string };
+
+const TRAILING_TCO_RE = /(?:\s+https?:\/\/t\.co\/[\w-]+)+$/u;
+const SINGLE_TCO_RE = /^https?:\/\/t\.co\/[\w-]+$/u;
+const X_STATUS_PATH_RE = /^\/(?:i\/web|[^/]+)\/status\/(\d+)(?:\/(?:photo|video)\/\d+)?\/?$/i;
+const X_MEDIA_PATH_RE = /\/(?:photo|video)\/\d+\/?$/i;
+const RICH_TOKEN_RE =
+	/(https?:\/\/[^\s<>"')\]]+)|(^|[^\w/])#([A-Za-z0-9_\u4e00-\u9fff]+)|(^|[^\w/])@([A-Za-z0-9_]{1,15})\b/g;
+
+export function stripTrailingMediaTco(text: string): string {
+	return text.replace(TRAILING_TCO_RE, "").trimEnd();
+}
+
+function isSelfMediaOrQuoteUrl(
+	parsed: URL,
+	hostname: string,
+	quotedTweetId?: string,
+	selfTweetId?: string,
+): boolean {
+	if (hostname === "pic.twitter.com" || hostname === "pic.x.com") return true;
+	const isX = hostname === "x.com" || hostname === "twitter.com";
+	if (!isX) return false;
+	if (X_MEDIA_PATH_RE.test(parsed.pathname)) return true;
+	const statusMatch = X_STATUS_PATH_RE.exec(parsed.pathname);
+	if (statusMatch) {
+		const statusId = statusMatch[1];
+		if (statusId && (statusId === quotedTweetId || statusId === selfTweetId)) return true;
+	}
+	return false;
+}
+
+export function parseTweetLink(
+	entry: TweetUrlEntity,
+	opts?: { quotedTweetId?: string; selfTweetId?: string },
+): TweetLinkItem | null {
+	const raw = (entry.expanded_url || entry.url).trim();
+	let parsed: URL;
+	try {
+		parsed = new URL(raw);
+	} catch {
+		return null;
+	}
+	if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+	const hostname = parsed.hostname.replace(/^(www|mobile)\./i, "").toLowerCase();
+	if (isSelfMediaOrQuoteUrl(parsed, hostname, opts?.quotedTweetId, opts?.selfTweetId)) {
+		return null;
+	}
+	const isX = hostname === "x.com" || hostname === "twitter.com";
+	const isXArticle = isX && /^\/(?:i\/)?article\//i.test(parsed.pathname);
+	if (hostname === "t.co") return null;
+	const isArticle = isXArticle || !isX;
+	const cleanDisplay = entry.display_url
+		?.trim()
+		.replace(/^https?:\/\//i, "")
+		.replace(/\/$/, "");
+	const pathname = parsed.pathname === "/" ? "" : parsed.pathname.replace(/\/$/, "");
+	const displayLabel = isXArticle
+		? "Read X Article"
+		: cleanDisplay || (pathname ? `${hostname}${pathname}` : hostname);
+	return {
+		url: raw,
+		hostname,
+		displayLabel,
+		isXArticle,
+		isArticle,
+	};
+}
+
+function stripSuffixToken(text: string, token: string): string {
+	const trimmed = text.trimEnd();
+	if (trimmed === token) return "";
+	if (trimmed.endsWith(token)) {
+		const before = trimmed.slice(0, trimmed.length - token.length);
+		if (/\s$/.test(before)) return before.trimEnd();
+	}
+	return trimmed;
+}
+
+export function getTweetPresentation(
+	tweet: Pick<Tweet, "id" | "text" | "entities" | "media" | "quoted_tweet">,
+): {
+	text: string;
+	links: TweetLinkItem[];
+	urlReplacements: Map<string, { href: string; label: string }>;
+} {
+	const entitiesUrls = tweet.entities?.urls ?? [];
+	const seen = new Set<string>();
+	const links: TweetLinkItem[] = [];
+	const urlReplacements = new Map<string, { href: string; label: string }>();
+	const removableShortUrls: string[] = [];
+
+	for (const entry of entitiesUrls) {
+		const shortUrl = entry.url.trim();
+		const expanded = (entry.expanded_url || entry.url).trim();
+		const link = parseTweetLink(entry, {
+			quotedTweetId: tweet.quoted_tweet?.id,
+			selfTweetId: tweet.id,
+		});
+		if (!link) {
+			if (shortUrl) removableShortUrls.push(shortUrl);
+			continue;
+		}
+		if (!seen.has(link.url)) {
+			seen.add(link.url);
+			links.push(link);
+		}
+		if (shortUrl) {
+			urlReplacements.set(shortUrl, { href: link.url, label: link.displayLabel });
+			removableShortUrls.push(shortUrl);
+		}
+		if (expanded && expanded !== shortUrl) {
+			urlReplacements.set(expanded, { href: link.url, label: link.displayLabel });
+			removableShortUrls.push(expanded);
+		}
+	}
+
+	let text = tweet.text.trim();
+
+	// Strip trailing t.co / entity URLs already represented by media, quote, or link cards.
+	let changed = true;
+	while (changed && text) {
+		changed = false;
+		for (const token of removableShortUrls) {
+			const next = stripSuffixToken(text, token);
+			if (next !== text) {
+				text = next;
+				changed = true;
+			}
+		}
+	}
+
+	if ((tweet.media?.length || tweet.quoted_tweet) && links.length === 0) {
+		text = stripTrailingMediaTco(text);
+	}
+
+	// Avoid repeating the same link when the body is solely a URL already shown as a link card.
+	if (links.length === 1 && links[0] && (text === links[0].url || SINGLE_TCO_RE.test(text))) {
+		text = "";
+	}
+
+	return { text, links, urlReplacements };
+}
+
+export function splitTextTokens(
+	text: string,
+	urlReplacements?: ReadonlyMap<string, { href: string; label: string }>,
+): TextToken[] {
+	if (!text) return [];
+	const tokens: TextToken[] = [];
+	let lastIdx = 0;
+
+	for (const match of text.matchAll(RICH_TOKEN_RE)) {
+		const rawUrl = match[1];
+		const hashPrefix = match[2];
+		const hashTag = match[3];
+		const mentionPrefix = match[4];
+		const mentionUser = match[5];
+		const matchStart = match.index;
+
+		if (rawUrl) {
+			if (matchStart > lastIdx) {
+				tokens.push({ kind: "text", value: text.slice(lastIdx, matchStart) });
+			}
+			const mapped = urlReplacements?.get(rawUrl);
+			tokens.push({
+				kind: "url",
+				href: mapped?.href ?? rawUrl,
+				label: mapped?.label ?? rawUrl.replace(/^https?:\/\//i, "").replace(/\/$/, ""),
+			});
+			lastIdx = matchStart + rawUrl.length;
+		} else if (hashTag) {
+			const prefixLen = hashPrefix?.length ?? 0;
+			const tokenStart = matchStart + prefixLen;
+			if (tokenStart > lastIdx) {
+				tokens.push({ kind: "text", value: text.slice(lastIdx, tokenStart) });
+			}
+			tokens.push({
+				kind: "hashtag",
+				tag: hashTag,
+				href: `https://x.com/hashtag/${encodeURIComponent(hashTag)}`,
+			});
+			lastIdx = tokenStart + 1 + hashTag.length;
+		} else if (mentionUser) {
+			const prefixLen = mentionPrefix?.length ?? 0;
+			const tokenStart = matchStart + prefixLen;
+			if (tokenStart > lastIdx) {
+				tokens.push({ kind: "text", value: text.slice(lastIdx, tokenStart) });
+			}
+			tokens.push({
+				kind: "mention",
+				username: mentionUser,
+				href: `https://x.com/${mentionUser}`,
+			});
+			lastIdx = tokenStart + 1 + mentionUser.length;
+		}
+	}
+
+	if (lastIdx < text.length) {
+		tokens.push({ kind: "text", value: text.slice(lastIdx) });
+	}
+	return tokens;
+}

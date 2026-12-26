@@ -474,7 +474,6 @@ export function WatchlistDetailPage() {
 												<TweetCard
 													tweet={tweet}
 													sourceType="x.com"
-													linkToDetail={false}
 													watchlistId={watchlistId}
 													itemId={item.id}
 													initialTranslation={

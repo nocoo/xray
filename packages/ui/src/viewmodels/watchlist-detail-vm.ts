@@ -4,7 +4,7 @@ import type { TranslateResult } from "@/api/ai";
 import type { IngestLog, Member, TimelineItem, Watchlist } from "@/api/watchlists";
 import { POST_TEXT_CLAMP_LINES } from "@/lib/expandable-text";
 import { ITEMS_PAGE_LIMIT } from "@/lib/feed-columns";
-import type { Tweet, TweetMedia } from "@/lib/tweet-types";
+import type { Tweet, TweetEntities, TweetMedia } from "@/lib/tweet-types";
 
 import { createStore, errMsg } from "./store";
 
@@ -149,6 +149,30 @@ function mediaFromIncludes(
 	return out.length ? out : undefined;
 }
 
+function entitiesFromTweet(t: PayloadTweet | undefined): TweetEntities | undefined {
+	const raw = t?.entities;
+	if (!raw) return undefined;
+	const urls = (raw.urls ?? [])
+		.filter((u) => typeof u.url === "string" && u.url.trim().length > 0)
+		.map((u) => ({
+			url: u.url.trim(),
+			...(typeof u.expanded_url === "string" && u.expanded_url.trim()
+				? { expanded_url: u.expanded_url.trim() }
+				: {}),
+			...(typeof u.display_url === "string" && u.display_url.trim()
+				? { display_url: u.display_url.trim() }
+				: {}),
+		}));
+	const hashtags = (raw.hashtags ?? [])
+		.map((h) => h.tag?.trim())
+		.filter((tag): tag is string => Boolean(tag));
+	const mentioned_users = (raw.mentions ?? [])
+		.map((m) => m.username?.trim().replace(/^@/, ""))
+		.filter((user): user is string => Boolean(user));
+	if (!urls.length && !hashtags.length && !mentioned_users.length) return undefined;
+	return { urls, hashtags, mentioned_users };
+}
+
 function metricsFromTweet(t: PayloadTweet | undefined): Tweet["metrics"] {
 	const pm = t?.public_metrics;
 	return {
@@ -248,6 +272,7 @@ export function itemToTweet(item: TimelineItem): Tweet | null {
 				is_retweet: false,
 				is_quote: false,
 				is_reply: false,
+				entities: entitiesFromTweet(qt),
 				media: mediaFromIncludes(qt.attachments?.media_keys, includesMedia),
 			};
 		}
@@ -269,6 +294,7 @@ export function itemToTweet(item: TimelineItem): Tweet | null {
 		is_reply,
 		retweeted_by: metaRtBy,
 		lang: typeof t?.lang === "string" ? t.lang : undefined,
+		entities: entitiesFromTweet(t),
 		media: mediaFromIncludes(t?.attachments?.media_keys, includesMedia),
 		quoted_tweet,
 		reply_to_id: replyRef?.id,
@@ -288,16 +314,17 @@ export function sourceCounts(items: TimelineItem[]) {
 }
 
 export function estimateItemHeight(item: TimelineItem): number {
-	const textLines = Math.min(POST_TEXT_CLAMP_LINES, Math.ceil((item.text?.length ?? 0) / 60));
-	let h = 80 + textLines * 20;
-	if (item.title) h += 28;
+	const textLines = Math.min(POST_TEXT_CLAMP_LINES, Math.ceil((item.text?.length ?? 0) / 56));
+	let h = 64 + textLines * 19;
+	if (item.title) h += 24;
+	if (item.summaryText) h += 44;
 	if (item.sourceType !== "x.com") return h;
 	const tweet = itemToTweet(item);
 	if (tweet?.media?.length) {
 		const n = tweet.media.length;
-		h += n >= 2 && n <= 4 ? 240 : 280;
+		h += n >= 2 && n <= 4 ? 200 : 220;
 	}
-	if (tweet?.quoted_tweet) h += 120;
+	if (tweet?.quoted_tweet) h += 80;
 	return h;
 }
 

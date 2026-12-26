@@ -4,7 +4,6 @@ import type { SourceType } from "@xray/shared";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import { translateWatchlist } from "@/api/ai";
-import { SourceChip } from "@/components/source-chip";
 import { readTranslateRow } from "@/lib/translate-result";
 import type { TweetMetrics } from "@/lib/tweet-types";
 import { cn } from "@/lib/utils";
@@ -123,6 +122,24 @@ export function usePostCardActions({
 	};
 }
 
+export function AiInsightStrip({ text, compact = true }: { text: string; compact?: boolean }) {
+	return (
+		<div
+			data-testid="ai-insight"
+			className={cn(
+				"rounded-basalt-md border-l-2 border-basalt-tag-violet-foreground/45 bg-basalt-tag-violet/50 text-basalt-foreground/85",
+				compact ? "px-2.5 py-1.5 text-xs leading-relaxed" : "px-3.5 py-2.5 text-sm leading-relaxed",
+			)}
+		>
+			<span className="mr-1.5 inline-flex items-center gap-1 font-semibold text-basalt-tag-violet-foreground">
+				<MessageSquareQuote className="size-3 shrink-0" aria-hidden="true" />
+				AI Insight
+			</span>
+			<span className={compact ? "line-clamp-3" : undefined}>{text}</span>
+		</div>
+	);
+}
+
 export function PostCardShell({
 	sourceType,
 	className,
@@ -138,6 +155,7 @@ export function PostCardShell({
 	metrics,
 	translation,
 	save,
+	onOpenDetail,
 	onRemove,
 }: {
 	sourceType: SourceType;
@@ -154,44 +172,28 @@ export function PostCardShell({
 	metrics?: TweetMetrics;
 	translation?: { showing?: "original" | "translated"; loading: boolean; onClick: () => void };
 	save?: { state: ZhetoSaveState; onClick: () => void };
+	onOpenDetail?: (opener: HTMLElement) => void;
 	onRemove?: () => void;
 }) {
 	return (
 		<LayerCard
 			data-testid={testId}
 			data-source-type={sourceType}
+			padding="none"
 			outlined
-			className={cn("relative animate-fade-up", className)}
+			className={cn("group flex min-w-0 animate-fade-up flex-col", className)}
 		>
-			<LayerCard.Well className="relative flex flex-col gap-3">
-				<div className="absolute top-4 right-4 flex items-center gap-1">
-					<SourceChip sourceType={sourceType} />
-				</div>
+			<LayerCard.Body className="flex flex-col gap-2 p-3">
 				{children}
-			</LayerCard.Well>
+				{showInsight && insightText && <AiInsightStrip text={insightText} compact />}
+			</LayerCard.Body>
 
 			{beforeActionBar}
 
 			{translateError && !hasTranslation && (
-				<div className="border-t border-basalt-danger/30 bg-basalt-danger-tint px-4 py-2">
+				<div className="border-t border-basalt-danger/30 bg-basalt-danger-tint px-3 py-1.5">
 					<p className="break-all text-xs text-basalt-danger">{translateError}</p>
 				</div>
-			)}
-
-			{showInsight && insightText && (
-				<LayerCard.Body className="relative">
-					<div className="flex gap-2">
-						<MessageSquareQuote className="mt-1 h-3.5 w-3.5 shrink-0 text-basalt-tag-violet-foreground" />
-						<div className="min-w-0 flex-1">
-							<span className="text-xs font-semibold tracking-wider text-basalt-tag-violet-foreground uppercase">
-								AI Insight
-							</span>
-							<p className="mt-1 text-sm leading-relaxed text-basalt-foreground/80">
-								{insightText}
-							</p>
-						</div>
-					</div>
-				</LayerCard.Body>
 			)}
 
 			{showFooter && (
@@ -200,6 +202,7 @@ export function PostCardShell({
 					metrics={metrics}
 					translation={translation}
 					save={save}
+					onOpenDetail={onOpenDetail}
 					onRemove={onRemove}
 				/>
 			)}

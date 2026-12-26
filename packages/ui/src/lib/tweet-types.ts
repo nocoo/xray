@@ -1,5 +1,3 @@
-/** Tweet display model (legacy shared/types parity for UI cards). */
-
 export type TweetAuthor = {
 	id: string;
 	username: string;
@@ -27,10 +25,16 @@ export type TweetMedia = {
 	height?: number;
 };
 
+export type TweetUrlEntity = {
+	url: string;
+	expanded_url?: string;
+	display_url?: string;
+};
+
 export type TweetEntities = {
 	hashtags: string[];
 	mentioned_users: string[];
-	urls: string[];
+	urls: TweetUrlEntity[];
 };
 
 export type Tweet = {
