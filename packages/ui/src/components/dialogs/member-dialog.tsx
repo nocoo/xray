@@ -177,6 +177,8 @@ export function MemberDialog(props: MemberDialogProps) {
 							<>
 								<SegmentControl
 									legend="Source"
+									appearance="surface"
+									fullWidth
 									value={sourceType}
 									onValueChange={(v) => setSourceType(v as SourceType)}
 									options={[
