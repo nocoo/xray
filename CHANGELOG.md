@@ -2,6 +2,13 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.21
+
+### Added
+
+- Redesign card overflow dropdown menu
+- Redesign compact x cards and reader
+
 ## v2.8.20
 
 ### Changed
