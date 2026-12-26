@@ -2,6 +2,17 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.19
+
+### Added
+
+- Adopt basalt 3.10 surface segment control in member dialog
+
+### Changed
+
+- Align toolbar icon buttons with basalt 3.10
+- Bump @nocoo/basalt to ^3.10.0
+
 ## v2.8.18
 
 ### Changed
