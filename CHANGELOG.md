@@ -2,6 +2,13 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.20
+
+### Changed
+
+- Align page header actions across views
+- Unify watchlist toolbar and tab gap
+
 ## v2.8.19
 
 ### Added
