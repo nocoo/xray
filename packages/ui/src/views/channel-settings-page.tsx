@@ -22,6 +22,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import * as tokensApi from "@/api/tokens";
+import { ActionTooltip } from "@/components/action-tooltip";
 import { useChannels } from "@/components/channels-context";
 import { CopyTextButton } from "@/components/copy-text-button";
 import { NameDialog } from "@/components/dialogs/name-dialog";
@@ -57,9 +58,13 @@ export function ChannelSettingsPage() {
 					title="Channel settings"
 					description="Profile and push tokens."
 					actions={
-						<Button variant="outline" asChild>
-							<Link to="/channels">All channels</Link>
-						</Button>
+						<ActionTooltip label="All channels">
+							<Button variant="ghost" size="icon" asChild>
+								<Link to="/channels" aria-label="All channels">
+									<ArrowLeft className="h-4 w-4" aria-hidden="true" />
+								</Link>
+							</Button>
+						</ActionTooltip>
 					}
 				/>
 				{state.error && <Banner role="alert" tone="danger" size="sm" description={state.error} />}
@@ -129,16 +134,20 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 				description="Profile and push tokens."
 				actions={
 					<>
-						<Button variant="outline" asChild>
-							<Link to="/channels">
-								<ArrowLeft className="h-4 w-4" /> All channels
-							</Link>
-						</Button>
-						<Button variant="outline" asChild>
-							<Link to={`/channels/${channel.id}`}>
-								<BookOpen className="h-4 w-4" /> Read reports
-							</Link>
-						</Button>
+						<ActionTooltip label="All channels">
+							<Button variant="ghost" size="icon" asChild>
+								<Link to="/channels" aria-label="All channels">
+									<ArrowLeft className="h-4 w-4" aria-hidden="true" />
+								</Link>
+							</Button>
+						</ActionTooltip>
+						<ActionTooltip label="Read reports">
+							<Button variant="ghost" size="icon" asChild>
+								<Link to={`/channels/${channel.id}`} aria-label="Read reports">
+									<BookOpen className="h-4 w-4" aria-hidden="true" />
+								</Link>
+							</Button>
+						</ActionTooltip>
 					</>
 				}
 			/>

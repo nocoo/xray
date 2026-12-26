@@ -302,17 +302,10 @@ export function WatchlistDetailPage() {
 									</Button>
 								</ActionTooltip>
 								{s.activeTab === "members" && (
-									<ActionTooltip label="Add member">
-										<Button
-											variant="ghost"
-											size="icon"
-											type="button"
-											onClick={onAddMember}
-											aria-label="Add member"
-										>
-											<Plus className="h-4 w-4" aria-hidden="true" />
-										</Button>
-									</ActionTooltip>
+									<Button type="button" onClick={onAddMember}>
+										<Plus className="h-4 w-4" aria-hidden="true" />
+										Add member
+									</Button>
 								)}
 								{s.activeTab === "posts" && (
 									<ActionTooltip label="Translate posts">

@@ -27,6 +27,7 @@ import type { Channel } from "@xray/shared";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { useChannels } from "@/components/channels-context";
 import { InlineAction } from "@/components/inline-action";
 import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
@@ -34,6 +35,7 @@ import { SectionLabel } from "@/components/section-label";
 import { StatsRow } from "@/components/stats-row";
 import { TagLabels } from "@/components/tag-labels";
 import { useUnsavedDraft } from "@/hooks/use-unsaved-draft";
+import { cn } from "@/lib/utils";
 import { useVm } from "@/viewmodels/use-vm";
 
 export function ChannelsManagePage() {
@@ -178,13 +180,23 @@ export function ChannelsManagePage() {
 					description="Report channels and sidebar order."
 					actions={
 						<>
-							<Button
-								variant="outline"
-								disabled={state.busy || state.catalogLoading}
-								onClick={() => void vm.loadChannels()}
-							>
-								<RefreshCw className="h-4 w-4" aria-hidden="true" /> Refresh
-							</Button>
+							<ActionTooltip label="Refresh">
+								<Button
+									variant="ghost"
+									size="icon"
+									disabled={state.busy || state.catalogLoading}
+									onClick={() => void vm.loadChannels()}
+									aria-label="Refresh"
+								>
+									<RefreshCw
+										className={cn(
+											"h-4 w-4",
+											state.catalogLoading && "animate-spin motion-reduce:animate-none",
+										)}
+										aria-hidden="true"
+									/>
+								</Button>
+							</ActionTooltip>
 							<DialogTrigger asChild>
 								<Button disabled={state.busy}>
 									<Plus className="h-4 w-4" aria-hidden="true" /> New channel

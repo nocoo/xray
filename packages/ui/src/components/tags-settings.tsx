@@ -31,11 +31,13 @@ import {
 import type { Tag } from "@xray/shared";
 import { useRef, useState } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { InlineAction } from "@/components/inline-action";
 import { LoadingSkeleton } from "@/components/loading-skeletons";
 import { SectionLabel } from "@/components/section-label";
 import { useTags } from "@/components/tags-context";
 import { useUnsavedDraft } from "@/hooks/use-unsaved-draft";
+import { cn } from "@/lib/utils";
 import { useVm } from "@/viewmodels/use-vm";
 
 import { useChannels } from "./channels-context";
@@ -95,14 +97,23 @@ export function TagsSettings() {
 				description="Shared labels for channels, tokens, and members."
 				actions={
 					<>
-						<Button
-							variant="outline"
-							disabled={state.loading || state.busy}
-							onClick={() => void vm.load()}
-						>
-							<RefreshCw className="h-4 w-4" aria-hidden="true" />
-							Refresh
-						</Button>
+						<ActionTooltip label="Refresh">
+							<Button
+								variant="ghost"
+								size="icon"
+								disabled={state.loading || state.busy}
+								onClick={() => void vm.load()}
+								aria-label="Refresh"
+							>
+								<RefreshCw
+									className={cn(
+										"h-4 w-4",
+										state.loading && "animate-spin motion-reduce:animate-none",
+									)}
+									aria-hidden="true"
+								/>
+							</Button>
+						</ActionTooltip>
 						<Button disabled={state.loading} onClick={(event) => edit("new", event.currentTarget)}>
 							<Plus className="h-4 w-4" aria-hidden="true" />
 							New tag

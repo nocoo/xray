@@ -21,6 +21,7 @@ import type { ManagedToken, TokenKind } from "@xray/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import * as tokensApi from "@/api/tokens";
+import { ActionTooltip } from "@/components/action-tooltip";
 import { useChannels } from "@/components/channels-context";
 import { CopyTextButton } from "@/components/copy-text-button";
 import { NameDialog } from "@/components/dialogs/name-dialog";
@@ -32,6 +33,7 @@ import { TokenEditorDialog } from "@/components/token-editor-dialog";
 import { TokensTable } from "@/components/tokens-table";
 import { ingestBase } from "@/lib/environment";
 import { tokenAgentGuide } from "@/lib/token-agent-guide";
+import { cn } from "@/lib/utils";
 import { createTokensVm, filterTokens } from "@/viewmodels/tokens-vm";
 import { useVm } from "@/viewmodels/use-vm";
 
@@ -108,17 +110,27 @@ export function TokensPage() {
 				description="Credentials for queries, ingestion, and publishing."
 				actions={
 					<>
-						<Button
-							variant="outline"
-							disabled={state.loading || state.busy}
-							onClick={() => {
-								void vm.load();
-								void tagsVm.load();
-							}}
-						>
-							<RefreshCw className="size-basalt-icon" aria-hidden="true" strokeWidth={1.5} />
-							Refresh
-						</Button>
+						<ActionTooltip label="Refresh">
+							<Button
+								variant="ghost"
+								size="icon"
+								disabled={state.loading || state.busy}
+								onClick={() => {
+									void vm.load();
+									void tagsVm.load();
+								}}
+								aria-label="Refresh"
+							>
+								<RefreshCw
+									className={cn(
+										"size-basalt-icon",
+										state.loading && "animate-spin motion-reduce:animate-none",
+									)}
+									aria-hidden="true"
+									strokeWidth={1.5}
+								/>
+							</Button>
+						</ActionTooltip>
 						<Button
 							ref={createButton}
 							disabled={state.busy || state.loading}
