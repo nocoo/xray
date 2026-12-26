@@ -2,6 +2,30 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.18
+
+### Changed
+
+- Align dashboard StatCard role assertion with basalt 3.9
+- Migrate bare HTML controls to basalt primitives
+- Normalize basalt spacing, padding, radii, and semantic ink
+- Revert basalt card anti-clipping hacks and strip CSS overrides
+- Bump @nocoo/basalt to ^3.9.0
+- Bump @nocoo/basalt to ^3.8.0
+- Tighten gitleaks and gitignore
+- Bump hono/es-toolkit for G2 OSV advisories
+- Update audited base-ci pin to v2026.29
+- Bump base-ci to v2026.29
+- Bump cf 1.0.0 to 1.2.0
+- Bump @cloudflare/vite-plugin
+- Bump miniflare 5.20261216.0
+- Bump @cloudflare/workers-types
+- Bump vite 8.4.2 to 8.4.4
+- Bump @playwright/test 1.66.1
+- Bump react-router 8.5.5
+- Bump @types/react 19.3.4
+- Bump remark-cjk-friendly 2.3.5
+
 ## v2.8.17
 
 ### Changed
