@@ -26,7 +26,7 @@ test.describe("L3 watchlists flow", () => {
 		await expect(dialog).toHaveCount(0);
 		await expect(page).toHaveURL(/\/watchlist\/\d+$/);
 		await expect(
-			page.locator("header[aria-labelledby]").getByRole("heading", { name, exact: true }),
+			page.locator('header[data-slot="page-header"]').getByRole("heading", { name, exact: true }),
 		).toBeVisible();
 		await page.getByRole("button", { name: "Open activity panel" }).click();
 		await expect(page.getByTestId("ingest-logs")).toBeVisible();

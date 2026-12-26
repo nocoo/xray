@@ -132,7 +132,7 @@ test("channel creation, one-time key, delivery, reader navigation and revocation
 	await expect(page).toHaveURL(/\/channels\/\d+\/settings$/);
 	const channelId = Number(new URL(page.url()).pathname.split("/")[2]);
 	await expect(
-		page.locator("header[aria-labelledby]").getByRole("heading", { name, exact: true }),
+		page.locator('header[data-slot="page-header"]').getByRole("heading", { name, exact: true }),
 	).toBeVisible();
 	await expect(page.getByText("Profile and push tokens.", { exact: true })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "Push tokens", exact: true })).toBeVisible();
