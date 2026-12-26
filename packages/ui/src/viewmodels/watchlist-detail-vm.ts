@@ -80,6 +80,7 @@ export type WatchlistDetailState = {
 	logsError: string | null;
 	loading: boolean;
 	loadingMore: boolean;
+	translating: boolean;
 	error: string | null;
 	settingsSaving: boolean;
 	settingsError: string | null;
@@ -315,6 +316,7 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 		logsError: null,
 		loading: false,
 		loadingMore: false,
+		translating: false,
 		error: null,
 		settingsSaving: false,
 		settingsError: null,
@@ -472,14 +474,17 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 			}
 		},
 		async translate() {
+			if (store.getState().translating) return;
 			const id = store.getState().watchlistId;
-			store.setState({ error: null });
+			store.setState({ translating: true, error: null });
 			try {
 				const r = await api.translateWatchlist(id, { limit: 20 });
 				await vm.load({ silent: true });
 				if (r.timed_out) store.setState({ error: "Translate timed out (partial results applied)" });
 			} catch (e) {
 				store.setState({ error: errMsg(e) });
+			} finally {
+				store.setState({ translating: false });
 			}
 		},
 		async removeMember(memberId: number) {

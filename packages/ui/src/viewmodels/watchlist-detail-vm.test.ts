@@ -1115,3 +1115,32 @@ test("timeRangeToDays, setTimeRange, loadMore with days, and resetFilters", asyn
 	expect(vm.getState().timeRange).toBe("all");
 	expect(api.fetchItems).toHaveBeenLastCalledWith(3, { limit: 50 });
 });
+
+test("translate tracks translating flag and ignores overlapping translate calls", async () => {
+	let finishTranslate = (_value: { results: never[]; timed_out: boolean }) => {};
+	const api = {
+		fetchWatchlist: vi.fn().mockResolvedValue({ ...wl, translateEnabled: false }),
+		fetchMembers: vi.fn().mockResolvedValue([]),
+		fetchItems: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+		fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
+		deleteMember: vi.fn(),
+		updateWatchlist: vi.fn(),
+		translateWatchlist: vi.fn().mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finishTranslate = resolve;
+				}),
+		),
+	};
+	const vm = createWatchlistDetailVm(api, 3);
+	expect(vm.getState().translating).toBe(false);
+
+	const first = vm.translate();
+	expect(vm.getState().translating).toBe(true);
+	await vm.translate();
+	expect(api.translateWatchlist).toHaveBeenCalledTimes(1);
+
+	finishTranslate({ results: [], timed_out: false });
+	await first;
+	expect(vm.getState().translating).toBe(false);
+});

@@ -19,6 +19,7 @@ import { useParams } from "react-router";
 import * as aiApi from "@/api/ai";
 import type { Member } from "@/api/watchlists";
 import * as watchlistsApi from "@/api/watchlists";
+import { ActionTooltip } from "@/components/action-tooltip";
 import { CustomItemCard } from "@/components/cards/custom-item-card";
 import { type LightboxMediaItem, MediaLightbox } from "@/components/cards/media-lightbox";
 import { MemberCard } from "@/components/cards/member-card";
@@ -246,65 +247,85 @@ export function WatchlistDetailPage() {
 
 	return (
 		<>
-			<div
-				className={cn(
-					"relative min-h-0 flex-1",
-					postsFeedActive
-						? "flex min-h-0 flex-col gap-basalt-layout-lg"
-						: "space-y-basalt-layout-lg",
-				)}
-			>
+			<div className="relative flex min-h-0 flex-1 flex-col">
 				<Tabs
 					value={s.activeTab}
 					onValueChange={(v) => vm.setActiveTab(v as "members" | "posts")}
-					className={cn(
-						postsFeedActive
-							? "flex min-h-0 flex-1 flex-col gap-basalt-layout-lg"
-							: "space-y-basalt-layout-lg",
-					)}
+					className={cn("flex flex-col gap-basalt-layout", postsFeedActive && "min-h-0 flex-1")}
 				>
 					<PageHeader
 						title={<SectionLabel icon={Eye}>{title}</SectionLabel>}
 						actions={
 							<>
-								<Button variant="outline" type="button" onClick={() => void vm.load()}>
-									<RefreshCw className="h-4 w-4" />
-									Reload
-								</Button>
-								<Button
-									variant={panel === "activity" ? "secondary" : "ghost"}
-									size="icon"
-									type="button"
-									onClick={toggleActivity}
-									title="Activity / ingest logs"
-									aria-label="Open activity panel"
-									aria-pressed={panel === "activity"}
-								>
-									<ScrollText className="h-4 w-4" />
-								</Button>
-								<Button
-									variant={panel === "settings" ? "secondary" : "ghost"}
-									size="icon"
-									type="button"
-									onClick={() =>
-										setPanel((current) => (current === "settings" ? null : "settings"))
-									}
-									title="Settings"
-									aria-label="Open settings panel"
-									aria-pressed={panel === "settings"}
-								>
-									<Settings className="h-4 w-4" />
-								</Button>
-								{s.activeTab === "members" && (
-									<Button type="button" onClick={onAddMember}>
-										<Plus className="h-4 w-4" />
-										Add
+								<ActionTooltip label="Reload">
+									<Button
+										variant="ghost"
+										size="icon"
+										type="button"
+										disabled={s.loading}
+										onClick={() => void vm.load()}
+										aria-label="Reload"
+									>
+										<RefreshCw
+											className={cn(
+												"h-4 w-4",
+												s.loading && "animate-spin motion-reduce:animate-none",
+											)}
+											aria-hidden="true"
+										/>
 									</Button>
+								</ActionTooltip>
+								<ActionTooltip label="Activity & ingest logs">
+									<Button
+										variant={panel === "activity" ? "secondary" : "ghost"}
+										size="icon"
+										type="button"
+										onClick={toggleActivity}
+										aria-label="Open activity panel"
+										aria-pressed={panel === "activity"}
+									>
+										<ScrollText className="h-4 w-4" aria-hidden="true" />
+									</Button>
+								</ActionTooltip>
+								<ActionTooltip label="Settings">
+									<Button
+										variant={panel === "settings" ? "secondary" : "ghost"}
+										size="icon"
+										type="button"
+										onClick={() =>
+											setPanel((current) => (current === "settings" ? null : "settings"))
+										}
+										aria-label="Open settings panel"
+										aria-pressed={panel === "settings"}
+									>
+										<Settings className="h-4 w-4" aria-hidden="true" />
+									</Button>
+								</ActionTooltip>
+								{s.activeTab === "members" && (
+									<ActionTooltip label="Add member">
+										<Button
+											variant="ghost"
+											size="icon"
+											type="button"
+											onClick={onAddMember}
+											aria-label="Add member"
+										>
+											<Plus className="h-4 w-4" aria-hidden="true" />
+										</Button>
+									</ActionTooltip>
 								)}
 								{s.activeTab === "posts" && (
-									<Button variant="outline" type="button" onClick={() => void vm.translate()}>
-										Translate
-									</Button>
+									<ActionTooltip label="Translate posts">
+										<Button
+											variant="ghost"
+											size="icon"
+											type="button"
+											loading={s.translating}
+											icon={<Languages className="h-4 w-4" aria-hidden="true" />}
+											onClick={() => void vm.translate()}
+											aria-label="Translate posts"
+										/>
+									</ActionTooltip>
 								)}
 							</>
 						}
@@ -336,7 +357,7 @@ export function WatchlistDetailPage() {
 
 					{s.error && <Banner tone="danger" size="sm" description={s.error} />}
 
-					<TabsContent value="members">
+					<TabsContent value="members" className="mt-0">
 						{s.loading && !s.wl ? (
 							<CardsSkeleton
 								label="Loading members"
@@ -379,7 +400,7 @@ export function WatchlistDetailPage() {
 
 					<TabsContent
 						value="posts"
-						className={postsFeedActive ? "flex min-h-0 flex-1 flex-col" : undefined}
+						className={cn("mt-0", postsFeedActive && "flex min-h-0 flex-1 flex-col")}
 					>
 						{s.loading && !s.items.length && <CardsSkeleton label="Loading posts" feed />}
 						{!s.loading && s.items.length === 0 && (
