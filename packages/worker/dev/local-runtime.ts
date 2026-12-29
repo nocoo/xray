@@ -292,10 +292,53 @@ function buildLocalBundles() {
 	return cachedBundles;
 }
 
+const STALE_EMPTY_LOCK_MS = 5_000;
+
+function isPidAlive(pid: number): boolean {
+	if (!Number.isInteger(pid) || pid <= 0) return false;
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (error) {
+		return (error as NodeJS.ErrnoException).code === "EPERM";
+	}
+}
+
+export async function acquireLock(lock: string, pid: number = process.pid): Promise<void> {
+	const create = () => writeFile(lock, String(pid), { flag: "wx", mode: 0o600 });
+	try {
+		await create();
+		return;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+		let raw: string;
+		try {
+			raw = await readFile(lock, "utf8");
+		} catch (readError) {
+			if ((readError as NodeJS.ErrnoException).code === "ENOENT") {
+				await create();
+				return;
+			}
+			throw error;
+		}
+		const trimmed = raw.trim();
+		const holder = Number(trimmed);
+		const validPid = /^\d+$/.test(trimmed) && Number.isSafeInteger(holder) && holder > 0;
+		if (validPid) {
+			if (isPidAlive(holder)) throw error;
+		} else {
+			const stat = await lstat(lock).catch(() => null);
+			if (!stat || Date.now() - stat.mtimeMs < STALE_EMPTY_LOCK_MS) throw error;
+		}
+		await rm(lock, { force: true });
+		await create();
+	}
+}
+
 export async function removeOwned(state: OwnedState) {
 	await validateOwned(state);
 	const lock = join(state.path, "active.lock");
-	await writeFile(lock, String(process.pid), { flag: "wx", mode: 0o600 });
+	await acquireLock(lock);
 	try {
 		if (state.owner.initialized) {
 			const parsed = await withLocalD1(join(state.path, "d1"), state.owner.id, (db) =>
@@ -347,7 +390,7 @@ export async function startLocalRuntime(
 	if (state.owner.initialized && !state.owner.fixtureVersion)
 		throw new Error("Initial fixtures are incomplete. Reset this owned Demo explicitly.");
 	const lock = join(state.path, "active.lock");
-	await writeFile(lock, String(process.pid), { flag: "wx", mode: 0o600 });
+	await acquireLock(lock);
 	const instanceId = randomUUID();
 	let mf: Miniflare | undefined;
 	let markerCreated = state.owner.initialized;
