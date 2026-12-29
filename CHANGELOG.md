@@ -2,6 +2,12 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.26
+
+### Fixed
+
+- Resolve and cache x member avatars
+
 ## v2.8.25
 
 ### Added
