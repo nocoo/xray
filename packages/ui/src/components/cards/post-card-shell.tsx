@@ -128,10 +128,10 @@ export function AiInsightStrip({ text, compact = true }: { text: string; compact
 			data-testid="ai-insight"
 			className={cn(
 				"rounded-basalt-md border-l-2 border-basalt-tag-violet-foreground/45 bg-basalt-tag-violet/50 text-basalt-foreground/85",
-				compact ? "px-2.5 py-1.5 text-xs leading-relaxed" : "px-3.5 py-2.5 text-sm leading-relaxed",
+				compact ? "px-3 py-2 text-xs leading-relaxed" : "px-4 py-3 text-sm leading-relaxed",
 			)}
 		>
-			<span className="mr-1.5 inline-flex items-center gap-1 font-semibold text-basalt-tag-violet-foreground">
+			<span className="mr-2 inline-flex items-center gap-1 font-semibold text-basalt-tag-violet-foreground">
 				<MessageSquareQuote className="size-3 shrink-0" aria-hidden="true" />
 				AI Insight
 			</span>
@@ -186,9 +186,9 @@ export function PostCardShell({
 			data-source-type={sourceType}
 			padding="none"
 			outlined
-			className={cn("group flex min-w-0 flex-col overflow-hidden", className)}
+			className={cn("group flex min-w-0 flex-col", className)}
 		>
-			<LayerCard.Body className="space-y-2 p-3">
+			<LayerCard.Body className="space-y-2">
 				{children}
 				{showInsight && insightText && <AiInsightStrip text={insightText} compact />}
 			</LayerCard.Body>
@@ -196,7 +196,7 @@ export function PostCardShell({
 			{beforeActionBar}
 
 			{translateError && !hasTranslation && (
-				<div className="border-t border-basalt-danger/30 bg-basalt-danger-tint px-3 py-1.5">
+				<div className="border-t border-basalt-danger/30 bg-basalt-danger-tint px-3 py-2">
 					<p className="break-all text-xs text-basalt-danger">{translateError}</p>
 				</div>
 			)}

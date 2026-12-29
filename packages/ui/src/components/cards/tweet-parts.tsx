@@ -107,7 +107,7 @@ export function PostLinkList({
 							/>
 							<span className="min-w-0 flex-1 truncate font-medium">{link.displayLabel}</span>
 							{link.isXArticle && (
-								<span className="shrink-0 text-[11px] text-basalt-muted-foreground">
+								<span className="shrink-0 text-basalt-xs text-basalt-muted-foreground">
 									{link.hostname}
 								</span>
 							)}
@@ -128,7 +128,7 @@ export function PostLinkList({
 						title={link.url}
 						onClick={(e) => e.stopPropagation()}
 						data-testid="tweet-link-preview"
-						className="group/link relative block overflow-hidden rounded-basalt-widget border border-basalt-border/70 bg-basalt-background/60 p-3.5 text-basalt-foreground transition-colors hover:border-basalt-primary/30 hover:bg-basalt-hover basalt-focus"
+						className="group/link relative block overflow-hidden rounded-basalt-widget border border-basalt-border/70 bg-basalt-background/60 p-4 text-basalt-foreground transition-colors hover:border-basalt-primary/30 hover:bg-basalt-hover basalt-focus"
 					>
 						{link.isXArticle && (
 							<XLogo
@@ -136,8 +136,8 @@ export function PostLinkList({
 								aria-hidden="true"
 							/>
 						)}
-						<div className="relative space-y-1.5">
-							<div className="flex items-center gap-1.5 text-[11px] font-medium text-basalt-muted-foreground">
+						<div className="relative space-y-2">
+							<div className="flex items-center gap-2 text-basalt-xs font-medium text-basalt-muted-foreground">
 								<Icon className="size-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
 								{link.isXArticle ? "X Article" : "Shared link"}
 							</div>
@@ -183,7 +183,7 @@ export function QuotedTweetBlock({
 			aria-label="Quoted post"
 			className={cn(
 				"min-w-0 rounded-basalt-widget border border-basalt-border/60 bg-basalt-background/40",
-				compact ? "space-y-1 p-2" : "space-y-2.5 p-3.5",
+				compact ? "space-y-1 p-2" : "space-y-2 p-4",
 			)}
 		>
 			<div className={cn("flex min-w-0 items-center", compact ? "gap-1" : "gap-2")}>
@@ -191,7 +191,7 @@ export function QuotedTweetBlock({
 					href={`https://x.com/${tweet.author.username}`}
 					target="_blank"
 					rel="noopener noreferrer"
-					className="flex min-w-0 items-center gap-1.5 hover:opacity-80"
+					className="flex min-w-0 items-center gap-2 hover:opacity-80"
 					onClick={(e) => e.stopPropagation()}
 				>
 					<Avatar
@@ -204,7 +204,7 @@ export function QuotedTweetBlock({
 								className="object-cover [dynamic-range-limit:standard]"
 							/>
 						)}
-						<AvatarFallback className="text-[10px] font-semibold">{initial}</AvatarFallback>
+						<AvatarFallback className="text-basalt-xs font-semibold">{initial}</AvatarFallback>
 					</Avatar>
 					<span className="truncate text-xs font-semibold text-basalt-foreground">
 						{tweet.author.name}
@@ -243,7 +243,7 @@ export function QuotedTweetBlock({
 					href={tweet.url}
 					target="_blank"
 					rel="noopener noreferrer"
-					className="ml-auto shrink-0 rounded-basalt-sm p-0.5 text-basalt-muted-foreground transition-colors hover:bg-basalt-hover hover:text-basalt-foreground"
+					className="ml-auto shrink-0 rounded-basalt-sm p-1 text-basalt-muted-foreground transition-colors hover:bg-basalt-hover hover:text-basalt-foreground"
 					title={openTitle}
 					aria-label={openTitle}
 					onClick={(e) => e.stopPropagation()}

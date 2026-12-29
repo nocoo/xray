@@ -119,7 +119,7 @@ export function WatchlistCardFooter({
 					<Button
 						variant="ghost"
 						size="sm"
-						className="-ml-2 h-6 min-w-0 shrink-0 px-2 text-basalt-xs font-normal text-basalt-muted-foreground tabular-nums pointer-coarse:min-h-basalt-touch"
+						className="-ml-2 min-w-0 shrink-0 px-2 text-basalt-xs font-normal text-basalt-muted-foreground tabular-nums pointer-coarse:min-h-basalt-touch"
 						aria-label="Copy post time"
 						onClick={() => void copyWithToast(fullTimestamp, "Post time copied")}
 					>
@@ -129,7 +129,7 @@ export function WatchlistCardFooter({
 					</Button>
 				</ActionTooltip>
 			) : null}
-			<div className="ml-auto flex shrink-0 items-center gap-0.5">
+			<div className="ml-auto flex shrink-0 items-center gap-1">
 				{onOpenDetail && (
 					<ActionTooltip label="Read full post">
 						<Button
@@ -217,9 +217,9 @@ export function WatchlistCardFooter({
 							aria-label="Post details"
 						>
 							{hasMetaHeader && (
-								<div className="mx-basalt-menu-inset flex items-center justify-between gap-2 px-basalt-menu-x py-1.5 text-[11px] text-basalt-muted-foreground">
+								<div className="mx-basalt-menu-inset flex items-center justify-between gap-2 px-basalt-menu-x py-2 text-basalt-xs text-basalt-muted-foreground">
 									{formattedDate ? (
-										<span className="inline-flex min-w-0 items-center gap-1.5 tabular-nums">
+										<span className="inline-flex min-w-0 items-center gap-2 tabular-nums">
 											<Clock3 className="size-3 shrink-0" strokeWidth={1.5} aria-hidden="true" />
 											<time dateTime={details?.createdAt} className="truncate">
 												{formattedDate}
@@ -229,7 +229,7 @@ export function WatchlistCardFooter({
 										<span />
 									)}
 									{details?.lang && (
-										<span className="shrink-0 rounded-basalt-xs bg-basalt-muted px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase leading-none text-basalt-muted-foreground">
+										<span className="shrink-0 rounded-basalt-xs bg-basalt-muted px-2 py-1 font-mono text-basalt-xs font-medium uppercase leading-none text-basalt-muted-foreground">
 											{details.lang}
 										</span>
 									)}
@@ -249,9 +249,9 @@ export function WatchlistCardFooter({
 											<div
 												key={key}
 												title={`${fullLabel}: ${value.toLocaleString()}`}
-												className="flex min-w-0 flex-col gap-0.5 rounded-basalt-sm bg-basalt-muted/65 px-2 py-1.5"
+												className="flex min-w-0 flex-col gap-1 rounded-basalt-sm bg-basalt-muted/65 px-2 py-2"
 											>
-												<dt className="flex items-center gap-1 text-[10px] leading-none text-basalt-muted-foreground">
+												<dt className="flex items-center gap-1 text-basalt-xs leading-none text-basalt-muted-foreground">
 													<Icon className="size-3 shrink-0" strokeWidth={1.5} aria-hidden="true" />
 													<span className="truncate">{label}</span>
 												</dt>

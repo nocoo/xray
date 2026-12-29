@@ -98,15 +98,15 @@ export function CustomItemCard({
 				onRemove={onRemove}
 			>
 				<div className="flex min-w-0 items-center justify-between gap-2">
-					<div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-basalt-muted-foreground">
+					<div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-basalt-muted-foreground">
 						{producer && <Badge className="uppercase">{producer}</Badge>}
 						{authorName && (
 							<span className="truncate font-semibold text-basalt-foreground">{authorName}</span>
 						)}
 					</div>
-					<div className="flex shrink-0 items-center gap-1.5">
+					<div className="flex shrink-0 items-center gap-2">
 						{isTranslated && (
-							<span className="rounded-basalt-xs bg-basalt-muted px-1.5 py-0.5 text-[10px] font-medium leading-none text-basalt-muted-foreground">
+							<span className="rounded-basalt-xs bg-basalt-muted px-2 py-1 text-basalt-xs font-medium leading-none text-basalt-muted-foreground">
 								Translated
 							</span>
 						)}

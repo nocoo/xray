@@ -205,8 +205,8 @@ export function TweetDetailDialog({
 								<AvatarFallback className="text-sm font-semibold">{initial}</AvatarFallback>
 							</Avatar>
 						</a>
-						<div className="min-w-0 space-y-0.5">
-							<div className="flex items-center gap-1.5">
+						<div className="min-w-0 space-y-1">
+							<div className="flex items-center gap-2">
 								<a
 									href={`https://x.com/${tweet.author.username}`}
 									target="_blank"
@@ -223,12 +223,12 @@ export function TweetDetailDialog({
 									/>
 								)}
 								{isTranslated && (
-									<span className="rounded-basalt-xs bg-basalt-muted px-1.5 py-0.5 text-[10px] font-medium leading-none text-basalt-muted-foreground">
+									<span className="rounded-basalt-xs bg-basalt-muted px-2 py-1 text-basalt-xs font-medium leading-none text-basalt-muted-foreground">
 										Translated
 									</span>
 								)}
 							</div>
-							<div className="flex flex-wrap items-center gap-x-1.5 text-xs text-basalt-muted-foreground">
+							<div className="flex flex-wrap items-center gap-x-2 text-xs text-basalt-muted-foreground">
 								<span className="truncate">@{tweet.author.username}</span>
 								<span aria-hidden="true">·</span>
 								<time dateTime={tweet.created_at} className="tabular-nums">
@@ -286,7 +286,7 @@ export function TweetDetailDialog({
 								<span
 									key={label}
 									title={`${label} ${count.toLocaleString()}`}
-									className="inline-flex items-center justify-center gap-1.5 tabular-nums first:justify-start last:justify-end"
+									className="inline-flex items-center justify-center gap-2 tabular-nums first:justify-start last:justify-end"
 								>
 									<Icon className="size-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
 									<span className="font-medium text-basalt-foreground">{formatCount(count)}</span>
@@ -295,7 +295,7 @@ export function TweetDetailDialog({
 							))}
 						</div>
 						{secondaryMetrics.length > 0 && (
-							<div className="flex items-center gap-4 text-[11px] tabular-nums">
+							<div className="flex items-center gap-4 text-basalt-xs tabular-nums">
 								{secondaryMetrics.map(({ icon: Icon, label, count }) => (
 									<span key={label} className="inline-flex items-center gap-1">
 										<Icon className="size-3 shrink-0" strokeWidth={1.5} aria-hidden="true" />
@@ -364,12 +364,12 @@ export function CustomItemDetailDialog({
 							<SourceChip sourceType="custom" variant="subtle" />
 							{producer && <Badge className="uppercase">{producer}</Badge>}
 							{isTranslated && (
-								<span className="rounded-basalt-xs bg-basalt-muted px-1.5 py-0.5 text-[10px] font-medium leading-none text-basalt-muted-foreground">
+								<span className="rounded-basalt-xs bg-basalt-muted px-2 py-1 text-basalt-xs font-medium leading-none text-basalt-muted-foreground">
 									Translated
 								</span>
 							)}
 						</div>
-						<div className="flex flex-wrap items-center gap-x-1.5 text-xs text-basalt-muted-foreground">
+						<div className="flex flex-wrap items-center gap-x-2 text-xs text-basalt-muted-foreground">
 							{authorName && (
 								<span className="font-medium text-basalt-foreground">{authorName}</span>
 							)}

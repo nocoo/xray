@@ -103,7 +103,7 @@ function PhotoTile({
 	const src = proxyMediaUrl(media.url);
 	const imgClass = cn(
 		"block h-auto w-full object-cover transition-opacity group-hover/photo:opacity-95",
-		inCollage ? (compact ? "max-h-52" : "max-h-96") : compact ? "max-h-64" : "max-h-[32rem]",
+		inCollage ? (compact ? "max-h-52" : "max-h-96") : compact ? "max-h-64" : "max-h-128",
 	);
 	const img = (
 		<img
@@ -156,10 +156,10 @@ function VideoTile({
 	const [videoFailed, setVideoFailed] = useState(false);
 	const gifRef = useGifPlayback(isGif && src ? src : null, videoFailed);
 	const aspectRatio = media.width && media.height ? `${media.width}/${media.height}` : "16/9";
-	const maxHClass = compact ? "max-h-64" : "max-h-[30rem]";
+	const maxHClass = compact ? "max-h-64" : "max-h-128";
 
 	const mediaBadge = (
-		<span className="pointer-events-none absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/60 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm">
+		<span className="pointer-events-none absolute top-3 left-3 inline-flex items-center gap-1 rounded-basalt-full border border-white/20 bg-black/75 px-2 py-1 text-basalt-xs font-medium text-white">
 			{isGif ? (
 				"GIF"
 			) : (
@@ -264,8 +264,8 @@ function VideoTile({
 					className="pointer-events-none absolute inset-0 flex items-center justify-center"
 					aria-hidden="true"
 				>
-					<span className="flex size-10 items-center justify-center rounded-basalt-widget border border-white/25 bg-black/50 text-white shadow-sm backdrop-blur-sm transition-colors group-hover/media:bg-black/70">
-						<Play className="ml-0.5 size-4 fill-current" aria-hidden="true" />
+					<span className="flex size-10 items-center justify-center rounded-basalt-widget border border-white/30 bg-black/70 text-white shadow-basalt-control transition-colors group-hover/media:bg-black/85">
+						<Play className="size-4 fill-current" aria-hidden="true" />
 					</span>
 				</span>
 				{mediaBadge}
@@ -325,7 +325,7 @@ export function TweetMediaGrid({
 				</div>
 			))}
 			{visible.length < media.length && (
-				<span className="pointer-events-none absolute top-2.5 right-2.5 rounded-full border border-white/15 bg-black/65 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm tabular-nums">
+				<span className="pointer-events-none absolute top-2 right-2 rounded-basalt-full border border-white/15 bg-black/75 px-2 py-1 text-basalt-xs font-medium text-white tabular-nums">
 					{media.length} items
 				</span>
 			)}

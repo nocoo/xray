@@ -136,7 +136,7 @@ export const TweetCard = memo(function TweetCard({
 			>
 				{(tweet.is_retweet || tweet.is_reply || tweet.is_quote) && (
 					<div
-						className="flex items-center gap-1.5 text-[11px] font-medium text-basalt-muted-foreground"
+						className="flex items-center gap-2 text-basalt-xs font-medium text-basalt-muted-foreground"
 						data-testid="tweet-context"
 					>
 						{tweet.is_retweet && (
@@ -194,10 +194,12 @@ export const TweetCard = memo(function TweetCard({
 									className="object-cover [dynamic-range-limit:standard]"
 								/>
 							)}
-							<AvatarFallback className="text-[10px] font-semibold">{authorInitial}</AvatarFallback>
+							<AvatarFallback className="text-basalt-xs font-semibold">
+								{authorInitial}
+							</AvatarFallback>
 						</Avatar>
 					</a>
-					<div className="flex min-w-0 flex-1 items-center gap-1.5">
+					<div className="flex min-w-0 flex-1 items-center gap-2">
 						<a
 							href={`https://x.com/${tweet.author.username}`}
 							target="_blank"
@@ -226,9 +228,9 @@ export const TweetCard = memo(function TweetCard({
 							@{tweet.author.username}
 						</a>
 					</div>
-					<div className="flex shrink-0 items-center gap-1.5">
+					<div className="flex shrink-0 items-center gap-2">
 						{isTranslated && (
-							<span className="rounded-basalt-xs bg-basalt-muted px-1.5 py-0.5 text-[10px] font-medium leading-none text-basalt-muted-foreground">
+							<span className="rounded-basalt-xs bg-basalt-muted px-2 py-1 text-basalt-xs font-medium leading-none text-basalt-muted-foreground">
 								Translated
 							</span>
 						)}

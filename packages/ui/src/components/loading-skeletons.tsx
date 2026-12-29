@@ -66,18 +66,13 @@ export function CardsSkeleton({
 				<span className="sr-only">{label}</span>
 				<AnimatedCardList className={POST_FEED_GRID_CLASS} masonry aria-hidden="true">
 					{Array.from({ length: 12 }, (_, idx) => (
-						<LayerCard
-							key={idx}
-							padding="none"
-							outlined
-							className="flex min-w-0 flex-col overflow-hidden"
-						>
-							<div className="space-y-3 p-3">
+						<LayerCard key={idx} padding="none" outlined className="flex min-w-0 flex-col">
+							<LayerCard.Body className="space-y-3">
 								<div className="flex items-center gap-2">
-									<Skeleton className="size-6 shrink-0 rounded-full" />
-									<Skeleton className="h-3.5" width="60%" />
+									<Skeleton className="size-6 shrink-0 rounded-basalt-full" />
+									<Skeleton className="h-4" width="60%" />
 								</div>
-								<div className="space-y-1.5">
+								<div className="space-y-2">
 									<Skeleton className="h-3" />
 									<Skeleton className="h-3" width="90%" />
 									<Skeleton className="h-3" width="65%" />
@@ -90,10 +85,10 @@ export function CardsSkeleton({
 										)}
 									/>
 								)}
-							</div>
+							</LayerCard.Body>
 							<div className="mt-auto flex min-h-8 items-center justify-between border-t border-basalt-border/60 px-3 py-1">
 								<Skeleton className="h-3" width="24%" />
-								<div className="flex items-center gap-1.5">
+								<div className="flex items-center gap-2">
 									<Skeleton className="size-6 rounded-basalt-sm" />
 									<Skeleton className="size-6 rounded-basalt-sm" />
 									<Skeleton className="size-6 rounded-basalt-sm" />
