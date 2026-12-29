@@ -2,6 +2,12 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.22
+
+### Changed
+
+- Align /api/live with system1-live
+
 ## v2.8.21
 
 ### Added
