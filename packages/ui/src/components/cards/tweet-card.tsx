@@ -1,8 +1,10 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@nocoo/basalt";
-import { BadgeCheck, MessageCircle, Quote, Repeat2 } from "@nocoo/basalt/icons";
+import { MessageCircle, Quote, Repeat2 } from "@nocoo/basalt/icons";
 import type { SourceType } from "@xray/shared";
 import { memo, type Ref, useCallback, useMemo, useRef, useState } from "react";
 
+import { proxyMediaUrl } from "@/api/media";
+import { XVerified } from "@/components/icons/x-verified";
 import { SourceChip } from "@/components/source-chip";
 import { useNow } from "@/hooks/use-now";
 import { getTweetPresentation } from "@/lib/tweet-presentation";
@@ -189,7 +191,7 @@ export const TweetCard = memo(function TweetCard({
 						<Avatar className="size-6 ring-1 ring-basalt-border/60 transition-opacity hover:opacity-85">
 							{tweet.author.profile_image_url && (
 								<AvatarImage
-									src={tweet.author.profile_image_url}
+									src={proxyMediaUrl(tweet.author.profile_image_url)}
 									alt={tweet.author.name}
 									className="object-cover [dynamic-range-limit:standard]"
 								/>
@@ -210,13 +212,7 @@ export const TweetCard = memo(function TweetCard({
 						>
 							{tweet.author.name}
 						</a>
-						{tweet.author.is_verified && (
-							<BadgeCheck
-								className="size-3 shrink-0 text-basalt-muted-foreground"
-								strokeWidth={1.5}
-								aria-label="Verified"
-							/>
-						)}
+						{tweet.author.is_verified && <XVerified className="size-3.5" />}
 						<a
 							href={`https://x.com/${tweet.author.username}`}
 							target="_blank"

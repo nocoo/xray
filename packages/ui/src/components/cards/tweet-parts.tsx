@@ -1,8 +1,10 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@nocoo/basalt";
-import { ArrowUpRight, BadgeCheck, FileText, Link2 } from "@nocoo/basalt/icons";
+import { ArrowUpRight, FileText, Link2 } from "@nocoo/basalt/icons";
 import { Fragment } from "react";
 
+import { proxyMediaUrl } from "@/api/media";
 import { XLogo } from "@/components/icons/x-logo";
+import { XVerified } from "@/components/icons/x-verified";
 import {
 	getTweetPresentation,
 	splitTextTokens,
@@ -199,7 +201,7 @@ export function QuotedTweetBlock({
 					>
 						{tweet.author.profile_image_url && (
 							<AvatarImage
-								src={tweet.author.profile_image_url}
+								src={proxyMediaUrl(tweet.author.profile_image_url)}
 								alt=""
 								className="object-cover [dynamic-range-limit:standard]"
 							/>
@@ -210,13 +212,7 @@ export function QuotedTweetBlock({
 						{tweet.author.name}
 					</span>
 				</a>
-				{tweet.author.is_verified && (
-					<BadgeCheck
-						className="size-3.5 shrink-0 text-basalt-muted-foreground"
-						strokeWidth={1.6}
-						aria-label="Verified"
-					/>
-				)}
+				{tweet.author.is_verified && <XVerified className="size-3.5" />}
 				<a
 					href={`https://x.com/${tweet.author.username}`}
 					target="_blank"

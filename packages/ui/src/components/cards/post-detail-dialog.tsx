@@ -11,7 +11,6 @@ import {
 } from "@nocoo/basalt";
 import {
 	ArrowLeftRight,
-	BadgeCheck,
 	Bookmark,
 	Check,
 	ExternalLink,
@@ -25,7 +24,9 @@ import {
 } from "@nocoo/basalt/icons";
 import type { RefObject } from "react";
 
+import { proxyMediaUrl } from "@/api/media";
 import { ActionTooltip } from "@/components/action-tooltip";
+import { XVerified } from "@/components/icons/x-verified";
 import { SourceChip } from "@/components/source-chip";
 import { getTweetPresentation } from "@/lib/tweet-presentation";
 import type { Tweet } from "@/lib/tweet-types";
@@ -197,7 +198,7 @@ export function TweetDetailDialog({
 							<Avatar className="size-10 ring-1 ring-basalt-border/60">
 								{tweet.author.profile_image_url && (
 									<AvatarImage
-										src={tweet.author.profile_image_url}
+										src={proxyMediaUrl(tweet.author.profile_image_url)}
 										alt={tweet.author.name}
 										className="object-cover [dynamic-range-limit:standard]"
 									/>
@@ -215,13 +216,7 @@ export function TweetDetailDialog({
 								>
 									{tweet.author.name}
 								</a>
-								{tweet.author.is_verified && (
-									<BadgeCheck
-										className="size-3.5 shrink-0 text-basalt-muted-foreground"
-										strokeWidth={1.6}
-										aria-label="Verified"
-									/>
-								)}
+								{tweet.author.is_verified && <XVerified className="size-4" />}
 								{isTranslated && (
 									<span className="rounded-basalt-xs bg-basalt-muted px-2 py-1 text-basalt-xs font-medium leading-none text-basalt-muted-foreground">
 										Translated
