@@ -9,6 +9,7 @@ import { copyChannelText } from "@/lib/channel-reader";
 export function CopyTextButton({
 	text,
 	label,
+	ariaLabel,
 	disabled,
 	className,
 	iconOnly = false,
@@ -17,6 +18,7 @@ export function CopyTextButton({
 }: {
 	text: string;
 	label: string;
+	ariaLabel?: string;
 	disabled?: boolean;
 	className?: string;
 	iconOnly?: boolean;
@@ -37,7 +39,8 @@ export function CopyTextButton({
 			size={size ?? (iconOnly ? "icon" : "sm")}
 			className={className}
 			disabled={disabled || copying}
-			title={iconOnly ? undefined : status || label}
+			aria-label={ariaLabel}
+			title={iconOnly ? undefined : status || ariaLabel || label}
 			onClick={async () => {
 				setStatus("");
 				setCopying(true);
@@ -45,7 +48,7 @@ export function CopyTextButton({
 				setCopying(false);
 			}}
 		>
-			<Icon className="h-4 w-4" aria-hidden="true" />
+			<Icon strokeWidth={1.5} aria-hidden="true" />
 			<span aria-live="polite" className={iconOnly ? "sr-only" : undefined}>
 				{status ? (status === "Copied" ? status : "Copy failed") : label}
 			</span>

@@ -9,6 +9,7 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "@nocoo/basalt/components/dialog";
+import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import {
@@ -283,11 +284,14 @@ export function ChannelsManagePage() {
 					</form>
 				</DialogContent>
 				<LayerCard>
-					<LayerCard.Header className="flex-wrap">
-						<h2 className="flex items-center gap-2 text-base font-semibold">
-							<ListOrdered className="h-4 w-4 text-basalt-muted-foreground" aria-hidden="true" />
-							Your channels
-						</h2>
+					<LayerCard.Header divided className="flex-wrap">
+						<LayerCard.Title asChild>
+							<h2>
+								<SectionLabel icon={ListOrdered} tone="rose">
+									Your channels
+								</SectionLabel>
+							</h2>
+						</LayerCard.Title>
 						<Input
 							aria-label="Search channels"
 							placeholder="Search channels…"
@@ -304,8 +308,9 @@ export function ChannelsManagePage() {
 						edge="attached"
 						getRowId={(channel) => String(channel.id)}
 						empty={
-							<LayerCard.Empty
-								icon={<Radio className="h-6 w-6" aria-hidden="true" strokeWidth={1.5} />}
+							<Empty
+								size="sm"
+								icon={<Radio aria-hidden="true" strokeWidth={1.5} />}
 								title={query ? "No matching channels" : "No channels yet"}
 							/>
 						}

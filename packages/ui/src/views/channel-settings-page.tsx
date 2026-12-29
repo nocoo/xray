@@ -1,6 +1,7 @@
 import { Button, ConfirmDialog, Field, Input, LayerCard } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { CodeBlock } from "@nocoo/basalt/components/code";
+import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { SectionRule } from "@nocoo/basalt/components/section-rule";
 import { Textarea } from "@nocoo/basalt/components/textarea";
@@ -275,7 +276,8 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 						busy={tokensState.busy}
 						tagsVm={tagsVm}
 						empty={
-							<LayerCard.Empty
+							<Empty
+								size="sm"
 								icon={<KeyRound aria-hidden="true" strokeWidth={1.5} />}
 								title="No push tokens"
 							/>

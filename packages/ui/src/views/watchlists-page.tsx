@@ -68,7 +68,7 @@ export function WatchlistsPage() {
 			{!loading && watchlists.length === 0 && !error && (
 				<LayerCard>
 					<LayerCard.Empty
-						icon={<Eye className="h-10 w-10" aria-hidden="true" strokeWidth={1.5} />}
+						icon={<Eye aria-hidden="true" strokeWidth={1.5} />}
 						title="No watchlists yet."
 						action={
 							<Button size="sm" type="button" onClick={openCreateWatchlist}>

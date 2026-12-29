@@ -8,6 +8,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@nocoo/basalt/components/dialog";
+import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import {
 	Select,
@@ -134,7 +135,7 @@ export function TagsSettings() {
 				/>
 			)}
 			<LayerCard>
-				<LayerCard.Header className="flex-col items-start gap-3">
+				<LayerCard.Header divided className="flex-col items-start gap-3">
 					<div className="grid w-full min-w-0 grid-cols-1 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
 						<div className="relative min-w-0">
 							<Search
@@ -239,8 +240,9 @@ export function TagsSettings() {
 						</LoadingSkeleton>
 					</LayerCard.Body>
 				) : state.error && state.tags.length === 0 ? (
-					<LayerCard.Empty
-						icon={<TagIcon className="h-6 w-6" aria-hidden="true" />}
+					<Empty
+						size="sm"
+						icon={<TagIcon aria-hidden="true" strokeWidth={1.5} />}
 						title="Tags could not be loaded"
 					/>
 				) : filtered.length ? (
@@ -286,8 +288,9 @@ export function TagsSettings() {
 						</ul>
 					</LayerCard.Body>
 				) : (
-					<LayerCard.Empty
-						icon={<TagIcon className="h-6 w-6" aria-hidden="true" />}
+					<Empty
+						size="sm"
+						icon={<TagIcon aria-hidden="true" strokeWidth={1.5} />}
 						title={filtering ? "No matching tags" : "No tags yet"}
 						action={
 							filtering ? (

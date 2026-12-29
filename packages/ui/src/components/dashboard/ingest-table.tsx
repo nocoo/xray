@@ -1,4 +1,5 @@
-import { Badge, LayerCard } from "@nocoo/basalt";
+import { Badge } from "@nocoo/basalt";
+import { Empty } from "@nocoo/basalt/components/empty";
 import {
 	Table,
 	TableBody,
@@ -32,7 +33,7 @@ function Metric({
 
 export function IngestTable({ logs }: { logs: IngestLog[] }) {
 	if (logs.length === 0) {
-		return <LayerCard.Empty title="No ingest activity yet." />;
+		return <Empty size="sm" title="No ingest activity yet." />;
 	}
 
 	return (

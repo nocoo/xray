@@ -99,13 +99,15 @@ function DashboardBody({ data, vm }: { data: DashboardAggregates; vm: DashboardV
 				))}
 			</StatGrid>
 			<LayerCard>
-				<LayerCard.Header>
-					<div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-						<SectionLabel icon={TrendingUp} tone="green">
-							Content added (14d)
-						</SectionLabel>
-						<span className="text-xs font-normal text-basalt-muted-foreground">UTC</span>
-					</div>
+				<LayerCard.Header divided>
+					<LayerCard.Title asChild>
+						<h2>
+							<SectionLabel icon={TrendingUp} tone="green">
+								Content added (14d)
+							</SectionLabel>
+						</h2>
+					</LayerCard.Title>
+					<span className="shrink-0 text-xs font-normal text-basalt-muted-foreground">UTC</span>
 				</LayerCard.Header>
 				<LayerCard.Body>
 					<ContentTrendChart activity={vm.activity()} />

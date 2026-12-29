@@ -5,6 +5,7 @@ import {
 	CollapsibleContent,
 	CollapsibleTrigger,
 } from "@nocoo/basalt/components/collapsible";
+import { Empty } from "@nocoo/basalt/components/empty";
 import { InputGroup } from "@nocoo/basalt/components/input-group";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import {
@@ -41,29 +42,37 @@ const sections = [
 		kind: "query",
 		label: "Query",
 		title: "Read-only query",
+		emptyDescription: "Create a query token to read authorized watchlists and channels.",
 		icon: ScanSearch,
 		tone: "text-basalt-tag-teal-foreground",
+		labelTone: "green" as const,
 	},
 	{
 		kind: "watchlist",
 		label: "Watchlist",
 		title: "Watchlist ingestion",
+		emptyDescription: "Create a watchlist token to ingest posts and manage members.",
 		icon: Eye,
 		tone: "text-basalt-tag-blue-foreground",
+		labelTone: "blue" as const,
 	},
 	{
 		kind: "channel",
 		label: "Channel",
 		title: "Channel publishing",
+		emptyDescription: "Create a channel token to publish and manage reports.",
 		icon: Radio,
 		tone: "text-basalt-tag-rose-foreground",
+		labelTone: "rose" as const,
 	},
 ] satisfies {
 	kind: TokenKind;
 	label: string;
 	title: string;
+	emptyDescription: string;
 	icon: typeof Eye;
 	tone: string;
+	labelTone: "blue" | "green" | "rose";
 }[];
 
 export function TokensPage() {
@@ -182,17 +191,18 @@ export function TokensPage() {
 					<section key={section.kind} aria-label={`${section.label} token management`}>
 						<Collapsible>
 							<LayerCard padding="none">
-								<LayerCard.Header className="flex flex-wrap items-center justify-between gap-basalt-layout">
-									<div className="flex min-w-0 items-center gap-basalt-content-gap">
-										<section.icon
-											className={`size-basalt-icon-lg shrink-0 ${section.tone}`}
-											aria-hidden="true"
-											strokeWidth={1.5}
-										/>
-										<h2 className="text-sm font-medium">{section.title}</h2>
+								<LayerCard.Header divided className="flex-wrap">
+									<div className="flex min-w-0 items-center gap-2">
+										<LayerCard.Title asChild>
+											<h2>
+												<SectionLabel icon={section.icon} tone={section.labelTone}>
+													{section.title}
+												</SectionLabel>
+											</h2>
+										</LayerCard.Title>
 										<Badge className="tabular-nums">{filtered.length}</Badge>
 									</div>
-									<div className="flex flex-wrap items-center gap-basalt-content-gap">
+									<div className="flex flex-wrap items-center gap-2">
 										<CollapsibleTrigger asChild>
 											<Button
 												variant="ghost"
@@ -200,29 +210,24 @@ export function TokensPage() {
 												aria-label={`View ${section.kind} agent guide`}
 												className="max-sm:min-h-basalt-touch"
 											>
-												<BookOpen
-													className="size-basalt-icon"
-													aria-hidden="true"
-													strokeWidth={1.5}
-												/>
+												<BookOpen strokeWidth={1.5} aria-hidden="true" />
 												Guide
 											</Button>
 										</CollapsibleTrigger>
 										<CopyTextButton
 											text={guide}
-											label={`Copy ${section.kind} agent guide`}
+											label="Copy"
+											ariaLabel={`Copy ${section.kind} agent guide`}
 											className="max-sm:min-h-basalt-touch"
 										/>
 									</div>
 								</LayerCard.Header>
 								<CollapsibleContent unstyled>
-									<LayerCard.Body>
-										<LayerCard.Well>
-											<pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono text-basalt-sm text-basalt-muted-foreground">
-												{guide}
-											</pre>
-										</LayerCard.Well>
-									</LayerCard.Body>
+									<LayerCard.Well className="border-b border-basalt-border">
+										<pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono text-basalt-sm text-basalt-muted-foreground">
+											{guide}
+										</pre>
+									</LayerCard.Well>
 								</CollapsibleContent>
 								{filtered.length || (state.loading && !state.tokens.length) ? (
 									<TokensTable
@@ -246,7 +251,8 @@ export function TokensPage() {
 										}}
 									/>
 								) : (
-									<LayerCard.Empty
+									<Empty
+										size="sm"
 										icon={<section.icon aria-hidden="true" strokeWidth={1.5} />}
 										title={
 											state.error
@@ -254,6 +260,13 @@ export function TokensPage() {
 												: query.trim()
 													? "No matching tokens"
 													: `No ${section.kind} tokens`
+										}
+										description={
+											state.error
+												? "Refresh to try again."
+												: query.trim()
+													? "Try a different search query."
+													: section.emptyDescription
 										}
 									/>
 								)}

@@ -1,5 +1,6 @@
 import { Button, ConfirmDialog, LayerCard } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
+import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import {
 	Select,
@@ -143,7 +144,7 @@ export function GroupsPage() {
 			{!s.loading && s.groups.length === 0 && !s.error && (
 				<LayerCard>
 					<LayerCard.Empty
-						icon={<Users className="h-10 w-10" aria-hidden="true" strokeWidth={1.5} />}
+						icon={<Users aria-hidden="true" strokeWidth={1.5} />}
 						title="No groups yet."
 						action={
 							<Button size="sm" type="button" onClick={openCreateGroup}>
@@ -257,21 +258,26 @@ export function GroupsPage() {
 
 			{s.selectedId != null && (
 				<LayerCard>
-					<LayerCard.Header>
-						<SectionLabel icon={Users} tone="green">
-							{(() => {
-								const selectedGroup = s.groups.find((g) => g.id === s.selectedId);
-								return selectedGroup ? `${selectedGroup.name} · Members` : "Members";
-							})()}
-						</SectionLabel>
+					<LayerCard.Header divided>
+						<LayerCard.Title asChild>
+							<h2>
+								<SectionLabel icon={Users} tone="green">
+									{(() => {
+										const selectedGroup = s.groups.find((g) => g.id === s.selectedId);
+										return selectedGroup ? `${selectedGroup.name} · Members` : "Members";
+									})()}
+								</SectionLabel>
+							</h2>
+						</LayerCard.Title>
 						<Button size="sm" type="button" onClick={onAddMember}>
-							<Plus className="h-4 w-4" />
+							<Plus aria-hidden="true" strokeWidth={1.5} />
 							Add
 						</Button>
 					</LayerCard.Header>
 					{!s.membersLoading && s.membersError && !s.members.length && (
-						<LayerCard.Empty
-							icon={<Users aria-hidden="true" />}
+						<Empty
+							size="sm"
+							icon={<Users aria-hidden="true" strokeWidth={1.5} />}
 							title="Members unavailable"
 							action={
 								<Button

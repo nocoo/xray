@@ -37,10 +37,14 @@ export function IntegrationsZhetoPage() {
 			{error && <Banner tone="danger" size="sm" description={error} />}
 			{saved && <Banner tone="neutral" size="sm" description="Saved." />}
 			<LayerCard className="max-w-lg">
-				<LayerCard.Header>
-					<SectionLabel icon={Webhook} tone="green">
-						Bookmark delivery
-					</SectionLabel>
+				<LayerCard.Header divided>
+					<LayerCard.Title asChild>
+						<h2>
+							<SectionLabel icon={Webhook} tone="green">
+								Bookmark delivery
+							</SectionLabel>
+						</h2>
+					</LayerCard.Title>
 				</LayerCard.Header>
 				<LayerCard.Body className="space-y-basalt-layout">
 					{loading && !settings ? (

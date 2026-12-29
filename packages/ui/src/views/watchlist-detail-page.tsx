@@ -445,7 +445,7 @@ export function WatchlistDetailPage() {
 							<LayerCard>
 								{s.sourceFilter !== "all" || s.timeRange !== "all" ? (
 									<LayerCard.Empty
-										icon={<Eye className="h-8 w-8 text-basalt-muted-foreground" />}
+										icon={<Eye aria-hidden="true" strokeWidth={1.5} />}
 										title="No matching posts."
 										description="Try a wider time range or another source."
 										action={
@@ -456,7 +456,7 @@ export function WatchlistDetailPage() {
 									/>
 								) : (
 									<LayerCard.Empty
-										icon={<Eye className="h-8 w-8 text-basalt-muted-foreground" />}
+										icon={<Eye aria-hidden="true" strokeWidth={1.5} />}
 										title="No items yet."
 										description="Push posts with a watchlist token."
 									/>
