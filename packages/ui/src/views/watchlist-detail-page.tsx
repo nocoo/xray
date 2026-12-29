@@ -1,4 +1,23 @@
-import { Button, LayerCard, Switch, Tabs, TabsContent, TabsList, TabsTrigger } from "@nocoo/basalt";
+import {
+	Button,
+	LayerCard,
+	Switch,
+	Tabs,
+	TabsContent,
+	TabsList,
+	TabsTrigger,
+	toast,
+} from "@nocoo/basalt";
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@nocoo/basalt/components/alert-dialog";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { Dock, DockBody } from "@nocoo/basalt/components/dock";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
@@ -13,13 +32,14 @@ import {
 	Users,
 	X,
 } from "@nocoo/basalt/icons";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router";
 
 import * as aiApi from "@/api/ai";
-import type { Member } from "@/api/watchlists";
+import type { Member, TimelineItem } from "@/api/watchlists";
 import * as watchlistsApi from "@/api/watchlists";
 import { ActionTooltip } from "@/components/action-tooltip";
+import { AnimatedCardList, POST_FEED_GRID_CLASS } from "@/components/animated-card-list";
 import { CustomItemCard } from "@/components/cards/custom-item-card";
 import { type LightboxMediaItem, MediaLightbox } from "@/components/cards/media-lightbox";
 import { MemberCard } from "@/components/cards/member-card";
@@ -29,18 +49,16 @@ import { MemberDialog } from "@/components/dialogs/member-dialog";
 import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { PageAside } from "@/components/layout/page-aside";
 import { CardsSkeleton, RowsSkeleton } from "@/components/loading-skeletons";
-import { PostsColumnsPages } from "@/components/posts-columns-pages";
 import { SectionLabel } from "@/components/section-label";
 import { SourceFilter } from "@/components/source-filter";
 import { TimeRangeFilter } from "@/components/time-range-filter";
 import { useRestoreDialogFocus } from "@/hooks/restore-dialog-focus";
-import { useColumns } from "@/hooks/use-columns";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { destroyCard, staggerStyle } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useVm } from "@/viewmodels/use-vm";
 import {
 	createWatchlistDetailVm,
-	estimateItemHeight,
 	filterMembers,
 	itemToTweet,
 	sourceCounts,
@@ -51,15 +69,21 @@ export function WatchlistDetailPage() {
 	const watchlistId = Number(id);
 	const { openAddMember } = useCreateDialogs();
 	const [editMember, setEditMember] = useState<Member | null>(null);
+	const [deleteTarget, setDeleteTarget] = useState<TimelineItem | null>(null);
+	const [deletingItem, setDeletingItem] = useState(false);
 	const [lightboxMedia, setLightboxMedia] = useState<LightboxMediaItem | null>(null);
 	const [panel, setPanel] = useState<"settings" | "activity" | null>(null);
 	useRestoreDialogFocus(panel != null);
 	const isMobile = useIsMobile();
 	const [wideEnoughForPush, setWideEnoughForPush] = useState(false);
-	const [feedEl, setFeedEl] = useState<HTMLDivElement | null>(null);
-	const columnCount = useColumns(feedEl);
+	const cardRefs = useRef(new Map<number, HTMLDivElement>());
 	const postsScrollRef = useRef<HTMLDivElement>(null);
 	const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
+
+	const bindCardRef = useCallback((itemId: number, el: HTMLDivElement | null) => {
+		if (el) cardRefs.current.set(itemId, el);
+		else cardRefs.current.delete(itemId);
+	}, []);
 
 	const vm = useMemo(
 		() =>
@@ -70,6 +94,7 @@ export function WatchlistDetailPage() {
 					fetchItems: watchlistsApi.fetchItems,
 					fetchWatchlistIngestLogs: watchlistsApi.fetchWatchlistIngestLogs,
 					deleteMember: watchlistsApi.deleteMember,
+					deleteItem: watchlistsApi.deleteItem,
 					updateWatchlist: watchlistsApi.updateWatchlist,
 					translateWatchlist: aiApi.translateWatchlist,
 				},
@@ -78,6 +103,26 @@ export function WatchlistDetailPage() {
 		[watchlistId],
 	);
 	const s = useVm(vm);
+
+	const confirmRemoveItem = useCallback(async () => {
+		if (!deleteTarget || deletingItem) return;
+		const target = deleteTarget;
+		setDeletingItem(true);
+		try {
+			const ok = await vm.removeItem(target.id, async () => {
+				setDeleteTarget(null);
+				setDeletingItem(false);
+				await destroyCard(cardRefs.current.get(target.id) ?? null);
+			});
+			if (ok) {
+				toast.success("Post removed");
+			} else {
+				toast.danger("Failed to remove post");
+			}
+		} finally {
+			setDeletingItem(false);
+		}
+	}, [deleteTarget, deletingItem, vm]);
 
 	useEffect(() => {
 		void vm.load();
@@ -421,28 +466,33 @@ export function WatchlistDetailPage() {
 
 						{postsFeedActive && (
 							<div
-								ref={(el) => {
-									postsScrollRef.current = el;
-									setFeedEl(el);
-								}}
+								ref={postsScrollRef}
 								data-testid="posts-scroll"
 								aria-busy={s.loading || s.loadingMore}
 								className={cn(
 									"min-h-0 flex-1 overflow-y-auto scroll-smooth",
 									"-mx-3 -mt-2 -mb-3 px-3 pt-2 scroll-pt-2 md:-mx-5 md:-mt-2 md:-mb-5 md:px-5 md:pt-2",
-									columnCount === 1 && "snap-y snap-proximity",
+									isMobile && "snap-y snap-proximity",
 								)}
 							>
-								<PostsColumnsPages
-									items={s.items}
-									columnCount={columnCount}
-									estimateHeight={estimateItemHeight}
-									renderItem={(item) => {
-										const snap = columnCount === 1 ? "snap-start" : undefined;
+								<AnimatedCardList
+									className={POST_FEED_GRID_CLASS}
+									masonry
+									data-testid="posts-masonry"
+								>
+									{s.items.map((item, index) => {
+										const snap = isMobile ? "snap-start" : undefined;
 										if (item.sourceType === "custom") {
 											return (
-												<div key={item.id} data-source-type="custom" className={snap}>
+												<div
+													key={item.id}
+													data-source-type="custom"
+													data-testid="posts-masonry-card"
+													className={cn("animate-fade-up", snap)}
+													style={staggerStyle(index)}
+												>
 													<CustomItemCard
+														cardRef={(el) => bindCardRef(item.id, el)}
 														sourceType="custom"
 														title={item.title}
 														body={item.text}
@@ -463,6 +513,7 @@ export function WatchlistDetailPage() {
 																: undefined
 														}
 														onTranslated={(result) => vm.onItemTranslated(item.id, result)}
+														onRemove={() => setDeleteTarget(item)}
 													/>
 												</div>
 											);
@@ -470,8 +521,15 @@ export function WatchlistDetailPage() {
 										const tweet = itemToTweet(item);
 										if (!tweet) return null;
 										return (
-											<div key={item.id} data-source-type="x.com" className={snap}>
+											<div
+												key={item.id}
+												data-source-type="x.com"
+												data-testid="posts-masonry-card"
+												className={cn("animate-fade-up", snap)}
+												style={staggerStyle(index)}
+											>
 												<TweetCard
+													cardRef={(el) => bindCardRef(item.id, el)}
 													tweet={tweet}
 													sourceType="x.com"
 													watchlistId={watchlistId}
@@ -487,11 +545,12 @@ export function WatchlistDetailPage() {
 													}
 													onTranslated={(result) => vm.onItemTranslated(item.id, result)}
 													onOpenMedia={setLightboxMedia}
+													onRemove={() => setDeleteTarget(item)}
 												/>
 											</div>
 										);
-									}}
-								/>
+									})}
+								</AnimatedCardList>
 
 								{s.nextCursor ? (
 									<div
@@ -523,6 +582,42 @@ export function WatchlistDetailPage() {
 			</div>
 			{usePushDock ? <PageAside open={panel != null}>{dock}</PageAside> : null}
 			<MediaLightbox media={lightboxMedia} onClose={() => setLightboxMedia(null)} />
+			<AlertDialog
+				open={deleteTarget != null}
+				onOpenChange={(open) => {
+					if (!open && !deletingItem) setDeleteTarget(null);
+				}}
+			>
+				<AlertDialogContent
+					onEscapeKeyDown={(event) => {
+						if (deletingItem) event.preventDefault();
+					}}
+				>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Remove post?</AlertDialogTitle>
+						<AlertDialogDescription>
+							This permanently removes the post from this watchlist.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					{deleteTarget && (
+						<p className="line-clamp-3 break-words text-sm text-basalt-muted-foreground">
+							{deleteTarget.title || deleteTarget.text}
+						</p>
+					)}
+					<AlertDialogFooter>
+						<AlertDialogCancel disabled={deletingItem}>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							disabled={deletingItem}
+							onClick={(event) => {
+								event.preventDefault();
+								void confirmRemoveItem();
+							}}
+						>
+							{deletingItem ? "Removing…" : "Remove"}
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 		</>
 	);
 }

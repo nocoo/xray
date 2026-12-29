@@ -2,11 +2,11 @@ import type { SourceType, XMedia, XTweet, XUser } from "@xray/shared";
 
 import type { TranslateResult } from "@/api/ai";
 import type { IngestLog, Member, TimelineItem, Watchlist } from "@/api/watchlists";
-import { POST_TEXT_CLAMP_LINES } from "@/lib/expandable-text";
-import { ITEMS_PAGE_LIMIT } from "@/lib/feed-columns";
 import type { Tweet, TweetEntities, TweetMedia } from "@/lib/tweet-types";
 
 import { createStore, errMsg } from "./store";
+
+export const ITEMS_PAGE_LIMIT = 50;
 
 export type SourceFilterValue = "all" | SourceType;
 export type TimeRangeValue = "all" | "1d" | "7d" | "30d";
@@ -51,6 +51,7 @@ export type WatchlistDetailApi = {
 	) => Promise<{ items: TimelineItem[]; next_cursor: string | null }>;
 	fetchWatchlistIngestLogs: (id: number, limit?: number) => Promise<IngestLog[]>;
 	deleteMember: (watchlistId: number, memberId: number) => Promise<unknown>;
+	deleteItem: (itemId: number) => Promise<unknown>;
 	updateWatchlist: (
 		id: number,
 		input: Partial<{
@@ -313,21 +314,6 @@ export function sourceCounts(items: TimelineItem[]) {
 	return { all, "x.com": x, custom } as const;
 }
 
-export function estimateItemHeight(item: TimelineItem): number {
-	const textLines = Math.min(POST_TEXT_CLAMP_LINES, Math.ceil((item.text?.length ?? 0) / 56));
-	let h = 64 + textLines * 19;
-	if (item.title) h += 24;
-	if (item.summaryText) h += 44;
-	if (item.sourceType !== "x.com") return h;
-	const tweet = itemToTweet(item);
-	if (tweet?.media?.length) {
-		const n = tweet.media.length;
-		h += n >= 2 && n <= 4 ? 200 : 220;
-	}
-	if (tweet?.quoted_tweet) h += 80;
-	return h;
-}
-
 export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: number) {
 	const store = createStore<WatchlistDetailState>({
 		watchlistId,
@@ -521,6 +507,19 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 				await vm.load();
 			} catch (e) {
 				store.setState({ error: errMsg(e) });
+			}
+		},
+		async removeItem(itemId: number, onBeforeRemove?: () => Promise<void> | void) {
+			try {
+				await api.deleteItem(itemId);
+				await onBeforeRemove?.();
+				store.setState({
+					items: store.getState().items.filter((it) => it.id !== itemId),
+				});
+				return true;
+			} catch (e) {
+				store.setState({ error: errMsg(e) });
+				return false;
 			}
 		},
 	};

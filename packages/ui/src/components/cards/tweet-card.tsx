@@ -1,15 +1,12 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@nocoo/basalt";
 import { BadgeCheck, MessageCircle, Quote, Repeat2 } from "@nocoo/basalt/icons";
 import type { SourceType } from "@xray/shared";
-import { memo, useCallback, useMemo, useRef, useState } from "react";
+import { memo, type Ref, useCallback, useMemo, useRef, useState } from "react";
 
-import { ExpandableText } from "@/components/expandable-text";
 import { SourceChip } from "@/components/source-chip";
 import { useNow } from "@/hooks/use-now";
-import { POST_TEXT_CLAMP_LINES } from "@/lib/expandable-text";
 import { getTweetPresentation } from "@/lib/tweet-presentation";
 import type { Tweet } from "@/lib/tweet-types";
-import { formatLocalDateTime, formatTimeAgo } from "@/lib/utils";
 
 import type { LightboxMediaItem, LightboxSlide } from "./media-lightbox";
 import { PostCardShell, type TranslationResult, usePostCardActions } from "./post-card-shell";
@@ -18,6 +15,7 @@ import { TweetMediaGrid } from "./tweet-media";
 import { PostLinkList, QuotedTweetBlock, RichPostText } from "./tweet-parts";
 
 export interface TweetCardProps {
+	cardRef?: Ref<HTMLDivElement>;
 	tweet: Tweet;
 	sourceType?: Extract<SourceType, "x.com">;
 	className?: string;
@@ -36,6 +34,7 @@ export interface TweetCardProps {
 }
 
 export const TweetCard = memo(function TweetCard({
+	cardRef,
 	tweet,
 	sourceType = "x.com",
 	className,
@@ -98,10 +97,6 @@ export const TweetCard = memo(function TweetCard({
 	const presentation = useMemo(() => getTweetPresentation(displayTweet), [displayTweet]);
 	const isTranslated = actions.lang === "zh" && actions.hasTranslation;
 	const authorInitial = tweet.author.name[0]?.toUpperCase() ?? "X";
-	const parsedDate = new Date(tweet.created_at);
-	const fullDateTitle = Number.isFinite(parsedDate.getTime())
-		? formatLocalDateTime(parsedDate)
-		: undefined;
 	const hasMainMedia = Boolean(tweet.media && tweet.media.length > 0);
 
 	const translationControl = {
@@ -116,6 +111,7 @@ export const TweetCard = memo(function TweetCard({
 	return (
 		<>
 			<PostCardShell
+				cardRef={cardRef}
 				sourceType={sourceType}
 				className={className}
 				beforeActionBar={renderBeforeActionBar}
@@ -190,7 +186,7 @@ export const TweetCard = memo(function TweetCard({
 						className="shrink-0"
 						onClick={(e) => e.stopPropagation()}
 					>
-						<Avatar className="size-7 ring-1 ring-basalt-border/60 transition-opacity hover:opacity-85">
+						<Avatar className="size-6 ring-1 ring-basalt-border/60 transition-opacity hover:opacity-85">
 							{tweet.author.profile_image_url && (
 								<AvatarImage
 									src={tweet.author.profile_image_url}
@@ -198,24 +194,24 @@ export const TweetCard = memo(function TweetCard({
 									className="object-cover [dynamic-range-limit:standard]"
 								/>
 							)}
-							<AvatarFallback className="text-[11px] font-semibold">{authorInitial}</AvatarFallback>
+							<AvatarFallback className="text-[10px] font-semibold">{authorInitial}</AvatarFallback>
 						</Avatar>
 					</a>
-					<div className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
+					<div className="flex min-w-0 flex-1 items-center gap-1.5">
 						<a
 							href={`https://x.com/${tweet.author.username}`}
 							target="_blank"
 							rel="noopener noreferrer"
 							title={tweet.author.name}
-							className="max-w-[48%] shrink-0 truncate text-[13px] font-semibold text-basalt-foreground hover:underline"
+							className="max-w-1/2 shrink-0 truncate text-xs font-semibold text-basalt-foreground hover:underline"
 							onClick={(e) => e.stopPropagation()}
 						>
 							{tweet.author.name}
 						</a>
 						{tweet.author.is_verified && (
 							<BadgeCheck
-								className="size-3.5 shrink-0 text-basalt-muted-foreground"
-								strokeWidth={1.6}
+								className="size-3 shrink-0 text-basalt-muted-foreground"
+								strokeWidth={1.5}
 								aria-label="Verified"
 							/>
 						)}
@@ -224,21 +220,11 @@ export const TweetCard = memo(function TweetCard({
 							target="_blank"
 							rel="noopener noreferrer"
 							title={`@${tweet.author.username}`}
-							className="min-w-0 truncate text-basalt-muted-foreground hover:underline"
+							className="min-w-0 truncate text-basalt-xs text-basalt-muted-foreground hover:underline"
 							onClick={(e) => e.stopPropagation()}
 						>
 							@{tweet.author.username}
 						</a>
-						<span className="shrink-0 text-basalt-muted-foreground" aria-hidden="true">
-							·
-						</span>
-						<time
-							dateTime={tweet.created_at}
-							title={fullDateTitle}
-							className="shrink-0 text-basalt-muted-foreground tabular-nums"
-						>
-							{formatTimeAgo(tweet.created_at, "compact", nowMs)}
-						</time>
 					</div>
 					<div className="flex shrink-0 items-center gap-1.5">
 						{isTranslated && (
@@ -251,13 +237,9 @@ export const TweetCard = memo(function TweetCard({
 				</div>
 
 				{presentation.text && (
-					<ExpandableText
-						key={presentation.text}
-						lines={POST_TEXT_CLAMP_LINES}
-						className="break-words text-[13.5px] leading-[1.5] whitespace-pre-wrap text-basalt-foreground"
-					>
+					<p className="line-clamp-3 break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground">
 						<RichPostText text={presentation.text} urlReplacements={presentation.urlReplacements} />
-					</ExpandableText>
+					</p>
 				)}
 
 				{hasMainMedia && tweet.media && (
@@ -272,12 +254,12 @@ export const TweetCard = memo(function TweetCard({
 
 				<PostLinkList links={presentation.links} compact />
 
-				{displayTweet.quoted_tweet && (
+				{displayTweet.quoted_tweet && !hasMainMedia && (
 					<QuotedTweetBlock
 						tweet={displayTweet.quoted_tweet}
 						compact
 						nowMs={nowMs}
-						hideMedia={hasMainMedia}
+						hideMedia
 						openTitle={tweet.is_quote ? "Open quoted post on X" : "Open original post on X"}
 						onOpenSlide={openSlide}
 					/>

@@ -1,18 +1,15 @@
 import { Badge } from "@nocoo/basalt";
 import type { SourceType } from "@xray/shared";
-import { useCallback, useRef, useState } from "react";
+import { type Ref, useCallback, useRef, useState } from "react";
 
-import { ExpandableText } from "@/components/expandable-text";
 import { SourceChip } from "@/components/source-chip";
-import { useNow } from "@/hooks/use-now";
-import { POST_TEXT_CLAMP_LINES } from "@/lib/expandable-text";
-import { formatLocalDateTime, formatTimeAgo } from "@/lib/utils";
 
 import { PostCardShell, type TranslationResult, usePostCardActions } from "./post-card-shell";
 import { CustomItemDetailDialog } from "./post-detail-dialog";
 import { RichPostText } from "./tweet-parts";
 
 export type CustomItemCardProps = {
+	cardRef?: Ref<HTMLDivElement>;
 	title: string | null;
 	body: string;
 	createdAt: string;
@@ -32,6 +29,7 @@ export type CustomItemCardProps = {
 
 /** Custom / push item card — source_type=custom, distinct from x.com tweet cards. */
 export function CustomItemCard({
+	cardRef,
 	title,
 	body,
 	createdAt,
@@ -45,7 +43,6 @@ export function CustomItemCard({
 	initialTranslation,
 	onTranslated,
 }: CustomItemCardProps) {
-	const nowMs = useNow();
 	const [detailOpen, setDetailOpen] = useState(false);
 	const detailOpenerRef = useRef<HTMLElement | null>(null);
 
@@ -60,10 +57,6 @@ export function CustomItemCard({
 	});
 	const isTranslated = actions.lang === "zh" && actions.hasTranslation;
 	const displayBody = isTranslated ? (actions.translatedText ?? body) : body;
-	const parsedDate = new Date(createdAt);
-	const fullDateTitle = Number.isFinite(parsedDate.getTime())
-		? formatLocalDateTime(parsedDate)
-		: undefined;
 
 	const openDetail = useCallback((opener: HTMLElement) => {
 		detailOpenerRef.current = opener;
@@ -87,6 +80,7 @@ export function CustomItemCard({
 	return (
 		<>
 			<PostCardShell
+				cardRef={cardRef}
 				data-testid="custom-item-card"
 				sourceType={sourceType}
 				translateError={actions.translateError}
@@ -107,12 +101,8 @@ export function CustomItemCard({
 					<div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-basalt-muted-foreground">
 						{producer && <Badge className="uppercase">{producer}</Badge>}
 						{authorName && (
-							<span className="truncate font-medium text-basalt-foreground">{authorName}</span>
+							<span className="truncate font-semibold text-basalt-foreground">{authorName}</span>
 						)}
-						{authorName && <span aria-hidden="true">·</span>}
-						<time dateTime={createdAt} title={fullDateTitle} className="shrink-0 tabular-nums">
-							{formatTimeAgo(createdAt, "compact", nowMs)}
-						</time>
 					</div>
 					<div className="flex shrink-0 items-center gap-1.5">
 						{isTranslated && (
@@ -124,14 +114,10 @@ export function CustomItemCard({
 					</div>
 				</div>
 
-				{title && <h3 className="text-[13.5px] font-semibold leading-snug">{title}</h3>}
-				<ExpandableText
-					key={displayBody}
-					lines={POST_TEXT_CLAMP_LINES}
-					className="break-words text-[13.5px] leading-[1.5] whitespace-pre-wrap text-basalt-foreground/90"
-				>
+				{title && <h3 className="text-xs font-semibold leading-snug">{title}</h3>}
+				<p className="line-clamp-3 break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground/90">
 					<RichPostText text={displayBody} />
-				</ExpandableText>
+				</p>
 			</PostCardShell>
 
 			{detailOpen && (

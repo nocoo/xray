@@ -2,9 +2,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@nocoo/basalt";
 import { ArrowUpRight, BadgeCheck, FileText, Link2 } from "@nocoo/basalt/icons";
 import { Fragment } from "react";
 
-import { ExpandableText } from "@/components/expandable-text";
 import { XLogo } from "@/components/icons/x-logo";
-import { QUOTED_TEXT_CLAMP_LINES } from "@/lib/expandable-text";
 import {
 	getTweetPresentation,
 	splitTextTokens,
@@ -87,7 +85,7 @@ export function PostLinkList({
 	if (!links.length) return null;
 	const visible = compact ? links.slice(0, 1) : links;
 	return (
-		<div className={compact ? "space-y-1.5" : "space-y-2"}>
+		<div className={compact ? "space-y-1" : "space-y-2"}>
 			{visible.map((link) => {
 				const Icon = link.isArticle ? FileText : Link2;
 				if (compact) {
@@ -100,7 +98,7 @@ export function PostLinkList({
 							title={link.url}
 							onClick={(e) => e.stopPropagation()}
 							data-testid="tweet-link-preview"
-							className="group/link flex min-w-0 items-center gap-1.5 rounded-basalt-widget border border-basalt-border/60 bg-basalt-background/50 px-2.5 py-1.5 text-xs text-basalt-foreground transition-colors hover:border-basalt-primary/30 hover:bg-basalt-hover basalt-focus"
+							className="group/link flex min-w-0 items-center gap-2 rounded-basalt-widget border border-basalt-border/60 bg-basalt-background/50 px-3 py-2 text-xs text-basalt-foreground transition-colors hover:border-basalt-primary/30 hover:bg-basalt-hover basalt-focus"
 						>
 							<Icon
 								className="size-3.5 shrink-0 text-basalt-muted-foreground"
@@ -184,11 +182,11 @@ export function QuotedTweetBlock({
 			data-testid="quoted-embed"
 			aria-label="Quoted post"
 			className={cn(
-				"min-w-0 rounded-basalt-widget border border-basalt-border/60 bg-basalt-background/50",
-				compact ? "space-y-1.5 p-2.5" : "space-y-2.5 p-3.5",
+				"min-w-0 rounded-basalt-widget border border-basalt-border/60 bg-basalt-background/40",
+				compact ? "space-y-1 p-2" : "space-y-2.5 p-3.5",
 			)}
 		>
-			<div className={cn("flex min-w-0 items-center", compact ? "gap-1.5" : "gap-2")}>
+			<div className={cn("flex min-w-0 items-center", compact ? "gap-1" : "gap-2")}>
 				<a
 					href={`https://x.com/${tweet.author.username}`}
 					target="_blank"
@@ -256,13 +254,9 @@ export function QuotedTweetBlock({
 
 			{presentation.text &&
 				(compact ? (
-					<ExpandableText
-						key={presentation.text}
-						lines={QUOTED_TEXT_CLAMP_LINES}
-						className="break-words text-[13px] leading-5 whitespace-pre-wrap text-basalt-foreground/90"
-					>
+					<p className="line-clamp-3 break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground/90">
 						<RichPostText text={presentation.text} urlReplacements={presentation.urlReplacements} />
-					</ExpandableText>
+					</p>
 				) : (
 					<p className="break-words text-sm leading-6 whitespace-pre-wrap text-basalt-foreground/90">
 						<RichPostText text={presentation.text} urlReplacements={presentation.urlReplacements} />

@@ -2,6 +2,9 @@ import { LayerCard } from "@nocoo/basalt";
 import { Skeleton } from "@nocoo/basalt/components/skeleton";
 import type { ReactNode } from "react";
 
+import { AnimatedCardList, POST_FEED_GRID_CLASS } from "@/components/animated-card-list";
+import { cn } from "@/lib/utils";
+
 export function LoadingSkeleton({
 	label,
 	className,
@@ -57,10 +60,55 @@ export function CardsSkeleton({
 	feed?: boolean;
 	className?: string;
 }) {
+	if (feed) {
+		return (
+			<div role="status" aria-busy="true" aria-label={label}>
+				<span className="sr-only">{label}</span>
+				<AnimatedCardList className={POST_FEED_GRID_CLASS} masonry aria-hidden="true">
+					{Array.from({ length: 12 }, (_, idx) => (
+						<LayerCard
+							key={idx}
+							padding="none"
+							outlined
+							className="flex min-w-0 flex-col overflow-hidden"
+						>
+							<div className="space-y-3 p-3">
+								<div className="flex items-center gap-2">
+									<Skeleton className="size-6 shrink-0 rounded-full" />
+									<Skeleton className="h-3.5" width="60%" />
+								</div>
+								<div className="space-y-1.5">
+									<Skeleton className="h-3" />
+									<Skeleton className="h-3" width="90%" />
+									<Skeleton className="h-3" width="65%" />
+								</div>
+								{idx % 3 !== 0 && (
+									<Skeleton
+										className={cn(
+											"w-full rounded-basalt-widget",
+											idx % 3 === 1 ? "aspect-square" : "aspect-video",
+										)}
+									/>
+								)}
+							</div>
+							<div className="mt-auto flex min-h-8 items-center justify-between border-t border-basalt-border/60 px-3 py-1">
+								<Skeleton className="h-3" width="24%" />
+								<div className="flex items-center gap-1.5">
+									<Skeleton className="size-6 rounded-basalt-sm" />
+									<Skeleton className="size-6 rounded-basalt-sm" />
+									<Skeleton className="size-6 rounded-basalt-sm" />
+								</div>
+							</div>
+						</LayerCard>
+					))}
+				</AnimatedCardList>
+			</div>
+		);
+	}
 	return (
 		<LoadingSkeleton label={label} className={className}>
 			{[1, 2, 3, 4, 5, 6].map((id) => (
-				<LayerCard key={id} className={feed ? "space-y-5" : "space-y-3"}>
+				<LayerCard key={id} className="space-y-3">
 					<div className="flex items-center gap-3">
 						<Skeleton
 							className="h-10 shrink-0 rounded-basalt-md"
@@ -71,13 +119,6 @@ export function CardsSkeleton({
 							<Skeleton className="h-3" width="45%" />
 						</div>
 					</div>
-					{feed && (
-						<div className="space-y-3">
-							<Skeleton className="h-3" />
-							<Skeleton className="h-3" width="95%" />
-							<Skeleton className="h-3" />
-						</div>
-					)}
 					<Skeleton className="h-3" width="45%" />
 				</LayerCard>
 			))}

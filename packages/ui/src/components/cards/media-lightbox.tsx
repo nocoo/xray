@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogClose, DialogContent, DialogTitle } from "@nocoo/basalt";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@nocoo/basalt";
 import {
 	ChevronLeft,
 	ChevronRight,
@@ -44,58 +44,7 @@ const FLOATING_BUTTON =
 const IMMERSIVE_SHELL =
 	"fixed inset-0 top-0 left-0 flex h-dvh w-screen max-h-none max-w-none translate-x-0 translate-y-0 flex-col overflow-hidden rounded-none border-0 p-0 text-white shadow-none ring-0 focus:outline-none sm:w-screen sm:max-w-none sm:p-0 basalt-focus";
 
-function VideoFallback({
-	poster,
-	sourceUrl,
-	onRetry,
-}: {
-	poster?: string;
-	sourceUrl?: string;
-	onRetry: () => void;
-}) {
-	return (
-		<div className="pointer-events-auto relative flex h-full w-full items-center justify-center">
-			{poster ? (
-				<img
-					src={poster}
-					alt=""
-					draggable={false}
-					className="max-h-full max-w-full object-contain opacity-30"
-				/>
-			) : null}
-			<div className="absolute inset-0 z-10 flex items-center justify-center p-4">
-				<div className="flex max-w-sm flex-col items-center gap-3 rounded-basalt-lg border border-white/15 bg-black/80 px-6 py-5 text-center">
-					<p role="alert" className="text-sm text-white">
-						Unable to play this video inline.
-					</p>
-					<div className="flex items-center gap-2">
-						{sourceUrl ? (
-							<Button asChild size="sm">
-								<a href={sourceUrl} target="_blank" rel="noopener noreferrer">
-									<ExternalLink className="h-3.5 w-3.5" aria-hidden />
-									Open on X
-								</a>
-							</Button>
-						) : null}
-						<Button
-							type="button"
-							size="sm"
-							variant="outline"
-							className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white"
-							onClick={onRetry}
-						>
-							Retry
-						</Button>
-					</div>
-				</div>
-			</div>
-		</div>
-	);
-}
-
-function LightboxStageSlide({ slide }: { slide: LightboxSlide }) {
-	const [failed, setFailed] = useState(false);
-	const [attempt, setAttempt] = useState(0);
+function LightboxStageSlide({ slide, onClose }: { slide: LightboxSlide; onClose: () => void }) {
 	const initialSrc = slide.kind === "video" ? slide.src : undefined;
 	const tweetId = slide.kind === "video" ? slide.tweetId : undefined;
 	const mediaIndex = slide.kind === "video" ? slide.mediaIndex : undefined;
@@ -104,67 +53,55 @@ function LightboxStageSlide({ slide }: { slide: LightboxSlide }) {
 	const [resolving, setResolving] = useState(
 		slide.kind === "video" && !initialSrc && Boolean(tweetId),
 	);
+	const fallbackOpenedRef = useRef(false);
 
-	// `attempt` intentionally retriggers on-demand resolution when the user clicks Retry.
+	const openSourceAndClose = useCallback(() => {
+		if (fallbackOpenedRef.current) return;
+		fallbackOpenedRef.current = true;
+		if (slide.sourceUrl) {
+			window.open(slide.sourceUrl, "_blank", "noopener,noreferrer");
+		}
+		onClose();
+	}, [slide.sourceUrl, onClose]);
+
 	useEffect(() => {
 		if (slide.kind !== "video") return;
 		if (initialSrc) {
 			setResolvedSrc(initialSrc);
 			setResolving(false);
-			setFailed(false);
 			return;
 		}
 		if (!tweetId) {
 			setResolvedSrc(undefined);
 			setResolving(false);
-			setFailed(true);
+			openSourceAndClose();
 			return;
 		}
 		const controller = new AbortController();
 		setResolving(true);
-		setFailed(false);
 		void resolveXVideo({ tweetId, mediaIndex, poster: rawPoster }, controller.signal).then(
 			(url) => {
 				if (controller.signal.aborted) return;
+				setResolving(false);
 				if (url) {
 					setResolvedSrc(url);
-					setFailed(false);
 				} else {
 					setResolvedSrc(undefined);
-					setFailed(true);
+					openSourceAndClose();
 				}
-				setResolving(false);
 			},
 		);
 		return () => controller.abort();
-	}, [slide.kind, initialSrc, tweetId, mediaIndex, rawPoster, attempt]);
+	}, [slide.kind, initialSrc, tweetId, mediaIndex, rawPoster, openSourceAndClose]);
 
 	if (slide.kind === "image") {
-		if (failed) {
-			return (
-				<div className="pointer-events-auto flex flex-col items-center justify-center gap-3 rounded-basalt-lg border border-white/15 bg-black/80 px-6 py-5 text-white">
-					<p role="alert" className="text-sm">
-						Unable to load this image.
-					</p>
-					<Button
-						type="button"
-						size="sm"
-						variant="outline"
-						className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white"
-						onClick={() => setFailed(false)}
-					>
-						Retry
-					</Button>
-				</div>
-			);
-		}
 		return (
 			<img
 				src={slide.src}
 				alt=""
 				draggable={false}
 				className="pointer-events-auto h-full w-auto max-h-full max-w-full select-none object-contain"
-				onError={() => setFailed(true)}
+				onError={openSourceAndClose}
 			/>
 		);
 	}
@@ -190,21 +127,7 @@ function LightboxStageSlide({ slide }: { slide: LightboxSlide }) {
 		);
 	}
 
-	if (failed || !resolvedSrc) {
-		return (
-			<VideoFallback
-				poster={slide.poster}
-				sourceUrl={slide.sourceUrl}
-				onRetry={() => {
-					if (initialSrc) {
-						setFailed(false);
-					} else {
-						setAttempt((a) => a + 1);
-					}
-				}}
-			/>
-		);
-	}
+	if (!resolvedSrc) return null;
 
 	return (
 		<video
@@ -216,7 +139,7 @@ function LightboxStageSlide({ slide }: { slide: LightboxSlide }) {
 			loop={slide.isGif}
 			muted={slide.isGif}
 			className="pointer-events-auto h-full w-auto max-h-full max-w-full object-contain"
-			onError={() => setFailed(true)}
+			onError={openSourceAndClose}
 		>
 			<track kind="captions" />
 		</video>
@@ -373,7 +296,9 @@ export function MediaLightbox({
 					className="pointer-events-none relative z-10 flex min-h-0 flex-1 items-center justify-center px-3 py-16 sm:px-16"
 					data-testid="media-preview-stage"
 				>
-					{activeSlide ? <LightboxStageSlide key={activeSlide.id} slide={activeSlide} /> : null}
+					{activeSlide ? (
+						<LightboxStageSlide key={activeSlide.id} slide={activeSlide} onClose={onClose} />
+					) : null}
 
 					{canNav ? (
 						<>

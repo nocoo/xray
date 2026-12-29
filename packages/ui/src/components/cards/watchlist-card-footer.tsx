@@ -30,9 +30,10 @@ import {
 } from "@nocoo/basalt/icons";
 
 import { ActionTooltip } from "@/components/action-tooltip";
+import { useNow } from "@/hooks/use-now";
 import { copyChannelText } from "@/lib/channel-reader";
 import type { TweetMetrics } from "@/lib/tweet-types";
-import { cn, formatCount, formatLocalDateTime } from "@/lib/utils";
+import { cn, formatCount, formatLocalDateTime, formatTimeAgo } from "@/lib/utils";
 import type { ZhetoSaveState } from "@/lib/zheto-save";
 
 export type PostFooterDetails = {
@@ -42,11 +43,6 @@ export type PostFooterDetails = {
 	authorHandle?: string;
 	authorUrl?: string;
 };
-
-const summaryMetrics = [
-	{ key: "like_count", label: "Likes", Icon: Heart },
-	{ key: "view_count", label: "Views", Icon: Eye },
-] as const;
 
 const detailMetrics = [
 	{ key: "like_count", label: "Likes", Icon: Heart },
@@ -90,19 +86,19 @@ export function WatchlistCardFooter({
 	onOpenDetail?: (opener: HTMLElement) => void;
 	onRemove?: () => void;
 }) {
+	const nowMs = useNow();
 	const copyText = details?.copyText?.trim() || undefined;
 	const hasAuthorLink = Boolean(details?.authorUrl && details?.authorHandle);
 	const parsedDate = details?.createdAt ? new Date(details.createdAt) : null;
-	const formattedDate =
-		parsedDate && Number.isFinite(parsedDate.getTime())
-			? formatLocalDateTime(parsedDate).slice(0, 16)
-			: null;
+	const validDate = parsedDate && Number.isFinite(parsedDate.getTime()) ? parsedDate : null;
+	const fullTimestamp = validDate ? formatLocalDateTime(validDate) : null;
+	const formattedDate = fullTimestamp ? fullTimestamp.slice(0, 16) : null;
 	const hasMetaHeader = Boolean(formattedDate || details?.lang);
 	const hasTopPanel = Boolean(hasMetaHeader || metrics);
 	const hasCopyOrNav = Boolean(copyText || url || hasAuthorLink);
 	const hasMore = Boolean(hasTopPanel || hasCopyOrNav || onRemove);
 
-	if (!url && !translation && !save && !onOpenDetail && !hasMore) return null;
+	if (!url && !translation && !save && !onOpenDetail && !hasMore && !validDate) return null;
 
 	const showing = translation?.showing;
 	const translateLabel =
@@ -116,22 +112,23 @@ export function WatchlistCardFooter({
 	return (
 		<div
 			data-slot="card-footer"
-			className="mt-auto flex min-h-9 flex-nowrap items-center justify-between gap-2 border-t border-basalt-border/60 px-3 py-1"
+			className="mt-auto flex min-h-8 flex-nowrap items-center justify-between gap-2 border-t border-basalt-border/60 px-3 py-1"
 		>
-			{metrics && (
-				<dl
-					aria-label="Key post statistics"
-					className="flex items-center gap-2.5 whitespace-nowrap text-xs text-basalt-muted-foreground tabular-nums"
-				>
-					{summaryMetrics.map(({ key, label, Icon }) => (
-						<div key={key} className="flex items-center gap-1">
-							<dt className="sr-only">{label}</dt>
-							<Icon className="size-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-							<dd>{formatCount(metrics[key])}</dd>
-						</div>
-					))}
-				</dl>
-			)}
+			{validDate && fullTimestamp && details?.createdAt ? (
+				<ActionTooltip label={`${fullTimestamp} · Click to copy`}>
+					<Button
+						variant="ghost"
+						size="sm"
+						className="-ml-2 h-6 min-w-0 shrink-0 px-2 text-basalt-xs font-normal text-basalt-muted-foreground tabular-nums pointer-coarse:min-h-basalt-touch"
+						aria-label="Copy post time"
+						onClick={() => void copyWithToast(fullTimestamp, "Post time copied")}
+					>
+						<time dateTime={details.createdAt}>
+							{formatTimeAgo(details.createdAt, "compact", nowMs)}
+						</time>
+					</Button>
+				</ActionTooltip>
+			) : null}
 			<div className="ml-auto flex shrink-0 items-center gap-0.5">
 				{onOpenDetail && (
 					<ActionTooltip label="Read full post">

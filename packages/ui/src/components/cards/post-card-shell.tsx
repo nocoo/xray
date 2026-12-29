@@ -1,7 +1,7 @@
 import { LayerCard } from "@nocoo/basalt";
 import { MessageSquareQuote } from "@nocoo/basalt/icons";
 import type { SourceType } from "@xray/shared";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, type Ref, useCallback, useEffect, useState } from "react";
 
 import { translateWatchlist } from "@/api/ai";
 import { readTranslateRow } from "@/lib/translate-result";
@@ -141,6 +141,7 @@ export function AiInsightStrip({ text, compact = true }: { text: string; compact
 }
 
 export function PostCardShell({
+	cardRef,
 	sourceType,
 	className,
 	"data-testid": testId,
@@ -159,6 +160,7 @@ export function PostCardShell({
 	onOpenDetail,
 	onRemove,
 }: {
+	cardRef?: Ref<HTMLDivElement>;
 	sourceType: SourceType;
 	className?: string;
 	"data-testid"?: string;
@@ -179,13 +181,14 @@ export function PostCardShell({
 }) {
 	return (
 		<LayerCard
+			ref={cardRef}
 			data-testid={testId}
 			data-source-type={sourceType}
 			padding="none"
 			outlined
-			className={cn("group flex min-w-0 animate-fade-up flex-col", className)}
+			className={cn("group flex min-w-0 flex-col overflow-hidden", className)}
 		>
-			<LayerCard.Body className="flex flex-col gap-2 p-3">
+			<LayerCard.Body className="space-y-2 p-3">
 				{children}
 				{showInsight && insightText && <AiInsightStrip text={insightText} compact />}
 			</LayerCard.Body>

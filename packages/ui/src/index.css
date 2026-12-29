@@ -3,6 +3,19 @@
 
 :root {
 	--font-inter: "Inter", system-ui, -apple-system, sans-serif;
+	--motion-fast: 150ms;
+	--motion-base: 250ms;
+	--motion-slow: 400ms;
+	--motion-stagger: 80ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root {
+		--motion-fast: 0ms;
+		--motion-base: 0ms;
+		--motion-slow: 0ms;
+		--motion-stagger: 0ms;
+	}
 }
 
 @layer base {
@@ -28,7 +41,7 @@
 @keyframes fade-up {
 	from {
 		opacity: 0;
-		transform: translateY(6px);
+		transform: translateY(12px);
 	}
 	to {
 		opacity: 1;
@@ -37,11 +50,8 @@
 }
 
 @utility animate-fade-up {
-	animation: fade-up 0.18s ease-out both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.animate-fade-up {
+	animation: fade-up var(--motion-base) cubic-bezier(0.22, 0.75, 0.25, 1) both;
+	@media (prefers-reduced-motion: reduce) {
 		animation: none;
 	}
 }

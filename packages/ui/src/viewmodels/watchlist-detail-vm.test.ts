@@ -4,7 +4,6 @@ import type { Member, TimelineItem, Watchlist } from "@/api/watchlists";
 
 import {
 	createWatchlistDetailVm,
-	estimateItemHeight,
 	filterMembers,
 	itemToTweet,
 	sourceCounts,
@@ -101,36 +100,6 @@ describe("watchlist-detail pure helpers", () => {
 			"x.com": 1,
 			custom: 1,
 		});
-		const withPhoto = (keys: string[]) =>
-			estimateItemHeight({
-				...item,
-				payload: {
-					body: {
-						tweet: {
-							id: "t1",
-							text: "hello world",
-							attachments: { media_keys: keys },
-							referenced_tweets: [{ type: "quoted", id: "q1" }],
-						},
-						includes: {
-							media: keys.map((k) => ({
-								media_key: k,
-								type: "photo",
-								url: `https://pbs.twimg.com/${k}.jpg`,
-							})),
-							tweets: [{ id: "q1", text: "quoted" }],
-						},
-					},
-				},
-			});
-		expect(estimateItemHeight({ ...item, sourceType: "custom", title: "T" })).toBeGreaterThan(
-			estimateItemHeight({ ...item, sourceType: "custom", title: null }),
-		);
-		expect(withPhoto(["m1"])).toBeGreaterThan(estimateItemHeight(item));
-		expect(withPhoto(["m1", "m2"])).toBeLessThan(withPhoto(["m1"]));
-		const long = estimateItemHeight({ ...item, text: "x".repeat(4000) });
-		const longer = estimateItemHeight({ ...item, text: "x".repeat(8000) });
-		expect(long).toBe(longer);
 	});
 
 	test("itemToTweet keeps preview-only videos and gifs with dimensions", () => {
@@ -230,6 +199,7 @@ describe("createWatchlistDetailVm", () => {
 				.mockResolvedValueOnce({ items: [{ ...item, id: 101 }], next_cursor: null }),
 			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 			deleteMember: vi.fn().mockResolvedValue({ deleted: true }),
+			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi.fn().mockResolvedValue({ ...wl, translateEnabled: false }),
 			translateWatchlist: vi.fn().mockResolvedValue({ results: [], timed_out: false }),
 		};
@@ -272,6 +242,7 @@ describe("createWatchlistDetailVm", () => {
 				fetchItems: vi.fn(),
 				fetchWatchlistIngestLogs: vi.fn(),
 				deleteMember: vi.fn(),
+				deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
 				updateWatchlist: vi.fn(),
 				translateWatchlist: vi.fn(),
 			},
@@ -303,6 +274,7 @@ describe("createWatchlistDetailVm", () => {
 				])
 				.mockRejectedValueOnce(new Error("logs down")),
 			deleteMember: vi.fn(),
+			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi
 				.fn()
 				.mockResolvedValueOnce({ ...wl, translateEnabled: false })
@@ -350,6 +322,7 @@ describe("createWatchlistDetailVm", () => {
 			fetchItems: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
 			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 			deleteMember: vi.fn(),
+			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi.fn().mockReturnValue(patchPromise),
 			translateWatchlist: vi.fn(),
 		};
@@ -406,6 +379,7 @@ describe("createWatchlistDetailVm", () => {
 				.mockReturnValueOnce(slowLogsErr)
 				.mockResolvedValueOnce([logRow(10)]),
 			deleteMember: vi.fn(),
+			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi
 				.fn()
 				.mockReturnValueOnce(slowPatchOk)
@@ -890,6 +864,7 @@ describe("createWatchlistDetailVm", () => {
 			fetchItems: vi.fn().mockResolvedValue({ items: [item], next_cursor: null }),
 			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 			deleteMember: vi.fn().mockRejectedValue(new Error("rm")),
+			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi.fn().mockResolvedValue(wl),
 			translateWatchlist: vi
 				.fn()
@@ -929,6 +904,7 @@ describe("createWatchlistDetailVm", () => {
 			fetchItems: vi.fn().mockResolvedValue({ items: [untranslated], next_cursor: null }),
 			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 			deleteMember: vi.fn(),
+			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi.fn(),
 			translateWatchlist: vi.fn().mockResolvedValue({ results: [], timed_out: false }),
 		};
@@ -946,6 +922,7 @@ describe("createWatchlistDetailVm", () => {
 			fetchItems: vi.fn().mockResolvedValue({ items: [untranslated], next_cursor: null }),
 			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 			deleteMember: vi.fn(),
+			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi.fn(),
 			translateWatchlist: vi.fn(),
 		};
@@ -979,6 +956,7 @@ describe("createWatchlistDetailVm", () => {
 			fetchItems: vi.fn().mockResolvedValue({ items: [untranslated], next_cursor: null }),
 			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 			deleteMember: vi.fn(),
+			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi.fn().mockResolvedValue(wl),
 			translateWatchlist: vi.fn().mockResolvedValue({ results: [], timed_out: false }),
 		};
@@ -997,6 +975,7 @@ test("refresh retains the feed while source changes discard stale loads and pagi
 		fetchItems: vi.fn().mockResolvedValue({ items: [item], next_cursor: "next" }),
 		fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 		deleteMember: vi.fn(),
+		deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
 		updateWatchlist: vi.fn(),
 		translateWatchlist: vi.fn(),
 	};
@@ -1068,6 +1047,7 @@ test("timeRangeToDays, setTimeRange, loadMore with days, and resetFilters", asyn
 		fetchItems: vi.fn().mockResolvedValue({ items: [item], next_cursor: "c1" }),
 		fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 		deleteMember: vi.fn(),
+		deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
 		updateWatchlist: vi.fn(),
 		translateWatchlist: vi.fn(),
 	};
@@ -1124,6 +1104,7 @@ test("translate tracks translating flag and ignores overlapping translate calls"
 		fetchItems: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
 		fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 		deleteMember: vi.fn(),
+		deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
 		updateWatchlist: vi.fn(),
 		translateWatchlist: vi.fn().mockImplementationOnce(
 			() =>
@@ -1145,7 +1126,7 @@ test("translate tracks translating flag and ignores overlapping translate calls"
 	expect(vm.getState().translating).toBe(false);
 });
 
-test("itemToTweet maps entities for main and quoted tweets and estimateItemHeight accounts for summary", () => {
+test("itemToTweet maps entities for main and quoted tweets", () => {
 	const mapped = itemToTweet({
 		...item,
 		payload: {
@@ -1217,8 +1198,45 @@ test("itemToTweet maps entities for main and quoted tweets and estimateItemHeigh
 		},
 	});
 	expect(emptyEntities?.entities).toBeUndefined();
+});
 
-	const withoutSummary = estimateItemHeight({ ...item, summaryText: null });
-	const withSummary = estimateItemHeight({ ...item, summaryText: "Short AI insight" });
-	expect(withSummary).toBeGreaterThan(withoutSummary);
+test("removeItem deletes via API, awaits exit hook, evicts item, and handles failures", async () => {
+	const order: string[] = [];
+	const deleteItem = vi.fn().mockImplementation(async () => {
+		order.push("api");
+		return { deleted: true };
+	});
+	const vm = createWatchlistDetailVm(
+		{
+			fetchWatchlist: vi.fn().mockResolvedValue(wl),
+			fetchMembers: vi.fn().mockResolvedValue([member]),
+			fetchItems: vi.fn().mockResolvedValue({
+				items: [item, { ...item, id: 100 }],
+				next_cursor: null,
+			}),
+			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
+			deleteMember: vi.fn(),
+			deleteItem,
+			updateWatchlist: vi.fn(),
+			translateWatchlist: vi.fn(),
+		},
+		3,
+	);
+	await vm.load();
+	expect(vm.getState().items.map((it) => it.id)).toEqual([99, 100]);
+
+	const ok = await vm.removeItem(99, async () => {
+		order.push("animate");
+		expect(vm.getState().items.map((it) => it.id)).toEqual([99, 100]);
+	});
+	expect(ok).toBe(true);
+	expect(deleteItem).toHaveBeenCalledWith(99);
+	expect(order).toEqual(["api", "animate"]);
+	expect(vm.getState().items.map((it) => it.id)).toEqual([100]);
+
+	deleteItem.mockRejectedValueOnce(new Error("boom"));
+	const failed = await vm.removeItem(100);
+	expect(failed).toBe(false);
+	expect(vm.getState().error).toBe("boom");
+	expect(vm.getState().items.map((it) => it.id)).toEqual([100]);
 });

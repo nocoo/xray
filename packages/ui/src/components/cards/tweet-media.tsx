@@ -1,5 +1,4 @@
-import { Button } from "@nocoo/basalt";
-import { ImageOff, Play, Search, Video } from "@nocoo/basalt/icons";
+import { ExternalLink, Play, Search, Video } from "@nocoo/basalt/icons";
 import { useCallback, useMemo, useState } from "react";
 
 import { proxyMediaUrl } from "@/api/media";
@@ -42,27 +41,44 @@ export function buildLightboxSlides(
 	return slides;
 }
 
-function MediaErrorTile({ kind, onRetry }: { kind: "photo" | "video"; onRetry: () => void }) {
+function MediaSourceLinkTile({
+	kind,
+	tweetUrl,
+	aspectRatio,
+}: {
+	kind: "photo" | "video";
+	tweetUrl: string;
+	aspectRatio?: string;
+}) {
 	return (
-		<div className="flex min-h-28 flex-col items-center justify-center gap-2 rounded-basalt-widget border border-dashed border-basalt-border bg-basalt-background/60 p-3 text-basalt-muted-foreground">
-			<ImageOff className="size-5" strokeWidth={1.5} aria-hidden="true" />
-			<span role="status" className="text-xs">
-				{kind === "photo" ? "Unable to load image" : "Unable to load media"}
-			</span>
-			<Button size="sm" variant="outline" type="button" onClick={onRetry}>
-				Retry
-			</Button>
-		</div>
+		<a
+			href={tweetUrl}
+			target="_blank"
+			rel="noopener noreferrer"
+			onClick={(e) => e.stopPropagation()}
+			aria-label={kind === "photo" ? "Open image on X" : "Open video on X"}
+			style={aspectRatio ? { aspectRatio } : undefined}
+			className="group/media relative flex min-h-28 w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-basalt-widget border border-basalt-border/60 bg-basalt-muted text-basalt-muted-foreground transition-colors hover:border-basalt-primary/30 hover:text-basalt-foreground basalt-focus"
+		>
+			<XLogo
+				className="pointer-events-none absolute -right-3 -bottom-3 size-24 text-basalt-foreground/[0.06]"
+				aria-hidden="true"
+			/>
+			<ExternalLink className="size-4" strokeWidth={1.5} aria-hidden="true" />
+			<span className="text-xs font-medium">Open on X</span>
+		</a>
 	);
 }
 
 function PhotoTile({
 	media,
+	tweetUrl,
 	compact,
 	inCollage = false,
 	onClick,
 }: {
 	media: TweetMedia;
+	tweetUrl: string;
 	compact: boolean;
 	inCollage?: boolean;
 	onClick?: (id: string, opener: HTMLElement) => void;
@@ -79,13 +95,15 @@ function PhotoTile({
 	);
 
 	if (!media.url) return null;
-	if (failed) return <MediaErrorTile kind="photo" onRetry={() => setFailed(false)} />;
+	const aspectRatio = media.width && media.height ? `${media.width}/${media.height}` : undefined;
+	if (failed) {
+		return <MediaSourceLinkTile kind="photo" tweetUrl={tweetUrl} aspectRatio={aspectRatio} />;
+	}
 
 	const src = proxyMediaUrl(media.url);
-	const aspectRatio = media.width && media.height ? `${media.width}/${media.height}` : undefined;
 	const imgClass = cn(
 		"block h-auto w-full object-cover transition-opacity group-hover/photo:opacity-95",
-		inCollage ? (compact ? "max-h-52" : "max-h-96") : compact ? "max-h-72" : "max-h-[32rem]",
+		inCollage ? (compact ? "max-h-52" : "max-h-96") : compact ? "max-h-64" : "max-h-[32rem]",
 	);
 	const img = (
 		<img
@@ -122,10 +140,12 @@ function PhotoTile({
 
 function VideoTile({
 	media,
+	tweetUrl,
 	compact,
 	onPlay,
 }: {
 	media: TweetMedia;
+	tweetUrl: string;
 	compact: boolean;
 	onPlay?: (id: string, opener: HTMLElement) => void;
 }) {
@@ -136,7 +156,7 @@ function VideoTile({
 	const [videoFailed, setVideoFailed] = useState(false);
 	const gifRef = useGifPlayback(isGif && src ? src : null, videoFailed);
 	const aspectRatio = media.width && media.height ? `${media.width}/${media.height}` : "16/9";
-	const maxHClass = compact ? "max-h-72" : "max-h-[30rem]";
+	const maxHClass = compact ? "max-h-64" : "max-h-[30rem]";
 
 	const mediaBadge = (
 		<span className="pointer-events-none absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/60 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm">
@@ -151,7 +171,9 @@ function VideoTile({
 		</span>
 	);
 
-	if (videoFailed) return <MediaErrorTile kind="video" onRetry={() => setVideoFailed(false)} />;
+	if (videoFailed) {
+		return <MediaSourceLinkTile kind="video" tweetUrl={tweetUrl} aspectRatio={aspectRatio} />;
+	}
 
 	if (isGif && src) {
 		return (
@@ -290,9 +312,15 @@ export function TweetMediaGrid({
 			{visible.map((m) => (
 				<div key={m.id} className="min-h-0 min-w-0 break-inside-avoid">
 					{m.type === "PHOTO" ? (
-						<PhotoTile media={m} compact={compact} inCollage={collage} onClick={handleOpen} />
+						<PhotoTile
+							media={m}
+							tweetUrl={tweetUrl}
+							compact={compact}
+							inCollage={collage}
+							onClick={handleOpen}
+						/>
 					) : (
-						<VideoTile media={m} compact={compact} onPlay={handleOpen} />
+						<VideoTile media={m} tweetUrl={tweetUrl} compact={compact} onPlay={handleOpen} />
 					)}
 				</div>
 			))}

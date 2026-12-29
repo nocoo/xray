@@ -53,6 +53,8 @@ export const patchMember = (
 ) => apiPatch<Member>(`/api/watchlists/${watchlistId}/members/${memberId}`, input);
 export const deleteMember = (watchlistId: number, memberId: number) =>
 	apiDelete<{ deleted: boolean }>(`/api/watchlists/${watchlistId}/members/${memberId}`);
+export const deleteItem = (itemId: number) =>
+	apiDelete<{ deleted: boolean }>(`/api/items/${itemId}`);
 
 export function fetchItems(
 	watchlistId: number,
