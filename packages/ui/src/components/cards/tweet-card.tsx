@@ -1,13 +1,20 @@
+import { Button } from "@nocoo/basalt";
 import { MessageCircle, Quote, Repeat2 } from "@nocoo/basalt/icons";
 import type { ItemPreview, SourceType } from "@xray/shared";
 import { memo, type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { requestItemPreview } from "@/api/item-preview";
+import { ExpandableText } from "@/components/expandable-text";
 import { XVerified } from "@/components/icons/x-verified";
 import { hasRichPreview, LinkPreviewCard } from "@/components/link-preview-card";
 import { SourceChip } from "@/components/source-chip";
 import { XAvatar } from "@/components/x-avatar";
 import { useNow } from "@/hooks/use-now";
+import {
+	POST_TEXT_CLAMP_LINES,
+	PURE_TEXT_CLAMP_LINES,
+	shouldOpenTextInDialog,
+} from "@/lib/expandable-text";
 import {
 	compactPostText,
 	extractFallbackArticle,
@@ -227,6 +234,17 @@ export const TweetCard = memo(function TweetCard({
 		isRedundantPreviewTitle(presentation.text, effectivePreview.title),
 	);
 	const hasVisualBlock = hasMainMedia || Boolean(effectivePreview?.imageUrl);
+	const bodyClampLines = hasVisualBlock ? POST_TEXT_CLAMP_LINES : PURE_TEXT_CLAMP_LINES;
+	const openBodyInDialog = shouldOpenTextInDialog({
+		text: compactText,
+		truncated,
+		isArticle: effectivePreview?.kind === "x_article",
+	});
+	const showArticleDialogLink = Boolean(
+		hideBodyText &&
+		effectivePreview?.kind === "x_article" &&
+		compactText.length > (effectivePreview.description?.length ?? 0) + 80,
+	);
 
 	const translationControl = {
 		showing: actions.hasTranslation
@@ -368,15 +386,14 @@ export const TweetCard = memo(function TweetCard({
 				</div>
 
 				{compactText && !hideBodyText && (
-					<p
-						className={
-							hasVisualBlock
-								? "line-clamp-6 break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground"
-								: "line-clamp-[20] break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground"
-						}
+					<ExpandableText
+						lines={bodyClampLines}
+						contentKey={compactText}
+						onOpenDialog={openBodyInDialog ? openDetail : undefined}
+						className="break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground"
 					>
 						<RichPostText text={compactText} urlReplacements={presentation.urlReplacements} />
-					</p>
+					</ExpandableText>
 				)}
 
 				{hasMainMedia && tweet.media && (
@@ -390,14 +407,31 @@ export const TweetCard = memo(function TweetCard({
 				)}
 
 				{effectivePreview ? (
-					<LinkPreviewCard
-						url={effectivePreview.url || presentation.links[0]?.url || tweet.url}
-						kind={effectivePreview.kind}
-						preview={effectivePreview}
-						fallbackLabel={presentation.links[0]?.displayLabel}
-						variant={hasMainMedia ? "strip" : "card"}
-						hideTitle={hidePreviewTitle}
-					/>
+					<div className="min-w-0">
+						<LinkPreviewCard
+							url={effectivePreview.url || presentation.links[0]?.url || tweet.url}
+							kind={effectivePreview.kind}
+							preview={effectivePreview}
+							fallbackLabel={presentation.links[0]?.displayLabel}
+							variant={hasMainMedia ? "strip" : "card"}
+							hideTitle={hidePreviewTitle}
+						/>
+						{showArticleDialogLink && (
+							<Button
+								type="button"
+								variant="link"
+								size="sm"
+								data-testid="expandable-text-toggle"
+								className="mt-1 h-auto px-0 text-xs"
+								onClick={(e) => {
+									e.stopPropagation();
+									openDetail(e.currentTarget);
+								}}
+							>
+								See more
+							</Button>
+						)}
+					</div>
 				) : (
 					<PostLinkList links={presentation.links} compact />
 				)}
@@ -416,6 +450,7 @@ export const TweetCard = memo(function TweetCard({
 									: "Open original post on X"
 						}
 						onOpenSlide={openSlide}
+						onOpenDetail={openDetail}
 					/>
 				)}
 			</PostCardShell>

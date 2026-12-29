@@ -1,5 +1,16 @@
 export const POST_TEXT_CLAMP_LINES = 6;
+export const PURE_TEXT_CLAMP_LINES = 20;
 export const QUOTED_TEXT_CLAMP_LINES = 3;
+export const LONG_ARTICLE_CHAR_THRESHOLD = 1200;
+
+export function shouldOpenTextInDialog(opts: {
+	text: string;
+	truncated?: boolean;
+	isArticle?: boolean;
+}): boolean {
+	if (opts.truncated || opts.isArticle) return true;
+	return opts.text.trim().length >= LONG_ARTICLE_CHAR_THRESHOLD;
+}
 
 export function parseLineHeightPx(lineHeight: string, fontSizePx: number): number {
 	const fallback = fontSizePx > 0 ? fontSizePx * 1.625 : 0;

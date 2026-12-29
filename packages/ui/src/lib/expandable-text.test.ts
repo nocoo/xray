@@ -1,18 +1,32 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+	LONG_ARTICLE_CHAR_THRESHOLD,
 	parseLineHeightPx,
 	POST_TEXT_CLAMP_LINES,
+	PURE_TEXT_CLAMP_LINES,
 	QUOTED_TEXT_CLAMP_LINES,
 	resolveClampMaxHeight,
+	shouldOpenTextInDialog,
 	textBlockOverflows,
 } from "./expandable-text";
 
 describe("expandable-text", () => {
 	test("clamp line counts stay positive", () => {
 		expect(POST_TEXT_CLAMP_LINES).toBeGreaterThan(0);
+		expect(PURE_TEXT_CLAMP_LINES).toBeGreaterThan(POST_TEXT_CLAMP_LINES);
 		expect(QUOTED_TEXT_CLAMP_LINES).toBeGreaterThan(0);
 		expect(QUOTED_TEXT_CLAMP_LINES).toBeLessThan(POST_TEXT_CLAMP_LINES);
+	});
+
+	test("shouldOpenTextInDialog distinguishes long articles from inline-expandable posts", () => {
+		expect(shouldOpenTextInDialog({ text: "short post" })).toBe(false);
+		expect(shouldOpenTextInDialog({ text: "a".repeat(LONG_ARTICLE_CHAR_THRESHOLD - 1) })).toBe(
+			false,
+		);
+		expect(shouldOpenTextInDialog({ text: "a".repeat(LONG_ARTICLE_CHAR_THRESHOLD) })).toBe(true);
+		expect(shouldOpenTextInDialog({ text: "short", truncated: true })).toBe(true);
+		expect(shouldOpenTextInDialog({ text: "short", isArticle: true })).toBe(true);
 	});
 
 	test("parseLineHeightPx reads px, unitless, and fallbacks", () => {

@@ -1,5 +1,5 @@
 import { Button } from "@nocoo/basalt";
-import { useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 
 import {
 	parseLineHeightPx,
@@ -10,16 +10,29 @@ import { cn } from "@/lib/utils";
 
 export type ExpandableTextProps = {
 	lines: number;
+	contentKey?: string;
 	className?: string;
+	onOpenDialog?: (opener: HTMLElement) => void;
+	moreLabel?: string;
+	lessLabel?: string;
 	children: React.ReactNode;
 };
 
-export function ExpandableText({ lines, className, children }: ExpandableTextProps) {
+export function ExpandableText({
+	lines,
+	contentKey,
+	className,
+	onOpenDialog,
+	moreLabel = "See more",
+	lessLabel = "Show less",
+	children,
+}: ExpandableTextProps) {
 	const ref = useRef<HTMLParagraphElement>(null);
 	const [expanded, setExpanded] = useState(false);
 	const [overflows, setOverflows] = useState(false);
 
 	useLayoutEffect(() => {
+		void contentKey;
 		const el = ref.current;
 		if (!el) return;
 
@@ -32,18 +45,28 @@ export function ExpandableText({ lines, className, children }: ExpandableTextPro
 		};
 
 		measure();
+		if (typeof ResizeObserver === "undefined") return;
 		const ro = new ResizeObserver(measure);
 		ro.observe(el);
 		return () => ro.disconnect();
-	}, [lines]);
+	}, [lines, contentKey]);
+
+	const clampStyle: CSSProperties | undefined = expanded
+		? undefined
+		: {
+				display: "-webkit-box",
+				WebkitBoxOrient: "vertical",
+				WebkitLineClamp: lines,
+				overflow: "hidden",
+			};
 
 	return (
 		<div className="min-w-0">
 			<p
 				ref={ref}
 				data-testid="expandable-text"
-				className={cn("min-w-0", !expanded && "overflow-hidden", className)}
-				style={expanded ? undefined : { maxHeight: `${lines}lh` }}
+				className={cn("min-w-0", className)}
+				style={clampStyle}
 			>
 				{children}
 			</p>
@@ -54,13 +77,17 @@ export function ExpandableText({ lines, className, children }: ExpandableTextPro
 					size="sm"
 					data-testid="expandable-text-toggle"
 					className="mt-1 h-auto px-0 text-xs"
-					aria-expanded={expanded}
+					aria-expanded={onOpenDialog ? undefined : expanded}
 					onClick={(e) => {
 						e.stopPropagation();
-						setExpanded((v) => !v);
+						if (onOpenDialog) {
+							onOpenDialog(e.currentTarget);
+						} else {
+							setExpanded((v) => !v);
+						}
 					}}
 				>
-					{expanded ? "Show less" : "Show more"}
+					{!onOpenDialog && expanded ? lessLabel : moreLabel}
 				</Button>
 			) : null}
 		</div>

@@ -3,8 +3,14 @@ import type { ItemPreview, SourceType } from "@xray/shared";
 import { type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { requestItemPreview } from "@/api/item-preview";
+import { ExpandableText } from "@/components/expandable-text";
 import { hasRichPreview, LinkPreviewCard } from "@/components/link-preview-card";
 import { SourceChip } from "@/components/source-chip";
+import {
+	POST_TEXT_CLAMP_LINES,
+	PURE_TEXT_CLAMP_LINES,
+	shouldOpenTextInDialog,
+} from "@/lib/expandable-text";
 import { compactPostText, isRedundantPreviewTitle } from "@/lib/tweet-presentation";
 
 import { PostCardShell, type TranslationResult, usePostCardActions } from "./post-card-shell";
@@ -177,15 +183,14 @@ export function CustomItemCard({
 				</div>
 
 				{title && <h3 className="text-xs font-semibold leading-snug">{title}</h3>}
-				<p
-					className={
-						loadedPreview?.imageUrl
-							? "line-clamp-6 break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground/90"
-							: "line-clamp-[20] break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground/90"
-					}
+				<ExpandableText
+					lines={loadedPreview?.imageUrl ? POST_TEXT_CLAMP_LINES : PURE_TEXT_CLAMP_LINES}
+					contentKey={compactBody}
+					onOpenDialog={shouldOpenTextInDialog({ text: compactBody }) ? openDetail : undefined}
+					className="break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground/90"
 				>
 					<RichPostText text={compactBody} />
-				</p>
+				</ExpandableText>
 				{url && hasRichPreview(loadedPreview) && loadedPreview && (
 					<LinkPreviewCard
 						url={url}

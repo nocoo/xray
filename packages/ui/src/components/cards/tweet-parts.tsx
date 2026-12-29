@@ -1,9 +1,11 @@
 import { ArrowUpRight, FileText, Link2 } from "@nocoo/basalt/icons";
 import { Fragment } from "react";
 
+import { ExpandableText } from "@/components/expandable-text";
 import { XLogo } from "@/components/icons/x-logo";
 import { XVerified } from "@/components/icons/x-verified";
 import { XAvatar } from "@/components/x-avatar";
+import { POST_TEXT_CLAMP_LINES, shouldOpenTextInDialog } from "@/lib/expandable-text";
 import {
 	compactPostText,
 	getTweetPresentation,
@@ -169,6 +171,7 @@ export function QuotedTweetBlock({
 	hideMedia = false,
 	openTitle = "Open quoted post on X",
 	onOpenSlide,
+	onOpenDetail,
 }: {
 	tweet: Tweet;
 	compact?: boolean;
@@ -176,8 +179,10 @@ export function QuotedTweetBlock({
 	hideMedia?: boolean;
 	openTitle?: string;
 	onOpenSlide?: (items: LightboxSlide[], index: number, opener: HTMLElement) => void;
+	onOpenDetail?: (opener: HTMLElement) => void;
 }) {
 	const presentation = getTweetPresentation(tweet);
+	const compactText = compact ? compactPostText(presentation.text) : "";
 	const initial = tweet.author.name[0]?.toUpperCase() ?? "?";
 
 	return (
@@ -249,12 +254,18 @@ export function QuotedTweetBlock({
 
 			{presentation.text &&
 				(compact ? (
-					<p className="line-clamp-6 break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground/90">
-						<RichPostText
-							text={compactPostText(presentation.text)}
-							urlReplacements={presentation.urlReplacements}
-						/>
-					</p>
+					<ExpandableText
+						lines={POST_TEXT_CLAMP_LINES}
+						contentKey={compactText}
+						onOpenDialog={
+							onOpenDetail && shouldOpenTextInDialog({ text: compactText })
+								? onOpenDetail
+								: undefined
+						}
+						className="break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground/90"
+					>
+						<RichPostText text={compactText} urlReplacements={presentation.urlReplacements} />
+					</ExpandableText>
 				) : (
 					<p className="break-words text-sm leading-6 whitespace-pre-wrap text-basalt-foreground/90">
 						<RichPostText
