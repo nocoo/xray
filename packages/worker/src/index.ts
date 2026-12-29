@@ -41,6 +41,13 @@ app.use("*", async (c, next) => {
 	return next();
 });
 
+app.get("/api/live", (c) => {
+	if (classifyHost(c.req.header("host") || "") === "unknown") {
+		return c.json({ error: "Unknown host" }, 404);
+	}
+	return liveRoute(c);
+});
+
 app.use("*", async (c, next) => {
 	if (c.req.path.startsWith("/api/")) return next();
 	const kind = classifyHost(c.req.header("host") || "");
@@ -50,7 +57,6 @@ app.use("*", async (c, next) => {
 app.use("/api/*", accessAuth);
 app.use("/api/*", originCheck);
 
-app.get("/api/live", liveRoute);
 app.get("/api/me", meRoute);
 app.get("/api/media/proxy", mediaProxyRoute);
 app.get("/api/media/x-video", resolveXVideoRoute);

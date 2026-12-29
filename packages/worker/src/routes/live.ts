@@ -3,69 +3,96 @@ import type { Context } from "hono";
 
 import type { AppEnv } from "../types.js";
 
-const bootedAt = Date.now();
-
-export type LiveCheck = {
-	name: string;
-	ok: boolean;
-	detail?: string;
-	latencyMs?: number;
+const LIVE_TIMEOUT_MS = 2_000;
+const LIVE_HEADERS = {
+	"Content-Type": "application/json; charset=utf-8",
+	"Cache-Control": "no-store",
+	"X-Content-Type-Options": "nosniff",
+	"X-Robots-Tag": "noindex",
 };
+
+export type LiveCheckStatus = "ok" | "error";
 
 export type LiveResponse = {
-	status: "ok" | "degraded" | "error";
+	status: "ok" | "down";
 	version: string;
 	component: "worker";
-	timestamp: string;
-	uptimeSec: number;
-	checks: LiveCheck[];
+	checks: {
+		env: LiveCheckStatus;
+		db: LiveCheckStatus;
+	};
 };
 
-async function checkD1(db: D1Database | undefined): Promise<LiveCheck> {
-	if (!db) {
-		return { name: "d1", ok: false, detail: "DB binding missing" };
+// Limits handler wait time against a shared deadline; does not cancel in-flight D1 queries.
+async function withDeadline<T>(promise: Promise<T>, deadline: number): Promise<T> {
+	const remaining = deadline - Date.now();
+	if (remaining <= 0) {
+		throw new Error("live_timeout");
 	}
-	const t0 = Date.now();
+	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
-		const row = await db.prepare("SELECT 1 AS ok").first<{ ok: number }>();
-		const latencyMs = Date.now() - t0;
-		if (row?.ok !== 1) {
-			return { name: "d1", ok: false, detail: "unexpected query result", latencyMs };
+		return await Promise.race([
+			promise,
+			new Promise<never>((_, reject) => {
+				timer = setTimeout(() => reject(new Error("live_timeout")), remaining);
+			}),
+		]);
+	} finally {
+		if (timer !== undefined) {
+			clearTimeout(timer);
 		}
-		return { name: "d1", ok: true, latencyMs };
-	} catch (e) {
-		const msg = e instanceof Error ? e.message : String(e);
-		return { name: "d1", ok: false, detail: msg, latencyMs: Date.now() - t0 };
 	}
 }
 
-function checkEnv(env: AppEnv["Bindings"]): LiveCheck {
+function checkEnv(env: AppEnv["Bindings"]): string[] {
 	const missing: string[] = [];
 	if (!env.DB) missing.push("DB");
 	if ((env.ENVIRONMENT ?? "").toLowerCase() === "production") {
 		if (!env.CF_ACCESS_TEAM_DOMAIN) missing.push("CF_ACCESS_TEAM_DOMAIN");
 		if (!env.CF_ACCESS_AUD) missing.push("CF_ACCESS_AUD");
 	}
-	if (missing.length) {
-		return { name: "env", ok: false, detail: `missing: ${missing.join(",")}` };
-	}
-	return { name: "env", ok: true };
+	return missing;
 }
 
-export async function liveRoute(c: Context<AppEnv>) {
-	const envCheck = checkEnv(c.env);
-	const d1Check = await checkD1(c.env.DB);
-	const checks = [envCheck, d1Check];
-	const allOk = checks.every((x) => x.ok);
-	const anyOk = checks.some((x) => x.ok);
-	const status: LiveResponse["status"] = allOk ? "ok" : anyOk ? "degraded" : "error";
-	const body: LiveResponse = {
-		status,
-		version: XRAY_VERSION,
-		component: "worker",
-		timestamp: new Date().toISOString(),
-		uptimeSec: Math.round((Date.now() - bootedAt) / 1000),
-		checks,
+export function createLiveRoute(timeoutMs = LIVE_TIMEOUT_MS) {
+	return async function handleLive(c: Context<AppEnv>) {
+		const deadline = Date.now() + timeoutMs;
+		const missingEnv = checkEnv(c.env);
+		const envOk = missingEnv.length === 0;
+		if (!envOk) {
+			console.error("live_check_missing_env", missingEnv.join(","));
+		}
+
+		let dbOk = false;
+		if (!c.env.DB) {
+			console.error("live_check_missing_binding", "DB");
+		} else {
+			try {
+				const row = await withDeadline(
+					c.env.DB.prepare("SELECT 1 AS ok").first<{ ok: number }>(),
+					deadline,
+				);
+				if (row?.ok !== 1) {
+					throw new Error("unexpected_result");
+				}
+				dbOk = true;
+			} catch (err) {
+				console.error("live_check_db_failed", err instanceof Error ? err.message : String(err));
+			}
+		}
+
+		const healthy = envOk && dbOk;
+		const body: LiveResponse = {
+			status: healthy ? "ok" : "down",
+			version: XRAY_VERSION,
+			component: "worker",
+			checks: {
+				env: envOk ? "ok" : "error",
+				db: dbOk ? "ok" : "error",
+			},
+		};
+		return c.body(JSON.stringify(body), healthy ? 200 : 503, LIVE_HEADERS);
 	};
-	return c.json(body, allOk ? 200 : 503, { "Cache-Control": "no-store" });
 }
+
+export const liveRoute = createLiveRoute();

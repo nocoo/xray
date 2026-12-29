@@ -14,7 +14,7 @@ Docs: [README](README.md) · [Index](docs/README.md) · [Charter](docs/01-rewrit
 
 ## Invariants
 
-- Hosts: `xray.hexly.ai` requires CF Access; `xray-ingest.worker.hexly.ai` allows only `/api/live`, ingest graph/push, channel articles, and queries.
+- Hosts: `xray.hexly.ai` requires CF Access; `xray-ingest.worker.hexly.ai` allows only `/api/live`, ingest graph/push, channel articles, and queries. For `/api/live` and monitoring setup, use `system1-live`.
 - Tenant & auth: derive `user_id` from verified auth, never client fields; keep Access `iss`/`sub` binding and Origin checks, failing closed on conflict.
 - No auth bypass: Demo/E2E verify signed fixture JWTs; local JWKS, presentation time, and `XRAY_EXTERNAL` require `ENVIRONMENT=development|test`.
 - Secrets: tokens show plaintext once (hashes stored) and Bearer cannot manage tokens; encrypt AI keys/webhooks with AES-256-GCM + tenant/field AAD.

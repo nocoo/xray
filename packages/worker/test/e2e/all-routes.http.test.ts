@@ -24,8 +24,16 @@ describe("L2 real HTTP — all API routes", () => {
 	test("GET /api/live", async () => {
 		const res = await fetch(`${BASE}/api/live`);
 		expect(res.status).toBe(200);
-		const body = (await res.json()) as { ok?: boolean; status?: string };
-		expect(body.ok === true || body.status === "live" || res.ok).toBeTruthy();
+		expect(res.headers.get("content-type")).toBe("application/json; charset=utf-8");
+		expect(res.headers.get("cache-control")).toBe("no-store");
+		expect(res.headers.get("x-robots-tag")).toBe("noindex");
+		expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+		const body = (await res.json()) as {
+			status?: string;
+			checks?: { env?: string; db?: string };
+		};
+		expect(body.status).toBe("ok");
+		expect(body.checks).toEqual({ env: "ok", db: "ok" });
 	});
 
 	test("GET /api/me", async () => {

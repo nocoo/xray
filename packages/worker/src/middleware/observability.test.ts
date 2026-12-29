@@ -10,9 +10,9 @@ describe("observability", () => {
 		const log = vi.spyOn(console, "log").mockImplementation(() => {});
 		const app = new Hono<AppEnv>();
 		app.use("*", observability);
-		app.get("/api/live", (c) => c.json({ ok: true }));
+		app.get("/api/me", (c) => c.json({ ok: true }));
 		const id = "123e4567-e89b-12d3-a456-426614174000";
-		const res = await app.request("/api/live", { headers: { "x-request-id": id } });
+		const res = await app.request("/api/me", { headers: { "x-request-id": id } });
 		expect(res.status).toBe(200);
 		expect(res.headers.get("x-request-id")).toBe(id);
 		const payload = JSON.parse(String(log.mock.calls[0]?.[0])) as {
@@ -22,9 +22,22 @@ describe("observability", () => {
 			level: string;
 		};
 		expect(payload.request_id).toBe(id);
-		expect(payload.path).toBe("/api/live");
+		expect(payload.path).toBe("/api/me");
 		expect(payload.status).toBe(200);
 		expect(payload.level).toBe("info");
+		log.mockRestore();
+	});
+
+	test("suppresses console.log for GET /api/live while preserving x-request-id", async () => {
+		const log = vi.spyOn(console, "log").mockImplementation(() => {});
+		const app = new Hono<AppEnv>();
+		app.use("*", observability);
+		app.get("/api/live", (c) => c.json({ status: "ok" }));
+		const id = "123e4567-e89b-12d3-a456-426614174000";
+		const res = await app.request("/api/live", { headers: { "x-request-id": id } });
+		expect(res.status).toBe(200);
+		expect(res.headers.get("x-request-id")).toBe(id);
+		expect(log).not.toHaveBeenCalled();
 		log.mockRestore();
 	});
 

@@ -31,28 +31,30 @@ export async function observability(c: Context<AppEnv>, next: Next) {
 		const durationMs = Date.now() - start;
 		const path = c.req.path;
 		const status = c.res.status;
-		const user = c.get("authUser");
-		console.log(
-			JSON.stringify({
-				level: status >= 500 ? "error" : "info",
-				event: "http_request",
-				request_id: requestId,
-				method: c.req.method,
-				path,
-				status,
-				duration_ms: durationMs,
-				user_hash: user?.id ? shortHash(user.id) : undefined,
-				error_code: errorCode,
-				ingest: path.startsWith("/api/v1/ingest/")
-					? {
-							route: path.includes("/articles")
-								? "articles"
-								: path.includes("/graph")
-									? "graph"
-									: "push",
-						}
-					: undefined,
-			}),
-		);
+		if (!(path === "/api/live" && c.req.method === "GET")) {
+			const user = c.get("authUser");
+			console.log(
+				JSON.stringify({
+					level: status >= 500 ? "error" : "info",
+					event: "http_request",
+					request_id: requestId,
+					method: c.req.method,
+					path,
+					status,
+					duration_ms: durationMs,
+					user_hash: user?.id ? shortHash(user.id) : undefined,
+					error_code: errorCode,
+					ingest: path.startsWith("/api/v1/ingest/")
+						? {
+								route: path.includes("/articles")
+									? "articles"
+									: path.includes("/graph")
+										? "graph"
+										: "push",
+							}
+						: undefined,
+				}),
+			);
+		}
 	}
 }
