@@ -2,6 +2,18 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.27
+
+### Added
+
+- Add see more expand and article dialog
+- Resolve referenced quotes replies retweets
+- Enrich post previews and fix dock flicker
+
+### Changed
+
+- Expand text clamp on post cards
+
 ## v2.8.26
 
 ### Fixed
