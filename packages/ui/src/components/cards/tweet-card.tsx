@@ -14,6 +14,7 @@ import {
 	getTweetPresentation,
 	isArticleBodyDuplicate,
 	isRedundantPreviewTitle,
+	referencedPostToTweet,
 } from "@/lib/tweet-presentation";
 import type { Tweet } from "@/lib/tweet-types";
 
@@ -126,10 +127,23 @@ export const TweetCard = memo(function TweetCard({
 		actions.quotedTranslatedText,
 	]);
 
-	const presentation = useMemo(() => getTweetPresentation(displayTweet), [displayTweet]);
+	const resolvedQuotedTweet = useMemo(
+		() =>
+			displayTweet.quoted_tweet ??
+			(loadedPreview?.post ? referencedPostToTweet(loadedPreview.post) : undefined),
+		[displayTweet.quoted_tweet, loadedPreview],
+	);
+	const resolvedTweet = useMemo(
+		() =>
+			resolvedQuotedTweet && !displayTweet.quoted_tweet
+				? { ...displayTweet, quoted_tweet: resolvedQuotedTweet }
+				: displayTweet,
+		[displayTweet, resolvedQuotedTweet],
+	);
+	const presentation = useMemo(() => getTweetPresentation(resolvedTweet), [resolvedTweet]);
 	const originalPresentation = useMemo(
-		() => (displayTweet === tweet ? presentation : getTweetPresentation(tweet)),
-		[displayTweet, tweet, presentation],
+		() => (resolvedTweet === tweet ? presentation : getTweetPresentation(tweet)),
+		[resolvedTweet, tweet, presentation],
 	);
 	const isTranslated = actions.lang === "zh" && actions.hasTranslation;
 	const authorInitial = tweet.author.name[0]?.toUpperCase() ?? "X";
@@ -143,7 +157,8 @@ export const TweetCard = memo(function TweetCard({
 		watchlistId != null &&
 		itemId != null &&
 		!loadedPreview &&
-		(originalPresentation.links.length > 0 ||
+		(Boolean(tweet.referenced_id) ||
+			originalPresentation.links.length > 0 ||
 			(!hasMainMedia && (truncated || tweet.text.length >= 600 || Boolean(fallbackArticle))));
 
 	useEffect(() => {
@@ -181,6 +196,7 @@ export const TweetCard = memo(function TweetCard({
 	}, [needsPreviewFetch, watchlistId, itemId, onPreviewLoaded]);
 
 	const effectivePreview = useMemo<ItemPreview | null>(() => {
+		if (loadedPreview?.post) return null;
 		if (hasRichPreview(loadedPreview)) return loadedPreview;
 		if (fallbackArticle) {
 			return {
@@ -197,9 +213,12 @@ export const TweetCard = memo(function TweetCard({
 
 	const compactText = useMemo(() => compactPostText(presentation.text), [presentation.text]);
 	const hideBodyText = Boolean(
-		effectivePreview?.kind === "x_article" &&
-		!isTranslated &&
-		isArticleBodyDuplicate(presentation.text, effectivePreview.title),
+		(!isTranslated &&
+			effectivePreview?.kind === "x_article" &&
+			isArticleBodyDuplicate(presentation.text, effectivePreview.title)) ||
+		(!isTranslated &&
+			loadedPreview?.post?.relation === "retweeted" &&
+			/^RT\s+@/i.test(presentation.text)),
 	);
 	const hidePreviewTitle = Boolean(
 		effectivePreview &&
@@ -207,8 +226,7 @@ export const TweetCard = memo(function TweetCard({
 		!hideBodyText &&
 		isRedundantPreviewTitle(presentation.text, effectivePreview.title),
 	);
-	const hasVisualBlock =
-		hasMainMedia || Boolean(effectivePreview?.imageUrl) || Boolean(displayTweet.quoted_tweet);
+	const hasVisualBlock = hasMainMedia || Boolean(effectivePreview?.imageUrl);
 
 	const translationControl = {
 		showing: actions.hasTranslation
@@ -273,15 +291,21 @@ export const TweetCard = memo(function TweetCard({
 						{tweet.is_reply && (
 							<>
 								<MessageCircle className="size-3" aria-hidden="true" />
-								<span>Replying</span>
+								<span>
+									{resolvedQuotedTweet?.author.username &&
+									resolvedQuotedTweet.author.username !== "unknown"
+										? `Replying to @${resolvedQuotedTweet.author.username}`
+										: "Replying"}
+								</span>
 							</>
 						)}
 						{tweet.is_quote && (
 							<>
 								<Quote className="size-3 text-basalt-info" aria-hidden="true" />
 								<span>
-									{tweet.quoted_tweet?.author.username
-										? `Quoting @${tweet.quoted_tweet.author.username}`
+									{resolvedQuotedTweet?.author.username &&
+									resolvedQuotedTweet.author.username !== "unknown"
+										? `Quoting @${resolvedQuotedTweet.author.username}`
 										: "Quoted a post"}
 								</span>
 							</>
@@ -378,13 +402,19 @@ export const TweetCard = memo(function TweetCard({
 					<PostLinkList links={presentation.links} compact />
 				)}
 
-				{displayTweet.quoted_tweet && !hasMainMedia && (
+				{resolvedQuotedTweet && (
 					<QuotedTweetBlock
-						tweet={displayTweet.quoted_tweet}
+						tweet={resolvedQuotedTweet}
 						compact
 						nowMs={nowMs}
-						hideMedia
-						openTitle={tweet.is_quote ? "Open quoted post on X" : "Open original post on X"}
+						hideMedia={hasMainMedia}
+						openTitle={
+							tweet.is_quote
+								? "Open quoted post on X"
+								: tweet.is_reply
+									? "Open replied post on X"
+									: "Open original post on X"
+						}
 						onOpenSlide={openSlide}
 					/>
 				)}
@@ -395,7 +425,7 @@ export const TweetCard = memo(function TweetCard({
 					open={detailOpen}
 					onOpenChange={setDetailOpen}
 					returnFocusRef={detailOpenerRef}
-					tweet={displayTweet}
+					tweet={resolvedTweet}
 					preview={effectivePreview}
 					nowMs={nowMs}
 					insightText={actions.summaryText}

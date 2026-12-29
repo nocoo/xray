@@ -26,6 +26,36 @@ export type ItemRow = {
 	preview_json?: string | null;
 };
 
+function parseReferencedPost(raw: unknown): ItemPreview["post"] {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+	const p = raw as Record<string, unknown>;
+	if (
+		typeof p.id !== "string" ||
+		typeof p.url !== "string" ||
+		typeof p.text !== "string" ||
+		typeof p.authorName !== "string" ||
+		typeof p.authorHandle !== "string"
+	) {
+		return null;
+	}
+	const relation =
+		p.relation === "quoted" || p.relation === "replied_to" || p.relation === "retweeted"
+			? p.relation
+			: "quoted";
+	return {
+		id: p.id,
+		url: p.url,
+		text: p.text,
+		authorName: p.authorName,
+		authorHandle: p.authorHandle,
+		...(typeof p.authorAvatarUrl === "string" ? { authorAvatarUrl: p.authorAvatarUrl } : {}),
+		...(typeof p.authorVerified === "boolean" ? { authorVerified: p.authorVerified } : {}),
+		...(typeof p.createdAt === "string" ? { createdAt: p.createdAt } : {}),
+		...(typeof p.imageUrl === "string" ? { imageUrl: p.imageUrl } : {}),
+		relation,
+	};
+}
+
 function parseItemPreview(raw: string | null | undefined): ItemPreview | null {
 	if (!raw) return null;
 	try {
@@ -35,6 +65,7 @@ function parseItemPreview(raw: string | null | undefined): ItemPreview | null {
 			parsed.kind === "x_article" || parsed.kind === "x_post" || parsed.kind === "link"
 				? parsed.kind
 				: "link";
+		const post = parseReferencedPost(parsed.post);
 		return {
 			kind,
 			url: parsed.url,
@@ -42,6 +73,7 @@ function parseItemPreview(raw: string | null | undefined): ItemPreview | null {
 			description: typeof parsed.description === "string" ? parsed.description : null,
 			imageUrl: typeof parsed.imageUrl === "string" ? parsed.imageUrl : null,
 			siteName: typeof parsed.siteName === "string" ? parsed.siteName : null,
+			...(post ? { post } : {}),
 		};
 	} catch {
 		return null;

@@ -9,6 +9,7 @@ import {
 	isRedundantPreviewTitle,
 	normalizeDetailText,
 	parseTweetLink,
+	referencedPostToTweet,
 	splitTextTokens,
 	stripTrailingMediaTco,
 } from "./tweet-presentation";
@@ -239,5 +240,35 @@ describe("tweet-presentation", () => {
 		expect(isArticleBodyDuplicate("中文翻译内容", "How to hand Claude Code bigger work")).toBe(
 			false,
 		);
+
+		// Quote tweet without includes still strips trailing t.co
+		const unresolvedQuote = getTweetPresentation({
+			id: "201",
+			text: "I would go even further. https://t.co/GKi9gVwWr9",
+			is_quote: true,
+		});
+		expect(unresolvedQuote.text).toBe("I would go even further.");
+
+		const mapped = referencedPostToTweet({
+			id: "2137911523716825435",
+			url: "https://x.com/NancyMace/status/2137911523716825435",
+			text: "Original post",
+			authorName: "Nancy Mace",
+			authorHandle: "NancyMace",
+			authorAvatarUrl: "https://pbs.twimg.com/profile_images/1/a.jpg",
+			authorVerified: true,
+			createdAt: "2026-12-29T14:00:02.000Z",
+			imageUrl: "https://pbs.twimg.com/media/p.jpg",
+			relation: "quoted",
+		});
+		expect(mapped.author).toMatchObject({
+			username: "NancyMace",
+			name: "Nancy Mace",
+			profile_image_url: "https://pbs.twimg.com/profile_images/1/a.jpg",
+			is_verified: true,
+		});
+		expect(mapped.media).toEqual([
+			{ id: "ref-2137911523716825435", type: "PHOTO", url: "https://pbs.twimg.com/media/p.jpg" },
+		]);
 	});
 });

@@ -1330,3 +1330,60 @@ test("onItemPreview updates matching item preview in store", async () => {
 	vm.onItemPreview(item.id, preview);
 	expect(vm.getState().items[0]?.preview).toEqual(preview);
 });
+
+test("itemToTweet unwraps retweets from includes and marks missing referenced tweets", () => {
+	const unwrapped = itemToTweet({
+		...item,
+		authorUsername: "WhiteHouse",
+		payload: {
+			body: {
+				tweet: {
+					id: "rt-1",
+					text: "RT @SecMullinDHS: 365 days per year, truncated...",
+					author_id: "u-wh",
+					referenced_tweets: [{ type: "retweeted", id: "orig-1" }],
+				},
+				includes: {
+					users: [
+						{ id: "u-wh", username: "WhiteHouse", name: "The White House" },
+						{ id: "u-sec", username: "SecMullinDHS", name: "Sec Mullin" },
+					],
+					tweets: [
+						{
+							id: "orig-1",
+							text: "short text",
+							note_tweet: { text: "Full untruncated retweet original post body" },
+							author_id: "u-sec",
+							created_at: "2026-11-04T19:48:28.000Z",
+							attachments: { media_keys: ["m-rt"] },
+						},
+					],
+					media: [{ media_key: "m-rt", type: "photo", url: "https://pbs.twimg.com/media/rt.jpg" }],
+				},
+			},
+		},
+	});
+	expect(unwrapped?.is_retweet).toBe(true);
+	expect(unwrapped?.retweeted_by).toBe("whitehouse");
+	expect(unwrapped?.author.username).toBe("SecMullinDHS");
+	expect(unwrapped?.text).toBe("Full untruncated retweet original post body");
+	expect(unwrapped?.media?.[0]?.url).toBe("https://pbs.twimg.com/media/rt.jpg");
+	expect(unwrapped?.referenced_id).toBeUndefined();
+
+	const missingQuote = itemToTweet({
+		...item,
+		payload: {
+			body: {
+				tweet: {
+					id: "q-outer",
+					text: "Short comment https://t.co/abc",
+					referenced_tweets: [{ type: "quoted", id: "2137911523716825435" }],
+				},
+			},
+		},
+	});
+	expect(missingQuote?.is_quote).toBe(true);
+	expect(missingQuote?.quoted_tweet).toBeUndefined();
+	expect(missingQuote?.referenced_id).toBe("2137911523716825435");
+	expect(missingQuote?.referenced_relation).toBe("quoted");
+});

@@ -239,8 +239,15 @@ async function fixtureFetch(request: Request, env: FixtureProviderEnv = {}): Pro
 			code: 200,
 			tweet: {
 				id: tweetId,
-				url: `https://x.com/${handle}/status/${tweetId}`,
-				text: "Fixture status with link card",
+				url: `https://x.com/${handle === "i" ? "fixture_author" : handle}/status/${tweetId}`,
+				author: {
+					name: "Fixture Author",
+					screen_name: handle === "i" ? "fixture_author" : handle,
+					avatar_url: "https://pbs.twimg.com/profile_images/fixture/avatar_normal.jpg",
+					verification: { verified: true },
+				},
+				created_timestamp: Math.floor(FIXTURE_ANCHOR_MS / 1000),
+				text: "Fixture referenced post text",
 				card: {
 					url: "https://developers.cloudflare.com/workers/",
 					title: "Fixture Twitter Card",

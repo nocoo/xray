@@ -88,9 +88,17 @@ export type WatchlistDetailState = {
 	settingsError: string | null;
 };
 
-type PayloadTweet = Partial<XTweet>;
+type PayloadTweet = Partial<XTweet> & { note_tweet?: { text?: unknown } };
 type PayloadMedia = Partial<Omit<XMedia, "type">> & { type?: string };
 type PayloadUser = Partial<XUser>;
+
+const RT_PREFIX_HANDLE_RE = /^RT\s+@([A-Za-z0-9_]{1,15}):/i;
+
+function tweetFullText(t: PayloadTweet | undefined): string | undefined {
+	const note = typeof t?.note_tweet?.text === "string" && t.note_tweet.text.trim();
+	if (note) return note;
+	return typeof t?.text === "string" && t.text ? t.text : undefined;
+}
 
 /** Prefer post `created_at` (RFC3339); never fall back to ingest/collection time here. */
 function postCreatedAtIso(item: TimelineItem, tweetCreatedAt?: string): string {
@@ -236,17 +244,37 @@ export function itemToTweet(item: TimelineItem): Tweet | null {
 		typeof payload?.meta?.retweeted_by === "string" && payload.meta.retweeted_by.trim()
 			? payload.meta.retweeted_by.trim().replace(/^@/, "").toLowerCase()
 			: undefined;
-	const is_retweet =
-		refs.some((r) => r.type === "retweeted") ||
-		payload?.meta?.is_retweet === true ||
-		Boolean(metaRtBy);
-	const is_quote = refs.some((r) => r.type === "quoted");
-	const replyRef = refs.find((r) => r.type === "replied_to");
+	const retweetRef = refs.find((r) => r.type === "retweeted" && r.id);
+	const retweetedTarget = retweetRef?.id
+		? includesTweets.find((x) => x.id === retweetRef.id)
+		: undefined;
+	const is_retweet = Boolean(retweetRef) || payload?.meta?.is_retweet === true || Boolean(metaRtBy);
+
+	// Unwrap retweets whose original tweet already sits in includes.tweets (recovers full text + media).
+	let effectiveTweet = t;
+	let effectiveAuthor = author;
+	let effectiveId = id;
+	let retweeted_by = metaRtBy;
+	if (retweetedTarget) {
+		retweeted_by = metaRtBy || (username !== "unknown" ? username.toLowerCase() : undefined);
+		const rtHandleFallback =
+			typeof t?.text === "string" ? (RT_PREFIX_HANDLE_RE.exec(t.text)?.[1] ?? null) : null;
+		effectiveAuthor = resolveAuthor(retweetedTarget.author_id, users, undefined, {
+			...item,
+			authorUsername: rtHandleFallback,
+		});
+		effectiveTweet = retweetedTarget;
+		effectiveId = retweetedTarget.id || retweetRef?.id || id;
+	}
+
+	const activeRefs = effectiveTweet?.referenced_tweets ?? refs;
+	const is_quote = activeRefs.some((r) => r.type === "quoted");
+	const replyRef = activeRefs.find((r) => r.type === "replied_to");
 	const is_reply = Boolean(replyRef);
 
 	let quoted_tweet: Tweet | undefined;
-	const quotedRef = refs.find((r) => r.type === "quoted" && r.id);
-	const replyEmbedRef = refs.find((r) => r.type === "replied_to" && r.id);
+	const quotedRef = activeRefs.find((r) => r.type === "quoted" && r.id);
+	const replyEmbedRef = activeRefs.find((r) => r.type === "replied_to" && r.id);
 	const embedRef = quotedRef ?? replyEmbedRef;
 	if (embedRef?.id) {
 		const qt = includesTweets.find((x) => x.id === embedRef.id);
@@ -263,7 +291,7 @@ export function itemToTweet(item: TimelineItem): Tweet | null {
 					: "";
 			quoted_tweet = {
 				id: qt.id || embedRef.id,
-				text: typeof qt.text === "string" ? qt.text : "",
+				text: tweetFullText(qt) ?? (typeof qt.text === "string" ? qt.text : ""),
 				author: qAuthor,
 				created_at: qCreated,
 				url:
@@ -280,26 +308,44 @@ export function itemToTweet(item: TimelineItem): Tweet | null {
 		}
 	}
 
+	let referenced_id: string | undefined;
+	let referenced_relation: Tweet["referenced_relation"];
+	if (!quoted_tweet) {
+		if (embedRef?.id) {
+			referenced_id = embedRef.id;
+			referenced_relation = quotedRef ? "quoted" : "replied_to";
+		} else if (retweetRef?.id && !retweetedTarget) {
+			referenced_id = retweetRef.id;
+			referenced_relation = "retweeted";
+		}
+	}
+
+	const effectiveUsername = effectiveAuthor.username;
+	const primaryMedia =
+		mediaFromIncludes(effectiveTweet?.attachments?.media_keys, includesMedia) ??
+		mediaFromIncludes(t?.attachments?.media_keys, includesMedia);
+
 	return {
-		id,
-		text: (typeof t?.text === "string" && t.text) || item.text,
-		author,
+		id: effectiveId,
+		text: tweetFullText(effectiveTweet) || item.text,
+		author: effectiveAuthor,
 		// Relative UI time = now − post time (payload tweet.created_at / createdAtMs).
-		created_at: postCreatedAtIso(item, t?.created_at),
+		created_at: postCreatedAtIso(item, effectiveTweet?.created_at ?? t?.created_at),
 		url:
-			username !== "unknown"
-				? `https://x.com/${username}/status/${id}`
-				: `https://x.com/i/status/${id}`,
-		metrics: metricsFromTweet(t),
+			effectiveUsername !== "unknown"
+				? `https://x.com/${effectiveUsername}/status/${effectiveId}`
+				: `https://x.com/i/status/${effectiveId}`,
+		metrics: metricsFromTweet(effectiveTweet),
 		is_retweet,
 		is_quote,
 		is_reply,
-		retweeted_by: metaRtBy,
-		lang: typeof t?.lang === "string" ? t.lang : undefined,
-		entities: entitiesFromTweet(t),
-		media: mediaFromIncludes(t?.attachments?.media_keys, includesMedia),
+		retweeted_by,
+		lang: typeof effectiveTweet?.lang === "string" ? effectiveTweet.lang : undefined,
+		entities: entitiesFromTweet(effectiveTweet) ?? entitiesFromTweet(t),
+		media: primaryMedia,
 		quoted_tweet,
 		reply_to_id: replyRef?.id,
+		...(referenced_id ? { referenced_id, referenced_relation } : {}),
 	};
 }
 

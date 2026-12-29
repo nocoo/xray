@@ -1,3 +1,5 @@
+import type { ReferencedPostPreview } from "@xray/shared";
+
 import type { Tweet, TweetUrlEntity } from "./tweet-types";
 
 export type TweetLinkItem = {
@@ -151,7 +153,9 @@ function stripSuffixToken(text: string, token: string): string {
 }
 
 export function getTweetPresentation(
-	tweet: Pick<Tweet, "id" | "text" | "entities" | "media" | "quoted_tweet">,
+	tweet: Pick<Tweet, "id" | "text" | "entities" | "media" | "quoted_tweet"> & {
+		is_quote?: boolean;
+	},
 ): {
 	text: string;
 	links: TweetLinkItem[];
@@ -203,7 +207,7 @@ export function getTweetPresentation(
 		}
 	}
 
-	if ((tweet.media?.length || tweet.quoted_tweet) && links.length === 0) {
+	if ((tweet.media?.length || tweet.quoted_tweet || tweet.is_quote) && links.length === 0) {
 		text = stripTrailingMediaTco(text);
 	}
 
@@ -213,6 +217,36 @@ export function getTweetPresentation(
 	}
 
 	return { text, links, urlReplacements };
+}
+
+export function referencedPostToTweet(post: ReferencedPostPreview): Tweet {
+	return {
+		id: post.id,
+		text: post.text,
+		author: {
+			id: post.authorHandle,
+			username: post.authorHandle,
+			name: post.authorName,
+			profile_image_url: post.authorAvatarUrl ?? undefined,
+			is_verified: post.authorVerified,
+		},
+		created_at: post.createdAt ?? "",
+		url: post.url,
+		metrics: {
+			retweet_count: 0,
+			like_count: 0,
+			reply_count: 0,
+			quote_count: 0,
+			view_count: 0,
+			bookmark_count: 0,
+		},
+		is_retweet: false,
+		is_quote: false,
+		is_reply: false,
+		media: post.imageUrl
+			? [{ id: `ref-${post.id}`, type: "PHOTO", url: post.imageUrl }]
+			: undefined,
+	};
 }
 
 export function splitTextTokens(

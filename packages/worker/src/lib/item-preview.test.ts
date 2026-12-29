@@ -5,7 +5,9 @@ import type { ItemDto } from "@xray/shared";
 import { externalBinding } from "../test/external-binding.js";
 import {
 	extractItemPrimaryUrl,
+	extractMissingReferencedTweet,
 	hasItemPreviewContent,
+	parseFxStatusAsPost,
 	parseFxTweetPreview,
 	resolveItemPreview,
 	unavailableItemPreview,
@@ -158,6 +160,126 @@ describe("item-preview", () => {
 			description: "Today is Copilot Day!",
 			imageUrl: "https://pbs.twimg.com/media/q.jpg",
 			siteName: "X",
+			post: {
+				id: "",
+				url: "https://x.com/github/status/2",
+				text: "Today is Copilot Day!",
+				authorName: "GitHub",
+				authorHandle: "github",
+				imageUrl: "https://pbs.twimg.com/media/q.jpg",
+				relation: "quoted",
+			},
+		});
+
+		const refPost = parseFxStatusAsPost(
+			{
+				tweet: {
+					id: "2137911523716825435",
+					url: "https://x.com/NancyMace/status/2137911523716825435",
+					text: "Original quoted statement\nwith second line.",
+					created_timestamp: 1798562119,
+					author: {
+						name: "Nancy Mace",
+						screen_name: "NancyMace",
+						avatar_url: "https://pbs.twimg.com/profile_images/1/a_200x200.jpg",
+						verification: { verified: true },
+					},
+				},
+			},
+			"quoted",
+			"2137911523716825435",
+			"https://x.com/i/status/2137911523716825435",
+		);
+		expect(refPost?.post).toEqual({
+			id: "2137911523716825435",
+			url: "https://x.com/NancyMace/status/2137911523716825435",
+			text: "Original quoted statement\nwith second line.",
+			authorName: "Nancy Mace",
+			authorHandle: "NancyMace",
+			authorAvatarUrl: "https://pbs.twimg.com/profile_images/1/a_200x200.jpg",
+			authorVerified: true,
+			createdAt: new Date(1798562119 * 1000).toISOString(),
+			relation: "quoted",
+		});
+	});
+
+	test("extractMissingReferencedTweet and resolveItemPreview resolve missing quoted, replied, and status-url posts", async () => {
+		const quotedMissing = makeXItem({
+			externalId: "2137916996423655812",
+			authorUsername: "tunguz",
+			payload: {
+				body: {
+					tweet: {
+						id: "2137916996423655812",
+						text: "I would go even further. https://t.co/abc",
+						referenced_tweets: [{ type: "quoted", id: "2137911523716825435" }],
+					},
+				},
+			},
+		});
+		expect(extractMissingReferencedTweet(quotedMissing)).toEqual({
+			id: "2137911523716825435",
+			relation: "quoted",
+		});
+
+		const alreadyIncluded = makeXItem({
+			payload: {
+				body: {
+					tweet: {
+						id: "1",
+						referenced_tweets: [{ type: "quoted", id: "2" }],
+					},
+					includes: { tweets: [{ id: "2", text: "already here" }] },
+				},
+			},
+		});
+		expect(extractMissingReferencedTweet(alreadyIncluded)).toBeNull();
+
+		const statusLinkItem = makeXItem({
+			externalId: "2138019660373413891",
+			payload: {
+				body: {
+					tweet: {
+						id: "2138019660373413891",
+						entities: {
+							urls: [
+								{
+									url: "https://t.co/q",
+									expanded_url: "https://twitter.com/blueemi99/status/2137684460305018979",
+								},
+							],
+						},
+					},
+				},
+			},
+		});
+		expect(extractMissingReferencedTweet(statusLinkItem)).toEqual({
+			id: "2137684460305018979",
+			relation: "quoted",
+			handle: "blueemi99",
+		});
+
+		const env = {
+			XRAY_EXTERNAL: externalBinding(async (input) => {
+				expect(String(input)).toBe("https://api.fxtwitter.com/i/status/2137911523716825435");
+				return Response.json({
+					code: 200,
+					tweet: {
+						id: "2137911523716825435",
+						url: "https://x.com/NancyMace/status/2137911523716825435",
+						text: "Americans shouldn't need a second job.",
+						author: { name: "Nancy Mace", screen_name: "NancyMace" },
+					},
+				});
+			}),
+		};
+		const resolved = await resolveItemPreview(quotedMissing, env);
+		expect(resolved.kind).toBe("x_post");
+		expect(resolved.post).toMatchObject({
+			id: "2137911523716825435",
+			authorHandle: "NancyMace",
+			text: "Americans shouldn't need a second job.",
+			relation: "quoted",
 		});
 	});
 

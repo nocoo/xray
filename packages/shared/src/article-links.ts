@@ -7,8 +7,22 @@ export type LinkPreview = {
 	siteName: string | null;
 };
 export type ItemPreviewKind = "x_article" | "link" | "x_post";
+export type ReferencedPostRelation = "quoted" | "replied_to" | "retweeted";
+export type ReferencedPostPreview = {
+	id: string;
+	url: string;
+	text: string;
+	authorName: string;
+	authorHandle: string;
+	authorAvatarUrl?: string | null;
+	authorVerified?: boolean;
+	createdAt?: string | null;
+	imageUrl?: string | null;
+	relation: ReferencedPostRelation;
+};
 export type ItemPreview = LinkPreview & {
 	kind: ItemPreviewKind;
+	post?: ReferencedPostPreview | null;
 };
 
 function linkUrl(raw: string): string | null {
