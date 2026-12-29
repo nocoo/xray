@@ -2,6 +2,22 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.23
+
+### Added
+
+- Full crud and editable scopes for tokens
+- Align x cards, motion, delete, fallback
+
+### Changed
+
+- Align card header and empty hierarchy
+- Strip basalt overrides in card views
+
+### Fixed
+
+- Auto-reclaim stale active.lock
+
 ## v2.8.22
 
 ### Changed
