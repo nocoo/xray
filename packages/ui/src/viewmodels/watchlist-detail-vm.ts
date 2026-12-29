@@ -52,6 +52,7 @@ export type WatchlistDetailApi = {
 	fetchWatchlistIngestLogs: (id: number, limit?: number) => Promise<IngestLog[]>;
 	deleteMember: (watchlistId: number, memberId: number) => Promise<unknown>;
 	deleteItem: (itemId: number) => Promise<unknown>;
+	deleteWatchlist: (id: number) => Promise<unknown>;
 	updateWatchlist: (
 		id: number,
 		input: Partial<{
@@ -436,6 +437,31 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 					settingsSaving: false,
 					settingsError: errMsg(e),
 				});
+			}
+		},
+		async updateDetails(input: { name: string; description: string | null; icon: string }) {
+			const id = store.getState().watchlistId;
+			if (!store.getState().wl) return false;
+			store.setState({ settingsSaving: true, settingsError: null });
+			try {
+				const w = await api.updateWatchlist(id, input);
+				store.setState({ wl: w, settingsSaving: false });
+				return true;
+			} catch (e) {
+				store.setState({ settingsSaving: false, settingsError: errMsg(e) });
+				return false;
+			}
+		},
+		async deleteCurrentWatchlist() {
+			const id = store.getState().watchlistId;
+			store.setState({ settingsSaving: true, settingsError: null });
+			try {
+				await api.deleteWatchlist(id);
+				store.setState({ settingsSaving: false });
+				return true;
+			} catch (e) {
+				store.setState({ settingsSaving: false, settingsError: errMsg(e) });
+				return false;
 			}
 		},
 		onItemTranslated(

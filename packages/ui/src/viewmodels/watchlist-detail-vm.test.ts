@@ -200,6 +200,7 @@ describe("createWatchlistDetailVm", () => {
 			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 			deleteMember: vi.fn().mockResolvedValue({ deleted: true }),
 			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
+			deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi.fn().mockResolvedValue({ ...wl, translateEnabled: false }),
 			translateWatchlist: vi.fn().mockResolvedValue({ results: [], timed_out: false }),
 		};
@@ -243,6 +244,7 @@ describe("createWatchlistDetailVm", () => {
 				fetchWatchlistIngestLogs: vi.fn(),
 				deleteMember: vi.fn(),
 				deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
+				deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
 				updateWatchlist: vi.fn(),
 				translateWatchlist: vi.fn(),
 			},
@@ -275,6 +277,7 @@ describe("createWatchlistDetailVm", () => {
 				.mockRejectedValueOnce(new Error("logs down")),
 			deleteMember: vi.fn(),
 			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
+			deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi
 				.fn()
 				.mockResolvedValueOnce({ ...wl, translateEnabled: false })
@@ -323,6 +326,7 @@ describe("createWatchlistDetailVm", () => {
 			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 			deleteMember: vi.fn(),
 			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
+			deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi.fn().mockReturnValue(patchPromise),
 			translateWatchlist: vi.fn(),
 		};
@@ -380,6 +384,7 @@ describe("createWatchlistDetailVm", () => {
 				.mockResolvedValueOnce([logRow(10)]),
 			deleteMember: vi.fn(),
 			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
+			deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi
 				.fn()
 				.mockReturnValueOnce(slowPatchOk)
@@ -865,6 +870,7 @@ describe("createWatchlistDetailVm", () => {
 			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 			deleteMember: vi.fn().mockRejectedValue(new Error("rm")),
 			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
+			deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi.fn().mockResolvedValue(wl),
 			translateWatchlist: vi
 				.fn()
@@ -905,6 +911,7 @@ describe("createWatchlistDetailVm", () => {
 			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 			deleteMember: vi.fn(),
 			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
+			deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi.fn(),
 			translateWatchlist: vi.fn().mockResolvedValue({ results: [], timed_out: false }),
 		};
@@ -923,6 +930,7 @@ describe("createWatchlistDetailVm", () => {
 			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 			deleteMember: vi.fn(),
 			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
+			deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi.fn(),
 			translateWatchlist: vi.fn(),
 		};
@@ -957,6 +965,7 @@ describe("createWatchlistDetailVm", () => {
 			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 			deleteMember: vi.fn(),
 			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
+			deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi.fn().mockResolvedValue(wl),
 			translateWatchlist: vi.fn().mockResolvedValue({ results: [], timed_out: false }),
 		};
@@ -976,6 +985,7 @@ test("refresh retains the feed while source changes discard stale loads and pagi
 		fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 		deleteMember: vi.fn(),
 		deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
+		deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
 		updateWatchlist: vi.fn(),
 		translateWatchlist: vi.fn(),
 	};
@@ -1048,6 +1058,7 @@ test("timeRangeToDays, setTimeRange, loadMore with days, and resetFilters", asyn
 		fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 		deleteMember: vi.fn(),
 		deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
+		deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
 		updateWatchlist: vi.fn(),
 		translateWatchlist: vi.fn(),
 	};
@@ -1105,6 +1116,7 @@ test("translate tracks translating flag and ignores overlapping translate calls"
 		fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 		deleteMember: vi.fn(),
 		deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
+		deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
 		updateWatchlist: vi.fn(),
 		translateWatchlist: vi.fn().mockImplementationOnce(
 			() =>
@@ -1217,6 +1229,7 @@ test("removeItem deletes via API, awaits exit hook, evicts item, and handles fai
 			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 			deleteMember: vi.fn(),
 			deleteItem,
+			deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi.fn(),
 			translateWatchlist: vi.fn(),
 		},
@@ -1239,4 +1252,44 @@ test("removeItem deletes via API, awaits exit hook, evicts item, and handles fai
 	expect(failed).toBe(false);
 	expect(vm.getState().error).toBe("boom");
 	expect(vm.getState().items.map((it) => it.id)).toEqual([100]);
+});
+
+test("updateDetails and deleteCurrentWatchlist handle success and error paths", async () => {
+	const updateWatchlist = vi
+		.fn()
+		.mockResolvedValueOnce({ ...wl, name: "Renamed", description: "Desc", icon: "flame" })
+		.mockRejectedValueOnce(new Error("save failed"));
+	const deleteWatchlist = vi
+		.fn()
+		.mockResolvedValueOnce({ deleted: true })
+		.mockRejectedValueOnce(new Error("del failed"));
+	const vm = createWatchlistDetailVm(
+		{
+			fetchWatchlist: vi.fn().mockResolvedValue(wl),
+			fetchMembers: vi.fn().mockResolvedValue([member]),
+			fetchItems: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
+			deleteMember: vi.fn(),
+			deleteItem: vi.fn(),
+			deleteWatchlist,
+			updateWatchlist,
+			translateWatchlist: vi.fn(),
+		},
+		3,
+	);
+	expect(await vm.updateDetails({ name: "Before load", description: null, icon: "eye" })).toBe(
+		false,
+	);
+	await vm.load();
+	expect(await vm.updateDetails({ name: "Renamed", description: "Desc", icon: "flame" })).toBe(
+		true,
+	);
+	expect(vm.getState().wl).toMatchObject({ name: "Renamed", description: "Desc", icon: "flame" });
+	expect(await vm.updateDetails({ name: "Fail", description: null, icon: "eye" })).toBe(false);
+	expect(vm.getState().settingsError).toBe("save failed");
+
+	expect(await vm.deleteCurrentWatchlist()).toBe(true);
+	expect(deleteWatchlist).toHaveBeenCalledWith(3);
+	expect(await vm.deleteCurrentWatchlist()).toBe(false);
+	expect(vm.getState().settingsError).toBe("del failed");
 });

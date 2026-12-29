@@ -8,7 +8,10 @@ export type GroupsApi = {
 	fetchWatchlists: () => Promise<Watchlist[]>;
 	fetchGroupMembers: (id: number) => Promise<GroupMember[]>;
 	deleteGroup: (id: number) => Promise<unknown>;
-	updateGroup: (id: number, input: { name: string }) => Promise<unknown>;
+	updateGroup: (
+		id: number,
+		input: Partial<{ name: string; description: string | null; icon: string }>,
+	) => Promise<unknown>;
 	deleteGroupMember: (groupId: number, memberId: number) => Promise<unknown>;
 	bulkImportGroupMembers: (
 		groupId: number,
@@ -103,9 +106,10 @@ export function createGroupsVm(api: GroupsApi, initialSelectedId: number | null 
 				return false;
 			}
 		},
-		async rename(id: number, name: string) {
-			await api.updateGroup(id, { name });
+		async update(id: number, input: { name: string; description: string | null; icon: string }) {
+			await api.updateGroup(id, input);
 			await vm.load();
+			return true;
 		},
 		async removeMember(memberId: number) {
 			const { selectedId } = store.getState();

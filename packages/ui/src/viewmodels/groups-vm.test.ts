@@ -88,11 +88,15 @@ describe("createGroupsVm", () => {
 		expect(vm.getState().error).toBe("rmfail");
 	});
 
-	test("rename and import skip empty", async () => {
+	test("update and import skip empty", async () => {
 		const a = api();
 		const vm = createGroupsVm(a, null);
-		await vm.rename(1, "New");
-		expect(a.updateGroup).toHaveBeenCalledWith(1, { name: "New" });
+		expect(await vm.update(1, { name: "New", description: "Desc", icon: "star" })).toBe(true);
+		expect(a.updateGroup).toHaveBeenCalledWith(1, {
+			name: "New",
+			description: "Desc",
+			icon: "star",
+		});
 		await vm.importMembers();
 		expect(a.bulkImportGroupMembers).not.toHaveBeenCalled();
 		vm.selectGroup(1);

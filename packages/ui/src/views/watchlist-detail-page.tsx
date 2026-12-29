@@ -1,5 +1,8 @@
 import {
 	Button,
+	ConfirmDialog,
+	Field,
+	Input,
 	LayerCard,
 	Switch,
 	Tabs,
@@ -22,6 +25,7 @@ import { Banner } from "@nocoo/basalt/components/banner";
 import { Dock, DockBody } from "@nocoo/basalt/components/dock";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { Skeleton } from "@nocoo/basalt/components/skeleton";
+import { Textarea } from "@nocoo/basalt/components/textarea";
 import {
 	Eye,
 	Languages,
@@ -29,11 +33,12 @@ import {
 	RefreshCw,
 	ScrollText,
 	Settings,
+	Trash2,
 	Users,
 	X,
 } from "@nocoo/basalt/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 
 import * as aiApi from "@/api/ai";
 import type { Member, TimelineItem } from "@/api/watchlists";
@@ -52,10 +57,12 @@ import { CardsSkeleton, RowsSkeleton } from "@/components/loading-skeletons";
 import { SectionLabel } from "@/components/section-label";
 import { SourceFilter } from "@/components/source-filter";
 import { TimeRangeFilter } from "@/components/time-range-filter";
+import { WatchlistIconPicker } from "@/components/watchlist-icon-picker";
 import { useRestoreDialogFocus } from "@/hooks/restore-dialog-focus";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { destroyCard, staggerStyle } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { resolveIcon } from "@/lib/watchlist-icons";
 import { useVm } from "@/viewmodels/use-vm";
 import {
 	createWatchlistDetailVm,
@@ -67,10 +74,17 @@ import {
 export function WatchlistDetailPage() {
 	const { id } = useParams();
 	const watchlistId = Number(id);
-	const { openAddMember } = useCreateDialogs();
+	const navigate = useNavigate();
+	const { openAddMember, notifyListsChanged } = useCreateDialogs();
 	const [editMember, setEditMember] = useState<Member | null>(null);
+	const [deleteMemberTarget, setDeleteMemberTarget] = useState<Member | null>(null);
+	const [deletingMember, setDeletingMember] = useState(false);
 	const [deleteTarget, setDeleteTarget] = useState<TimelineItem | null>(null);
 	const [deletingItem, setDeletingItem] = useState(false);
+	const [confirmDeleteWl, setConfirmDeleteWl] = useState(false);
+	const [wlName, setWlName] = useState("");
+	const [wlDescription, setWlDescription] = useState("");
+	const [wlIcon, setWlIcon] = useState("eye");
 	const [lightboxMedia, setLightboxMedia] = useState<LightboxMediaItem | null>(null);
 	const [panel, setPanel] = useState<"settings" | "activity" | null>(null);
 	useRestoreDialogFocus(panel != null);
@@ -95,6 +109,7 @@ export function WatchlistDetailPage() {
 					fetchWatchlistIngestLogs: watchlistsApi.fetchWatchlistIngestLogs,
 					deleteMember: watchlistsApi.deleteMember,
 					deleteItem: watchlistsApi.deleteItem,
+					deleteWatchlist: watchlistsApi.deleteWatchlist,
 					updateWatchlist: watchlistsApi.updateWatchlist,
 					translateWatchlist: aiApi.translateWatchlist,
 				},
@@ -103,6 +118,56 @@ export function WatchlistDetailPage() {
 		[watchlistId],
 	);
 	const s = useVm(vm);
+
+	useEffect(() => {
+		if (!s.wl) return;
+		setWlName(s.wl.name);
+		setWlDescription(s.wl.description ?? "");
+		setWlIcon(s.wl.icon || "eye");
+	}, [s.wl]);
+
+	const wlDetailsDirty =
+		Boolean(s.wl) &&
+		(wlName.trim() !== (s.wl?.name ?? "") ||
+			(wlDescription.trim() || null) !== (s.wl?.description ?? null) ||
+			wlIcon !== (s.wl?.icon || "eye"));
+
+	const saveWlDetails = async (event: React.FormEvent) => {
+		event.preventDefault();
+		const trimmed = wlName.trim();
+		if (!trimmed || s.settingsSaving) return;
+		const ok = await vm.updateDetails({
+			name: trimmed,
+			description: wlDescription.trim() || null,
+			icon: wlIcon,
+		});
+		if (ok) {
+			notifyListsChanged();
+			toast.success("Watchlist updated");
+		}
+	};
+
+	const confirmDeleteWatchlist = async () => {
+		const ok = await vm.deleteCurrentWatchlist();
+		if (ok) {
+			setConfirmDeleteWl(false);
+			notifyListsChanged();
+			toast.success("Watchlist deleted");
+			navigate("/watchlist", { replace: true });
+		}
+	};
+
+	const confirmRemoveMember = async () => {
+		if (!deleteMemberTarget || deletingMember) return;
+		setDeletingMember(true);
+		try {
+			await vm.removeMember(deleteMemberTarget.id);
+			setDeleteMemberTarget(null);
+			notifyListsChanged();
+		} finally {
+			setDeletingMember(false);
+		}
+	};
 
 	const confirmRemoveItem = useCallback(async () => {
 		if (!deleteTarget || deletingItem) return;
@@ -220,7 +285,40 @@ export function WatchlistDetailPage() {
 				<DockBody>
 					<div className="space-y-6" data-testid="settings-panel">
 						{s.settingsError && <Banner tone="danger" size="sm" description={s.settingsError} />}
-						<div className="space-y-2">
+						<form className="space-y-4" onSubmit={(event) => void saveWlDetails(event)}>
+							<Field label="Name" required>
+								<Input
+									value={wlName}
+									onChange={(event) => setWlName(event.target.value)}
+									maxLength={80}
+									disabled={!s.wl || s.settingsSaving}
+									placeholder="Watchlist name"
+								/>
+							</Field>
+							<Field label="Description">
+								<Textarea
+									value={wlDescription}
+									onChange={(event) => setWlDescription(event.target.value)}
+									rows={2}
+									maxLength={280}
+									disabled={!s.wl || s.settingsSaving}
+									placeholder="Optional note about this list"
+								/>
+							</Field>
+							<Field label="Icon">
+								<WatchlistIconPicker value={wlIcon} onValueChange={setWlIcon} />
+							</Field>
+							<Button
+								type="submit"
+								size="sm"
+								className="w-full"
+								loading={s.settingsSaving}
+								disabled={!s.wl || !wlName.trim() || !wlDetailsDirty || s.settingsSaving}
+							>
+								Save changes
+							</Button>
+						</form>
+						<div className="space-y-2 border-t border-basalt-border pt-4">
 							<p className="flex items-center gap-2 text-sm font-medium">
 								<Languages className="h-4 w-4 text-basalt-muted-foreground" />
 								Auto translate
@@ -234,6 +332,23 @@ export function WatchlistDetailPage() {
 								disabled={!s.wl || s.settingsSaving}
 								onCheckedChange={(next) => void vm.setTranslateEnabled(next === true)}
 							/>
+						</div>
+						<div className="space-y-2 border-t border-basalt-border pt-4">
+							<p className="text-sm font-medium text-basalt-danger">Danger zone</p>
+							<p className="text-xs text-basalt-muted-foreground">
+								Deleting removes all members and stored posts in this watchlist.
+							</p>
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								className="w-full text-basalt-danger"
+								disabled={!s.wl || s.settingsSaving}
+								onClick={() => setConfirmDeleteWl(true)}
+							>
+								<Trash2 aria-hidden="true" strokeWidth={1.5} />
+								Delete watchlist
+							</Button>
 						</div>
 					</div>
 				</DockBody>
@@ -299,7 +414,8 @@ export function WatchlistDetailPage() {
 					className={cn("flex flex-col gap-basalt-layout", postsFeedActive && "min-h-0 flex-1")}
 				>
 					<PageHeader
-						title={<SectionLabel icon={Eye}>{title}</SectionLabel>}
+						title={<SectionLabel icon={resolveIcon(s.wl?.icon)}>{title}</SectionLabel>}
+						description={s.wl?.description ?? undefined}
 						actions={
 							<>
 								<ActionTooltip label="Reload">
@@ -410,7 +526,7 @@ export function WatchlistDetailPage() {
 												key={m.id}
 												member={m}
 												onEdit={() => setEditMember(m)}
-												onDelete={() => void vm.removeMember(m.id)}
+												onDelete={() => setDeleteMemberTarget(m)}
 											/>
 										))}
 									</div>
@@ -618,6 +734,34 @@ export function WatchlistDetailPage() {
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
+			<ConfirmDialog
+				open={confirmDeleteWl}
+				onOpenChange={(open) => {
+					if (!open && !s.settingsSaving) setConfirmDeleteWl(false);
+				}}
+				title="Delete watchlist?"
+				description={`Permanently delete “${title}” along with all of its members and posts?`}
+				confirmLabel="Delete"
+				variant="destructive"
+				loading={s.settingsSaving}
+				onConfirm={() => void confirmDeleteWatchlist()}
+			/>
+			<ConfirmDialog
+				open={deleteMemberTarget != null}
+				onOpenChange={(open) => {
+					if (!open && !deletingMember) setDeleteMemberTarget(null);
+				}}
+				title="Remove member?"
+				description={
+					deleteMemberTarget
+						? `Remove @${deleteMemberTarget.handle} from “${title}”?`
+						: "Remove this member?"
+				}
+				confirmLabel="Remove"
+				variant="destructive"
+				loading={deletingMember}
+				onConfirm={() => void confirmRemoveMember()}
+			/>
 		</>
 	);
 }

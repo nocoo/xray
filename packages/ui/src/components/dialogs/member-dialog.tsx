@@ -7,6 +7,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 	Field,
+	Input,
 	Label,
 	SegmentControl,
 } from "@nocoo/basalt";
@@ -50,10 +51,12 @@ export function MemberDialog(props: MemberDialogProps) {
 	const target = !isEdit ? props.target : null;
 
 	const handleId = useId();
+	const displayNameId = useId();
 	const noteId = useId();
 	const tagsVm = useTags();
 	const { tags, error: tagsError } = useVm(tagsVm);
 	const [handle, setHandle] = useState("");
+	const [displayName, setDisplayName] = useState("");
 	const [note, setNote] = useState("");
 	const [sourceType, setSourceType] = useState<SourceType>("x.com");
 	const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
@@ -64,12 +67,14 @@ export function MemberDialog(props: MemberDialogProps) {
 		? open &&
 			Boolean(member) &&
 			(saving ||
+				displayName !== (member?.displayName ?? "") ||
 				note !== (member?.note ?? "") ||
 				selectedTagIds.length !== (member?.tags.length ?? 0) ||
 				selectedTagIds.some((id) => !member?.tags.some((tag) => tag.id === id)))
 		: open &&
 			(saving ||
 				handle !== "" ||
+				displayName !== "" ||
 				note !== "" ||
 				sourceType !== "x.com" ||
 				selectedTagIds.length > 0);
@@ -81,10 +86,12 @@ export function MemberDialog(props: MemberDialogProps) {
 		setSaving(false);
 		if (isEdit) {
 			if (!member) return;
+			setDisplayName(member.displayName ?? "");
 			setNote(member.note ?? "");
 			setSelectedTagIds(member.tags.map((t) => t.id));
 		} else {
 			setHandle("");
+			setDisplayName("");
 			setNote("");
 			setSourceType("x.com");
 			setSelectedTagIds([]);
@@ -99,6 +106,7 @@ export function MemberDialog(props: MemberDialogProps) {
 			setError(null);
 			try {
 				await patchMember(props.watchlistId, member.id, {
+					displayName: displayName.trim() || null,
 					note: note.trim() || null,
 					tagIds: selectedTagIds,
 				});
@@ -124,6 +132,7 @@ export function MemberDialog(props: MemberDialogProps) {
 				await addMember(target.id, {
 					sourceType,
 					handle: h,
+					displayName: displayName.trim() || null,
 					note: note.trim() || null,
 					tagIds: selectedTagIds.length ? selectedTagIds : undefined,
 				});
@@ -131,7 +140,7 @@ export function MemberDialog(props: MemberDialogProps) {
 				await addGroupMember(target.id, {
 					sourceType,
 					handle: h,
-					displayName: null,
+					displayName: displayName.trim() || null,
 				});
 			}
 			onOpenChange(false);
@@ -202,6 +211,16 @@ export function MemberDialog(props: MemberDialogProps) {
 								</div>
 							</>
 						)}
+						<Field label="Display name" htmlFor={displayNameId}>
+							<Input
+								id={displayNameId}
+								placeholder="Optional display name"
+								value={displayName}
+								onChange={(e) => setDisplayName(e.target.value)}
+								maxLength={80}
+								disabled={saving}
+							/>
+						</Field>
 						{showWatchlistFields && (
 							<>
 								<TagChecklist

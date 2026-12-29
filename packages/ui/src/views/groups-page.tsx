@@ -1,4 +1,4 @@
-import { Button, ConfirmDialog, LayerCard } from "@nocoo/basalt";
+import { Button, ConfirmDialog, LayerCard, toast } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
@@ -18,7 +18,7 @@ import type { Group } from "@/api/groups";
 import * as groupsApi from "@/api/groups";
 import * as watchlistsApi from "@/api/watchlists";
 import { useCreateDialogs } from "@/components/dialogs/create-dialogs-context";
-import { NameDialog } from "@/components/dialogs/name-dialog";
+import { EditEntityDialog } from "@/components/dialogs/create-entity-dialog";
 import { InlineAction } from "@/components/inline-action";
 import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { CardsSkeleton, RowsSkeleton } from "@/components/loading-skeletons";
@@ -47,7 +47,7 @@ export function GroupsPage() {
 		[],
 	);
 	const s = useVm(vm);
-	const [renameTarget, setRenameTarget] = useState<Group | null>(null);
+	const [editTarget, setEditTarget] = useState<Group | null>(null);
 	const [deleteTarget, setDeleteTarget] = useState<Group | null>(null);
 	const [deleteBusy, setDeleteBusy] = useState(false);
 
@@ -200,6 +200,11 @@ export function GroupsPage() {
 												/>
 											)}
 										</div>
+										{g.description && (
+											<p className="truncate text-xs text-basalt-muted-foreground">
+												{g.description}
+											</p>
+										)}
 										<p className="text-xs text-basalt-muted-foreground tabular-nums">
 											{g.memberCount} {g.memberCount === 1 ? "member" : "members"}
 										</p>
@@ -208,8 +213,8 @@ export function GroupsPage() {
 								<div className="absolute top-1/2 right-3 flex -translate-y-1/2 items-center gap-1">
 									<InlineAction
 										aria-label={`Rename ${g.name}`}
-										title="Rename group"
-										onClick={() => setRenameTarget(g)}
+										title="Edit group"
+										onClick={() => setEditTarget(g)}
 									>
 										<Pencil aria-hidden="true" />
 									</InlineAction>
@@ -241,18 +246,21 @@ export function GroupsPage() {
 				onConfirm={() => void onDelete()}
 			/>
 
-			<NameDialog
-				open={renameTarget != null}
+			<EditEntityDialog
+				kind="group"
+				entity={editTarget}
+				open={editTarget != null}
 				onOpenChange={(o) => {
-					if (!o) setRenameTarget(null);
+					if (!o) setEditTarget(null);
 				}}
-				title="Rename group"
-				initialName={renameTarget?.name ?? ""}
-				onSubmit={async (name) => {
-					if (!renameTarget) return false;
-					await vm.rename(renameTarget.id, name);
-					notifyListsChanged();
-					return true;
+				onSubmit={async (values) => {
+					if (!editTarget) return false;
+					const ok = await vm.update(editTarget.id, values);
+					if (ok) {
+						notifyListsChanged();
+						toast.success("Group updated");
+					}
+					return ok;
 				}}
 			/>
 
@@ -304,9 +312,18 @@ export function GroupsPage() {
 										key={m.id}
 										className="flex items-center justify-between rounded-basalt-md bg-basalt-muted/40 px-3 py-2 text-sm"
 									>
-										<span>
-											<span className="text-basalt-muted-foreground">{m.sourceType}</span> · @
-											{m.handle}
+										<span className="min-w-0 truncate">
+											<span className="text-basalt-muted-foreground">{m.sourceType}</span> ·{" "}
+											{m.displayName ? (
+												<>
+													<span className="font-medium text-basalt-foreground">
+														{m.displayName}
+													</span>{" "}
+													<span className="text-basalt-muted-foreground">@{m.handle}</span>
+												</>
+											) : (
+												<>@{m.handle}</>
+											)}
 										</span>
 										<InlineAction
 											destructive

@@ -1,12 +1,15 @@
-import { Button, LayerCard } from "@nocoo/basalt";
+import { Button, ConfirmDialog, LayerCard, toast } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { Eye, Languages, Plus, Users } from "@nocoo/basalt/icons";
-import { useEffect, useMemo } from "react";
+import { Eye, Languages, Pencil, Plus, Trash2, Users } from "@nocoo/basalt/icons";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
+import type { Watchlist } from "@/api/watchlists";
 import * as watchlistsApi from "@/api/watchlists";
 import { useCreateDialogs } from "@/components/dialogs/create-dialogs-context";
+import { EditEntityDialog } from "@/components/dialogs/create-entity-dialog";
+import { InlineAction } from "@/components/inline-action";
 import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { CardsSkeleton } from "@/components/loading-skeletons";
 import { SectionLabel } from "@/components/section-label";
@@ -17,10 +20,13 @@ import { createWatchlistsVm } from "@/viewmodels/watchlists-vm";
 
 export function WatchlistsPage() {
 	usePageBreadcrumbs([{ label: "Watchlists" }]);
-	const { openCreateWatchlist, listVersion } = useCreateDialogs();
+	const { openCreateWatchlist, listVersion, notifyListsChanged } = useCreateDialogs();
 	const [searchParams, setSearchParams] = useSearchParams();
 	const vm = useMemo(() => createWatchlistsVm(watchlistsApi), []);
 	const { watchlists, loading, error } = useVm(vm);
+	const [editTarget, setEditTarget] = useState<Watchlist | null>(null);
+	const [deleteTarget, setDeleteTarget] = useState<Watchlist | null>(null);
+	const [deleteBusy, setDeleteBusy] = useState(false);
 
 	useEffect(() => {
 		void listVersion;
@@ -33,6 +39,23 @@ export function WatchlistsPage() {
 			setSearchParams({}, { replace: true });
 		}
 	}, [searchParams, setSearchParams, openCreateWatchlist]);
+
+	const onDelete = async () => {
+		if (!deleteTarget) return;
+		setDeleteBusy(true);
+		try {
+			const ok = await vm.deleteWatchlist(deleteTarget.id);
+			if (ok) {
+				notifyListsChanged();
+				toast.success("Watchlist deleted");
+			} else {
+				toast.danger("Failed to delete watchlist");
+			}
+			setDeleteTarget(null);
+		} finally {
+			setDeleteBusy(false);
+		}
+	};
 
 	return (
 		<div className="space-y-basalt-layout-lg">
@@ -85,12 +108,15 @@ export function WatchlistsPage() {
 					const WlIcon = resolveIcon(wl.icon);
 					const color = getAvatarColor(wl.name);
 					return (
-						<Link key={wl.id} to={`/watchlist/${wl.id}`} className="group">
-							<LayerCard className="animate-fade-up">
-								<div className="flex items-center gap-3">
+						<LayerCard key={wl.id} padding="none" className="group relative animate-fade-up">
+							<Link
+								to={`/watchlist/${wl.id}`}
+								className="basalt-focus basalt-focus-inset block p-basalt-card"
+							>
+								<div className="flex items-center gap-3 pr-16">
 									<div
 										className={cn(
-											"flex h-10 w-10 items-center justify-center rounded-basalt-md",
+											"flex h-10 w-10 shrink-0 items-center justify-center rounded-basalt-md",
 											color,
 										)}
 									>
@@ -124,11 +150,63 @@ export function WatchlistsPage() {
 										</span>
 									)}
 								</div>
-							</LayerCard>
-						</Link>
+							</Link>
+							<div className="absolute top-3 right-3 flex items-center gap-1">
+								<InlineAction
+									aria-label={`Edit ${wl.name}`}
+									title="Edit watchlist"
+									onClick={() => setEditTarget(wl)}
+								>
+									<Pencil aria-hidden="true" />
+								</InlineAction>
+								<InlineAction
+									destructive
+									aria-label={`Delete ${wl.name}`}
+									title="Delete watchlist"
+									onClick={() => setDeleteTarget(wl)}
+								>
+									<Trash2 aria-hidden="true" />
+								</InlineAction>
+							</div>
+						</LayerCard>
 					);
 				})}
 			</div>
+
+			<EditEntityDialog
+				kind="watchlist"
+				entity={editTarget}
+				open={editTarget != null}
+				onOpenChange={(open) => {
+					if (!open) setEditTarget(null);
+				}}
+				onSubmit={async (values) => {
+					if (!editTarget) return false;
+					const ok = await vm.updateWatchlist(editTarget.id, values);
+					if (ok) {
+						notifyListsChanged();
+						toast.success("Watchlist updated");
+					}
+					return ok;
+				}}
+			/>
+
+			<ConfirmDialog
+				open={deleteTarget != null}
+				onOpenChange={(open) => {
+					if (!open && !deleteBusy) setDeleteTarget(null);
+				}}
+				title="Delete watchlist?"
+				description={
+					deleteTarget
+						? `Permanently delete “${deleteTarget.name}” along with all of its members and posts?`
+						: "Permanently delete this watchlist?"
+				}
+				confirmLabel="Delete"
+				variant="destructive"
+				loading={deleteBusy}
+				onConfirm={() => void onDelete()}
+			/>
 		</div>
 	);
 }
