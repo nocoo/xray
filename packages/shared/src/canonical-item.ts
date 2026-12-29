@@ -471,4 +471,13 @@ export function resolveAuthorUsername(item: CanonicalItem): string | null {
 	return item.author?.username ?? item.author?.display_name ?? null;
 }
 
+export function resolveAuthorAvatar(item: CanonicalItem): string | null {
+	if (item.source_type === "x.com") {
+		const aid = item.body.tweet.author_id;
+		const u = aid ? item.body.includes?.users?.find((x) => x.id === aid) : undefined;
+		if (u?.profile_image_url) return u.profile_image_url;
+	}
+	return item.author?.avatar_url ?? null;
+}
+
 export type { SourceType };

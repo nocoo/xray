@@ -6,6 +6,7 @@ import {
 	INGEST_MAX_ITEMS,
 	normalizeHandle,
 	parseCanonicalItem,
+	resolveAuthorAvatar,
 	resolveAuthorId,
 	resolveAuthorUsername,
 	type SourceType,
@@ -15,9 +16,11 @@ import type { Context } from "hono";
 import { readBoundedBody } from "../lib/http.js";
 import { requirePushToken, touchPushToken } from "../lib/push-token-auth.js";
 import { insertItemIgnore } from "../repos/items.js";
+import { setMemberAvatarByHandle } from "../repos/members.js";
 import { getWindowHours } from "../repos/settings.js";
 import { getWatchlist } from "../repos/watchlists.js";
 import type { AppEnv } from "../types.js";
+import { isAllowedXAvatarUrl } from "./media-proxy.js";
 
 const MAX_BODY_BYTES = 1_048_576;
 const MAX_ITEMS = INGEST_MAX_ITEMS;
@@ -87,7 +90,7 @@ export async function ingestPushRoute(c: Context<AppEnv>) {
 	const now = Date.now();
 
 	const { results: memberRows } = await c.env.DB.prepare(
-		`SELECT id, source_type, external_author_id, handle FROM watchlist_members
+		`SELECT id, source_type, external_author_id, handle, avatar_url FROM watchlist_members
      WHERE user_id = ? AND watchlist_id = ?`,
 	)
 		.bind(row.user_id, watchlistId)
@@ -96,7 +99,9 @@ export async function ingestPushRoute(c: Context<AppEnv>) {
 			source_type: string;
 			external_author_id: string | null;
 			handle: string;
+			avatar_url: string | null;
 		}>();
+	const members = memberRows ?? [];
 
 	let accepted = 0;
 	let deduped = 0;
@@ -125,7 +130,8 @@ export async function ingestPushRoute(c: Context<AppEnv>) {
 
 		const authorId = resolveAuthorId(item);
 		const authorUsername = resolveAuthorUsername(item);
-		const memberId = matchMember(memberRows ?? [], item.source_type, authorId, authorUsername);
+		const matched = matchMember(members, item.source_type, authorId, authorUsername);
+		const memberId = matched?.id ?? null;
 		const result = await insertItemIgnore(c.env.DB, row.user_id, {
 			watchlistId,
 			sourceType: item.source_type,
@@ -139,6 +145,14 @@ export async function ingestPushRoute(c: Context<AppEnv>) {
 		});
 		if (result === "accepted") accepted += 1;
 		else deduped += 1;
+
+		if (matched && item.source_type === "x.com") {
+			const avatarUrl = resolveAuthorAvatar(item);
+			if (isAllowedXAvatarUrl(avatarUrl) && avatarUrl !== matched.avatar_url) {
+				await setMemberAvatarByHandle(c.env.DB, row.user_id, matched.handle, avatarUrl);
+				matched.avatar_url = avatarUrl;
+			}
+		}
 	}
 
 	await touchPushToken(c.env.DB, row.id);
@@ -163,26 +177,28 @@ export async function ingestPushRoute(c: Context<AppEnv>) {
 	return c.json({ ok: true, accepted, deduped, rejected, errors });
 }
 
-function matchMember(
-	members: Array<{
+function matchMember<
+	T extends {
 		id: number;
 		source_type: string;
 		external_author_id: string | null;
 		handle: string;
-	}>,
+	},
+>(
+	members: T[],
 	sourceType: SourceType,
 	authorId: string | null,
 	authorUsername: string | null,
-): number | null {
+): T | null {
 	const same = members.filter((m) => m.source_type === sourceType);
 	if (authorId) {
 		const byId = same.find((m) => m.external_author_id === authorId);
-		if (byId) return byId.id;
+		if (byId) return byId;
 	}
 	if (authorUsername) {
 		const h = normalizeHandle(authorUsername);
 		const byHandle = same.find((m) => m.handle === h);
-		if (byHandle) return byHandle.id;
+		if (byHandle) return byHandle;
 	}
 	return null;
 }

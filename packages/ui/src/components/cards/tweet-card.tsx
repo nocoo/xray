@@ -1,11 +1,10 @@
-import { Avatar, AvatarFallback, AvatarImage } from "@nocoo/basalt";
 import { MessageCircle, Quote, Repeat2 } from "@nocoo/basalt/icons";
 import type { SourceType } from "@xray/shared";
 import { memo, type Ref, useCallback, useMemo, useRef, useState } from "react";
 
-import { proxyMediaUrl } from "@/api/media";
 import { XVerified } from "@/components/icons/x-verified";
 import { SourceChip } from "@/components/source-chip";
+import { XAvatar } from "@/components/x-avatar";
 import { useNow } from "@/hooks/use-now";
 import { getTweetPresentation } from "@/lib/tweet-presentation";
 import type { Tweet } from "@/lib/tweet-types";
@@ -188,18 +187,18 @@ export const TweetCard = memo(function TweetCard({
 						className="shrink-0"
 						onClick={(e) => e.stopPropagation()}
 					>
-						<Avatar className="size-6 ring-1 ring-basalt-border/60 transition-opacity hover:opacity-85">
-							{tweet.author.profile_image_url && (
-								<AvatarImage
-									src={proxyMediaUrl(tweet.author.profile_image_url)}
-									alt={tweet.author.name}
-									className="object-cover [dynamic-range-limit:standard]"
-								/>
-							)}
-							<AvatarFallback className="text-basalt-xs font-semibold">
-								{authorInitial}
-							</AvatarFallback>
-						</Avatar>
+						<XAvatar
+							avatarUrl={tweet.author.profile_image_url}
+							handle={
+								tweet.author.username.toLowerCase() !== "unknown"
+									? tweet.author.username
+									: undefined
+							}
+							alt={tweet.author.name}
+							fallback={authorInitial}
+							className="size-6 ring-1 ring-basalt-border/60 transition-opacity hover:opacity-85"
+							fallbackClassName="text-basalt-xs font-semibold"
+						/>
 					</a>
 					<div className="flex min-w-0 flex-1 items-center gap-2">
 						<a

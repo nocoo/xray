@@ -13,6 +13,7 @@ export type MemberRow = {
 	external_author_id: string | null;
 	handle: string;
 	display_name: string | null;
+	avatar_url?: string | null;
 	note: string | null;
 	added_at_ms: number;
 };
@@ -28,6 +29,7 @@ function toMemberDto(row: MemberRow, tags: TagDto[] = []): MemberDto {
 		externalAuthorId: row.external_author_id,
 		handle: row.handle,
 		displayName: row.display_name,
+		avatarUrl: row.avatar_url ?? null,
 		note: row.note,
 		addedAtMs: row.added_at_ms,
 		tags,
@@ -215,6 +217,21 @@ export async function updateMember(
 	if (!updated) return null;
 	const tags = await loadTagsForMembers(db, [memberId]);
 	return toMemberDto(updated, tags.get(memberId) ?? []);
+}
+
+export async function setMemberAvatarByHandle(
+	db: D1Database,
+	userId: string,
+	handle: string,
+	avatarUrl: string,
+): Promise<void> {
+	await db
+		.prepare(
+			`UPDATE watchlist_members SET avatar_url = ?
+       WHERE user_id = ? AND source_type = 'x.com' AND handle = ?`,
+		)
+		.bind(avatarUrl, userId, handle)
+		.run();
 }
 
 export async function deleteMember(

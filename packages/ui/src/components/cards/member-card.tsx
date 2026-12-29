@@ -1,4 +1,4 @@
-import { Avatar, AvatarFallback, AvatarImage, Button, LayerCard } from "@nocoo/basalt";
+import { Button, LayerCard } from "@nocoo/basalt";
 import { ExternalLink, Pencil, Trash2 } from "@nocoo/basalt/icons";
 import { memo } from "react";
 
@@ -8,6 +8,7 @@ import { InlineAction } from "@/components/inline-action";
 import { RelativeTimestamp } from "@/components/relative-timestamp";
 import { SourceChip } from "@/components/source-chip";
 import { TagLabels } from "@/components/tag-labels";
+import { XAvatar } from "@/components/x-avatar";
 import { cn, getAvatarColor } from "@/lib/utils";
 
 export const MemberCard = memo(function MemberCard({
@@ -30,18 +31,15 @@ export const MemberCard = memo(function MemberCard({
 	const letter = (displayName ?? member.handle)[0]?.toUpperCase() ?? "?";
 
 	const avatar = (
-		<Avatar className="size-9 shrink-0 ring-1 ring-basalt-border/60 transition-opacity hover:opacity-85">
-			{avatarUrl && (
-				<AvatarImage
-					src={avatarUrl}
-					alt={primaryLabel}
-					className="object-cover [dynamic-range-limit:standard]"
-				/>
-			)}
-			<AvatarFallback className={cn("text-xs font-semibold", getAvatarColor(primaryLabel))}>
-				{letter}
-			</AvatarFallback>
-		</Avatar>
+		<XAvatar
+			avatarUrl={avatarUrl ?? member.avatarUrl}
+			handle={isX ? member.handle : undefined}
+			alt={primaryLabel}
+			fallback={letter}
+			lazy
+			className="size-9 shrink-0 ring-1 ring-basalt-border/60 transition-opacity hover:opacity-85"
+			fallbackClassName={cn("text-xs font-semibold", getAvatarColor(primaryLabel))}
+		/>
 	);
 
 	return (

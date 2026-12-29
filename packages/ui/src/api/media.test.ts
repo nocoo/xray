@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, test, vi } from "bun:test";
 
-import { clearXVideoCache, proxyMediaUrl, resolveXVideo } from "./media";
+import {
+	clearXVideoCache,
+	normalizeXHandle,
+	proxyMediaUrl,
+	resolveXVideo,
+	xAvatarUrl,
+} from "./media";
 
 afterEach(() => {
 	clearXVideoCache();
@@ -21,6 +27,20 @@ describe("proxyMediaUrl", () => {
 		);
 		expect(proxyMediaUrl("https://example.com/a.jpg")).toBe("https://example.com/a.jpg");
 		expect(proxyMediaUrl("not-a-url")).toBe("not-a-url");
+	});
+});
+
+describe("normalizeXHandle and xAvatarUrl", () => {
+	test("validates and normalizes X handles and builds worker avatar URLs", () => {
+		expect(normalizeXHandle("@Sama")).toBe("sama");
+		expect(normalizeXHandle("karpathy_1")).toBe("karpathy_1");
+		expect(normalizeXHandle("")).toBeNull();
+		expect(normalizeXHandle(null)).toBeNull();
+		expect(normalizeXHandle("bad/handle")).toBeNull();
+		expect(normalizeXHandle("handle_way_too_long_123")).toBeNull();
+
+		expect(xAvatarUrl("@Sama")).toBe("/api/media/x-avatar?handle=sama");
+		expect(xAvatarUrl("sama", { refresh: true })).toBe("/api/media/x-avatar?handle=sama&refresh=1");
 	});
 });
 

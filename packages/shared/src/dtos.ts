@@ -20,6 +20,7 @@ export type MemberDto = {
 	externalAuthorId: string | null;
 	handle: string;
 	displayName: string | null;
+	avatarUrl?: string | null;
 	note: string | null;
 	addedAtMs: number;
 	tags: ColoredTag[];

@@ -3,11 +3,25 @@ import { afterEach, describe, expect, test, vi } from "bun:test";
 import { Hono } from "hono";
 
 import type { AppEnv } from "../types.js";
-import { extractXVideoUrl, mediaProxyRoute, resolveXVideoRoute } from "./media-proxy.js";
+import {
+	extractXVideoUrl,
+	isAllowedXAvatarUrl,
+	mediaProxyRoute,
+	resolveXAvatarRoute,
+	resolveXVideoRoute,
+	upgradeXAvatarUrl,
+} from "./media-proxy.js";
 
-function app() {
+function app(user?: { id: string; email: string; name: string | null; image: string | null }) {
 	const h = new Hono<AppEnv>();
+	if (user) {
+		h.use("*", async (c, next) => {
+			c.set("authUser", user);
+			return next();
+		});
+	}
 	h.get("/api/media/proxy", mediaProxyRoute);
+	h.get("/api/media/x-avatar", resolveXAvatarRoute);
 	h.get("/api/media/x-video", resolveXVideoRoute);
 	return h;
 }
@@ -508,5 +522,238 @@ describe("GET /api/media/x-video", () => {
 		expect(redirectRes.status).toBe(200);
 		expect(redirectRes.headers.get("cache-control")).toBe("no-store");
 		expect(await redirectRes.json()).toEqual({ videoUrl: null });
+	});
+});
+
+describe("X avatar helpers and GET /api/media/x-avatar", () => {
+	const user = { id: "u1", email: "u1@example.com", name: "U1", image: null };
+
+	test("isAllowedXAvatarUrl and upgradeXAvatarUrl validate and upgrade safely", () => {
+		expect(isAllowedXAvatarUrl("https://pbs.twimg.com/profile_images/1/a_normal.jpg")).toBe(true);
+		expect(
+			isAllowedXAvatarUrl(
+				"https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png",
+			),
+		).toBe(true);
+		expect(isAllowedXAvatarUrl("https://video.twimg.com/a.mp4")).toBe(false);
+		expect(isAllowedXAvatarUrl("http://pbs.twimg.com/profile_images/1/a.jpg")).toBe(false);
+		expect(isAllowedXAvatarUrl("not-a-url")).toBe(false);
+		expect(isAllowedXAvatarUrl(null)).toBe(false);
+
+		expect(upgradeXAvatarUrl("https://pbs.twimg.com/profile_images/1/a_normal.jpg")).toBe(
+			"https://pbs.twimg.com/profile_images/1/a_bigger.jpg",
+		);
+		expect(upgradeXAvatarUrl("https://pbs.twimg.com/profile_images/1/a_normal.png")).toBe(
+			"https://pbs.twimg.com/profile_images/1/a_bigger.png",
+		);
+		expect(upgradeXAvatarUrl("https://pbs.twimg.com/profile_images/1/a_400x400.jpg")).toBe(
+			"https://pbs.twimg.com/profile_images/1/a_400x400.jpg",
+		);
+		expect(
+			upgradeXAvatarUrl(
+				"https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png",
+			),
+		).toBe("https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png");
+		expect(upgradeXAvatarUrl("not-a-url")).toBe("not-a-url");
+	});
+
+	test("400 on missing or invalid handle", async () => {
+		expect((await app(user).request("/api/media/x-avatar")).status).toBe(400);
+		expect((await app(user).request("/api/media/x-avatar?handle=../etc")).status).toBe(400);
+		expect((await app(user).request("/api/media/x-avatar?handle=toolonghandle1234")).status).toBe(
+			400,
+		);
+	});
+
+	test("serves cached member avatar from D1 and upgrades _normal to _bigger", async () => {
+		const { externalBinding } = await import("../test/external-binding.js");
+		const { createSqliteD1, seedUsers } = await import("../test/sqlite-d1.js");
+		const { createWatchlist } = await import("../repos/watchlists.js");
+		const { addMember, setMemberAvatarByHandle } = await import("../repos/members.js");
+
+		const db = createSqliteD1();
+		await seedUsers(db, "u1");
+		const wl = await createWatchlist(db, "u1", { name: "WL" });
+		await addMember(db, "u1", wl.id, { sourceType: "x.com", handle: "sama" });
+		await setMemberAvatarByHandle(
+			db,
+			"u1",
+			"sama",
+			"https://pbs.twimg.com/profile_images/1/a_normal.jpg",
+		);
+
+		const seenUrls: string[] = [];
+		const env = {
+			DB: db,
+			XRAY_EXTERNAL: externalBinding(async (input) => {
+				const u = String(input);
+				seenUrls.push(u);
+				return new Response(new Uint8Array([1, 2, 3]), {
+					status: 200,
+					headers: { "content-type": "image/jpeg", "content-length": "3" },
+				});
+			}),
+		};
+
+		const res = await app(user).request("/api/media/x-avatar?handle=@Sama", undefined, env);
+		expect(res.status).toBe(200);
+		expect(res.headers.get("content-type")).toBe("image/jpeg");
+		expect(res.headers.get("cache-control")).toBe("private, max-age=86400");
+		expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+		expect(seenUrls).toEqual(["https://pbs.twimg.com/profile_images/1/a_bigger.jpg"]);
+
+		const saved = await db
+			.prepare("SELECT avatar_url FROM watchlist_members WHERE handle = 'sama'")
+			.first<{ avatar_url: string }>();
+		expect(saved?.avatar_url).toBe("https://pbs.twimg.com/profile_images/1/a_bigger.jpg");
+	});
+
+	test("backfills from historical items payload_json and falls back to _normal when _bigger 404s", async () => {
+		const { externalBinding } = await import("../test/external-binding.js");
+		const { createSqliteD1, seedUsers } = await import("../test/sqlite-d1.js");
+		const { createWatchlist } = await import("../repos/watchlists.js");
+		const { addMember } = await import("../repos/members.js");
+		const { insertItemIgnore } = await import("../repos/items.js");
+
+		const db = createSqliteD1();
+		await seedUsers(db, "u1");
+		const wl = await createWatchlist(db, "u1", { name: "WL" });
+		const member = await addMember(db, "u1", wl.id, { sourceType: "x.com", handle: "alice" });
+		await insertItemIgnore(db, "u1", {
+			watchlistId: wl.id,
+			sourceType: "x.com",
+			externalId: "t1",
+			memberId: member.id,
+			authorUsername: "@Alice",
+			text: "hi",
+			createdAtMs: Date.now(),
+			payload: {
+				body: {
+					tweet: { id: "t1", author_id: "u-a", text: "hi" },
+					includes: {
+						users: [
+							{
+								id: "u-a",
+								username: "alice",
+								name: "Alice",
+								profile_image_url: "https://pbs.twimg.com/profile_images/2/a_normal.jpg",
+							},
+						],
+					},
+				},
+			},
+		});
+
+		const env = {
+			DB: db,
+			XRAY_EXTERNAL: externalBinding(async (input) => {
+				const u = String(input);
+				if (u.endsWith("_bigger.jpg")) return new Response("missing", { status: 404 });
+				return new Response(new Uint8Array([4, 5]), {
+					status: 200,
+					headers: { "content-type": "image/jpeg" },
+				});
+			}),
+		};
+
+		const res = await app(user).request("/api/media/x-avatar?handle=alice", undefined, env);
+		expect(res.status).toBe(200);
+		const saved = await db
+			.prepare("SELECT avatar_url FROM watchlist_members WHERE id = ?")
+			.bind(member.id)
+			.first<{ avatar_url: string }>();
+		expect(saved?.avatar_url).toBe("https://pbs.twimg.com/profile_images/2/a_normal.jpg");
+	});
+
+	test("resolves via vxtwitter, falls back to fxtwitter, supports refresh=1, and 404s on miss", async () => {
+		const { externalBinding } = await import("../test/external-binding.js");
+		const { createSqliteD1, seedUsers } = await import("../test/sqlite-d1.js");
+		const { createWatchlist } = await import("../repos/watchlists.js");
+		const { addMember, setMemberAvatarByHandle } = await import("../repos/members.js");
+
+		const db = createSqliteD1();
+		await seedUsers(db, "u1");
+		const wl = await createWatchlist(db, "u1", { name: "WL" });
+		await addMember(db, "u1", wl.id, { sourceType: "x.com", handle: "bob" });
+		await setMemberAvatarByHandle(
+			db,
+			"u1",
+			"bob",
+			"https://pbs.twimg.com/profile_images/old/dead_bigger.jpg",
+		);
+
+		const env = {
+			DB: db,
+			XRAY_EXTERNAL: externalBinding(async (input) => {
+				const u = String(input);
+				if (u === "https://api.vxtwitter.com/bob") {
+					return Response.json({ error: "Extract error" }, { status: 500 });
+				}
+				if (u === "https://api.fxtwitter.com/bob") {
+					return Response.json({
+						code: 200,
+						user: { avatar_url: "https://pbs.twimg.com/profile_images/new/bob_normal.jpg" },
+					});
+				}
+				if (u === "https://pbs.twimg.com/profile_images/new/bob_bigger.jpg") {
+					return new Response(new Uint8Array([9, 8]), {
+						status: 200,
+						headers: { "content-type": "image/png" },
+					});
+				}
+				if (u === "https://api.vxtwitter.com/carol") {
+					return Response.json({
+						profile_image_url: "https://pbs.twimg.com/profile_images/3/carol_normal.jpg",
+					});
+				}
+				if (u === "https://pbs.twimg.com/profile_images/3/carol_bigger.jpg") {
+					return new Response(new Uint8Array([7]), {
+						status: 200,
+						headers: { "content-type": "image/jpeg" },
+					});
+				}
+				if (u === "https://api.vxtwitter.com/badtype") {
+					return Response.json({
+						profile_image_url: "https://pbs.twimg.com/profile_images/4/bad.jpg",
+					});
+				}
+				if (u === "https://pbs.twimg.com/profile_images/4/bad.jpg") {
+					return new Response("<html>", {
+						status: 200,
+						headers: { "content-type": "text/html" },
+					});
+				}
+				if (u === "https://api.vxtwitter.com/boom") {
+					throw new Error("network");
+				}
+				return Response.json({ error: "not found" }, { status: 404 });
+			}),
+		};
+
+		// refresh=1 skips stale D1 url, vxtwitter 500s -> fxtwitter succeeds -> D1 updated
+		const refreshed = await app(user).request(
+			"/api/media/x-avatar?handle=bob&refresh=1",
+			undefined,
+			env,
+		);
+		expect(refreshed.status).toBe(200);
+		expect(refreshed.headers.get("content-type")).toBe("image/png");
+		const updated = await db
+			.prepare("SELECT avatar_url FROM watchlist_members WHERE handle = 'bob'")
+			.first<{ avatar_url: string }>();
+		expect(updated?.avatar_url).toBe("https://pbs.twimg.com/profile_images/new/bob_bigger.jpg");
+
+		// direct vxtwitter hit
+		const direct = await app(user).request("/api/media/x-avatar?handle=carol", undefined, env);
+		expect(direct.status).toBe(200);
+
+		// disallowed image content-type -> 404
+		const badType = await app(user).request("/api/media/x-avatar?handle=badtype", undefined, env);
+		expect(badType.status).toBe(404);
+
+		// upstream throw + miss -> 404 with 300s cache
+		const miss = await app(user).request("/api/media/x-avatar?handle=boom", undefined, env);
+		expect(miss.status).toBe(404);
+		expect(miss.headers.get("cache-control")).toBe("private, max-age=300");
 	});
 });

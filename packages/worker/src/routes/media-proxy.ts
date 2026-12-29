@@ -1,21 +1,60 @@
 import type { Context } from "hono";
 
 import { type ExternalEnv, externalFetch } from "../lib/external.js";
+import { setMemberAvatarByHandle } from "../repos/members.js";
 import type { AppEnv } from "../types.js";
 
 /** Whitelist Twitter CDN hosts — prevent open-proxy abuse (legacy v1 parity). */
 const ALLOWED_HOSTS = new Set(["video.twimg.com", "pbs.twimg.com", "abs.twimg.com"]);
+const AVATAR_HOSTS = new Set(["pbs.twimg.com", "abs.twimg.com"]);
+const X_HANDLE_RE = /^[a-z0-9_]{1,15}$/;
 
 const CACHE_CONTROL = "public, max-age=3600, s-maxage=86400, immutable";
+const AVATAR_CACHE_CONTROL = "private, max-age=86400";
 const MAX_REDIRECTS = 5;
 
 function isAllowedMediaUrl(u: URL): boolean {
 	return u.protocol === "https:" && ALLOWED_HOSTS.has(u.hostname.toLowerCase());
 }
 
+export function isAllowedXAvatarUrl(raw: unknown): raw is string {
+	if (typeof raw !== "string" || !raw) return false;
+	try {
+		const u = new URL(raw);
+		return u.protocol === "https:" && AVATAR_HOSTS.has(u.hostname.toLowerCase());
+	} catch {
+		return false;
+	}
+}
+
+export function upgradeXAvatarUrl(url: string): string {
+	try {
+		const u = new URL(url);
+		if (
+			u.protocol === "https:" &&
+			u.hostname.toLowerCase() === "pbs.twimg.com" &&
+			u.pathname.startsWith("/profile_images/")
+		) {
+			const upgraded = u.pathname.replace(/_normal(\.[a-zA-Z0-9]+)$/, "_bigger$1");
+			if (upgraded !== u.pathname) {
+				u.pathname = upgraded;
+				return u.toString();
+			}
+		}
+	} catch {
+		return url;
+	}
+	return url;
+}
+
 function isAllowedContentType(ct: string): boolean {
 	const base = (ct.split(";")[0] || "").trim().toLowerCase();
 	return /^(image|video)\//.test(base) || base === "application/octet-stream";
+}
+
+function isAllowedImageContentType(ct: string): boolean {
+	const base = (ct.split(";")[0] || "").trim().toLowerCase();
+	return base.startsWith("image/");
 }
 
 /**
@@ -252,4 +291,166 @@ export async function resolveXVideoRoute(c: Context<AppEnv>): Promise<Response> 
 		);
 		return c.json({ videoUrl: null }, 200, { "Cache-Control": "no-store" });
 	}
+}
+
+function extractPayloadAvatarUrl(payloadJson: string, handle: string): string | null {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(payloadJson);
+	} catch {
+		return null;
+	}
+	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+	const p = parsed as {
+		author?: { avatar_url?: unknown };
+		body?: {
+			tweet?: { author_id?: unknown };
+			includes?: {
+				users?: Array<{ id?: unknown; username?: unknown; profile_image_url?: unknown }>;
+			};
+		};
+	};
+	const users = Array.isArray(p.body?.includes?.users) ? p.body.includes.users : [];
+	const authorId = typeof p.body?.tweet?.author_id === "string" ? p.body.tweet.author_id : null;
+	const matched =
+		(authorId ? users.find((u) => u?.id === authorId) : undefined) ??
+		users.find((u) => typeof u?.username === "string" && u.username.toLowerCase() === handle);
+	const candidate = matched?.profile_image_url ?? p.author?.avatar_url;
+	return isAllowedXAvatarUrl(candidate) ? candidate : null;
+}
+
+async function fetchProfileJson(
+	env: ExternalEnv,
+	url: string,
+): Promise<Record<string, unknown> | null> {
+	try {
+		const res = await externalFetch(env, url, {
+			headers: {
+				Accept: "application/json",
+				"User-Agent": "Mozilla/5.0 (compatible; XRay/2.0)",
+			},
+			redirect: "manual",
+			signal: AbortSignal.timeout(6_000),
+		});
+		if (!res.ok) return null;
+		const data: unknown = await res.json();
+		return data && typeof data === "object" && !Array.isArray(data)
+			? (data as Record<string, unknown>)
+			: null;
+	} catch {
+		return null;
+	}
+}
+
+async function lookupExternalXAvatar(env: ExternalEnv, handle: string): Promise<string | null> {
+	const vx = await fetchProfileJson(env, `https://api.vxtwitter.com/${handle}`);
+	if (isAllowedXAvatarUrl(vx?.profile_image_url)) return vx.profile_image_url;
+
+	const fx = await fetchProfileJson(env, `https://api.fxtwitter.com/${handle}`);
+	const fxUser =
+		fx?.user && typeof fx.user === "object" && !Array.isArray(fx.user)
+			? (fx.user as Record<string, unknown>)
+			: null;
+	if (isAllowedXAvatarUrl(fxUser?.avatar_url)) return fxUser.avatar_url;
+
+	return null;
+}
+
+async function fetchAvatarImage(
+	env: ExternalEnv,
+	rawUrl: string,
+): Promise<{ response: Response; resolvedUrl: string } | null> {
+	const upgraded = upgradeXAvatarUrl(rawUrl);
+	const candidates = upgraded !== rawUrl ? [upgraded, rawUrl] : [rawUrl];
+	for (const candidate of candidates) {
+		try {
+			const res = await fetchAllowlisted(env, new URL(candidate), {
+				headers: {
+					"User-Agent": "Mozilla/5.0 (compatible; XRay/2.0)",
+					Accept: "image/*,*/*;q=0.8",
+				},
+				signal: AbortSignal.timeout(6_000),
+			});
+			const ct = res.headers.get("content-type") ?? "";
+			if (res.ok && isAllowedImageContentType(ct)) {
+				return { response: res, resolvedUrl: candidate };
+			}
+			await res.body?.cancel().catch(() => {});
+		} catch {
+			// try next candidate
+		}
+	}
+	return null;
+}
+
+function buildAvatarResponse(upstream: Response): Response {
+	const headers = new Headers();
+	headers.set("Content-Type", upstream.headers.get("content-type") ?? "image/jpeg");
+	headers.set("Cache-Control", AVATAR_CACHE_CONTROL);
+	headers.set("X-Content-Type-Options", "nosniff");
+	const contentLength = upstream.headers.get("content-length");
+	if (contentLength) headers.set("Content-Length", contentLength);
+	return new Response(upstream.body, { status: 200, headers });
+}
+
+/** Resolve, cache in D1, and proxy an X account avatar by handle. */
+export async function resolveXAvatarRoute(c: Context<AppEnv>): Promise<Response> {
+	const rawHandle = (c.req.query("handle") ?? "").trim().replace(/^@+/, "").toLowerCase();
+	if (!X_HANDLE_RE.test(rawHandle)) {
+		return c.json({ error: "Invalid handle" }, 400);
+	}
+	const refresh = c.req.query("refresh") === "1";
+	const user = c.get("authUser");
+	const db = c.env?.DB;
+
+	if (!refresh && db && user) {
+		const cached = await db
+			.prepare(
+				`SELECT avatar_url FROM watchlist_members
+         WHERE user_id = ? AND source_type = 'x.com' AND handle = ? AND avatar_url IS NOT NULL
+         LIMIT 1`,
+			)
+			.bind(user.id, rawHandle)
+			.first<{ avatar_url: string }>();
+		if (cached && isAllowedXAvatarUrl(cached.avatar_url)) {
+			const hit = await fetchAvatarImage(c.env, cached.avatar_url);
+			if (hit) {
+				if (hit.resolvedUrl !== cached.avatar_url) {
+					await setMemberAvatarByHandle(db, user.id, rawHandle, hit.resolvedUrl).catch(() => {});
+				}
+				return buildAvatarResponse(hit.response);
+			}
+		}
+
+		const itemRow = await db
+			.prepare(
+				`SELECT payload_json FROM items
+         WHERE user_id = ? AND source_type = 'x.com' AND ltrim(lower(author_username), '@') = ?
+         ORDER BY created_at_ms DESC, id DESC
+         LIMIT 1`,
+			)
+			.bind(user.id, rawHandle)
+			.first<{ payload_json: string }>();
+		const fromItem = itemRow ? extractPayloadAvatarUrl(itemRow.payload_json, rawHandle) : null;
+		if (fromItem) {
+			const hit = await fetchAvatarImage(c.env, fromItem);
+			if (hit) {
+				await setMemberAvatarByHandle(db, user.id, rawHandle, hit.resolvedUrl).catch(() => {});
+				return buildAvatarResponse(hit.response);
+			}
+		}
+	}
+
+	const liveUrl = await lookupExternalXAvatar(c.env, rawHandle);
+	if (liveUrl) {
+		const hit = await fetchAvatarImage(c.env, liveUrl);
+		if (hit) {
+			if (db && user) {
+				await setMemberAvatarByHandle(db, user.id, rawHandle, hit.resolvedUrl).catch(() => {});
+			}
+			return buildAvatarResponse(hit.response);
+		}
+	}
+
+	return c.json({ error: "Avatar not found" }, 404, { "Cache-Control": "private, max-age=300" });
 }

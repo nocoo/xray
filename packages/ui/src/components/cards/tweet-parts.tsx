@@ -1,10 +1,9 @@
-import { Avatar, AvatarFallback, AvatarImage } from "@nocoo/basalt";
 import { ArrowUpRight, FileText, Link2 } from "@nocoo/basalt/icons";
 import { Fragment } from "react";
 
-import { proxyMediaUrl } from "@/api/media";
 import { XLogo } from "@/components/icons/x-logo";
 import { XVerified } from "@/components/icons/x-verified";
+import { XAvatar } from "@/components/x-avatar";
 import {
 	getTweetPresentation,
 	splitTextTokens,
@@ -196,18 +195,16 @@ export function QuotedTweetBlock({
 					className="flex min-w-0 items-center gap-2 hover:opacity-80"
 					onClick={(e) => e.stopPropagation()}
 				>
-					<Avatar
+					<XAvatar
+						avatarUrl={tweet.author.profile_image_url}
+						handle={
+							tweet.author.username.toLowerCase() !== "unknown" ? tweet.author.username : undefined
+						}
+						alt=""
+						fallback={initial}
 						className={cn("shrink-0 ring-1 ring-basalt-border/50", compact ? "size-5" : "size-6")}
-					>
-						{tweet.author.profile_image_url && (
-							<AvatarImage
-								src={proxyMediaUrl(tweet.author.profile_image_url)}
-								alt=""
-								className="object-cover [dynamic-range-limit:standard]"
-							/>
-						)}
-						<AvatarFallback className="text-basalt-xs font-semibold">{initial}</AvatarFallback>
-					</Avatar>
+						fallbackClassName="text-basalt-xs font-semibold"
+					/>
 					<span className="truncate text-xs font-semibold text-basalt-foreground">
 						{tweet.author.name}
 					</span>

@@ -4,6 +4,7 @@ import {
 	canonicalText,
 	canonicalTitle,
 	parseCanonicalItem,
+	resolveAuthorAvatar,
 	resolveAuthorId,
 	resolveAuthorUsername,
 } from "./canonical-item.js";
@@ -345,5 +346,46 @@ describe("parseCanonicalItem", () => {
 		expect(
 			baseX({ id: "1", text: "x" }, { media: [{ media_key: "m", type: "photo", width: "bad" }] }),
 		).toBe(false);
+	});
+
+	test("resolveAuthorAvatar prefers includes.users profile_image_url then author.avatar_url", () => {
+		const fromIncludes = parseCanonicalItem({
+			source_type: "x.com",
+			external_id: "1",
+			created_at: "2026-08-10T12:00:00.000Z",
+			author: { id: "u1", avatar_url: "https://pbs.twimg.com/profile_images/old.jpg" },
+			body: {
+				kind: "x.post",
+				tweet: { id: "1", text: "hi", author_id: "u1" },
+				includes: {
+					users: [
+						{
+							id: "u1",
+							name: "Alice",
+							username: "alice",
+							profile_image_url: "https://pbs.twimg.com/profile_images/new.jpg",
+						},
+					],
+				},
+			},
+		});
+		expect(fromIncludes.ok).toBe(true);
+		if (fromIncludes.ok) {
+			expect(resolveAuthorAvatar(fromIncludes.value)).toBe(
+				"https://pbs.twimg.com/profile_images/new.jpg",
+			);
+		}
+
+		const fallback = parseCanonicalItem({
+			source_type: "custom",
+			external_id: "2",
+			created_at: "2026-08-10T12:00:00.000Z",
+			author: { username: "bob", avatar_url: "https://cdn.example/b.png" },
+			body: { kind: "custom", text: "note" },
+		});
+		expect(fallback.ok).toBe(true);
+		if (fallback.ok) {
+			expect(resolveAuthorAvatar(fallback.value)).toBe("https://cdn.example/b.png");
+		}
 	});
 });

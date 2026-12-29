@@ -195,4 +195,42 @@ describe("ingestPushRoute", () => {
 		expect(res.status).toBe(200);
 		expect(res.body).toMatchObject({ accepted: 0, deduped: 1, rejected: 1 });
 	});
+
+	test("persists matched x.com member avatar_url during ingest push", async () => {
+		const { addMember, listMembers } = await import("../repos/members.js");
+		const { h, token, watchlistId } = await setupPush();
+		await addMember(h.db, "u1", watchlistId, { sourceType: "x.com", handle: "alice" });
+		const avatarUrl = "https://pbs.twimg.com/profile_images/99/alice_normal.jpg";
+		const res = await h.call("/api/v1/ingest/push", {
+			method: "POST",
+			headers: h.ingestHdr(token),
+			body: JSON.stringify({
+				watchlist_id: watchlistId,
+				items: [
+					{
+						source_type: "x.com",
+						external_id: "tw-avatar-1",
+						created_at: new Date().toISOString().replace(/\.\d{3}Z$/, ".000Z"),
+						body: {
+							kind: "x.post",
+							tweet: { id: "tw-avatar-1", text: "with avatar", author_id: "u-alice" },
+							includes: {
+								users: [
+									{
+										id: "u-alice",
+										name: "Alice",
+										username: "alice",
+										profile_image_url: avatarUrl,
+									},
+								],
+							},
+						},
+					},
+				],
+			}),
+		});
+		expect(res.status).toBe(200);
+		const members = await listMembers(h.db, "u1", watchlistId);
+		expect(members[0]?.avatarUrl).toBe(avatarUrl);
+	});
 });

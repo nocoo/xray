@@ -18,6 +18,7 @@ export {
 	FUTURE_SKEW_MS,
 	INGEST_MAX_ITEMS,
 	parseCanonicalItem,
+	resolveAuthorAvatar,
 	resolveAuthorId,
 	resolveAuthorUsername,
 } from "./canonical-item.js";

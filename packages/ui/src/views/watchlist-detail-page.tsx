@@ -43,7 +43,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import * as aiApi from "@/api/ai";
-import { proxyMediaUrl } from "@/api/media";
 import type { Member, TimelineItem } from "@/api/watchlists";
 import * as watchlistsApi from "@/api/watchlists";
 import { ActionTooltip } from "@/components/action-tooltip";
@@ -233,10 +232,9 @@ export function WatchlistDetailPage() {
 			const tweet = itemToTweet(item);
 			const raw = tweet?.author.profile_image_url;
 			if (!raw) continue;
-			const proxied = proxyMediaUrl(raw);
-			if (item.memberId != null && !byId.has(item.memberId)) byId.set(item.memberId, proxied);
+			if (item.memberId != null && !byId.has(item.memberId)) byId.set(item.memberId, raw);
 			const handle = tweet.author.username.toLowerCase();
-			if (handle && !byHandle.has(handle)) byHandle.set(handle, proxied);
+			if (handle && !byHandle.has(handle)) byHandle.set(handle, raw);
 		}
 		return { byId, byHandle };
 	}, [s.items]);
@@ -556,6 +554,7 @@ export function WatchlistDetailPage() {
 												<MemberCard
 													member={m}
 													avatarUrl={
+														m.avatarUrl ??
 														memberAvatars.byId.get(m.id) ??
 														memberAvatars.byHandle.get(m.handle.toLowerCase())
 													}

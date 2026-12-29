@@ -8,6 +8,11 @@ const DNS_HOSTS = new Set([
 	"example.com",
 ]);
 
+const FIXTURE_X_AVATARS = new Set([
+	"https://pbs.twimg.com/profile_images/fixture/avatar_normal.jpg",
+	"https://pbs.twimg.com/profile_images/fixture/avatar_bigger.jpg",
+]);
+
 function mediaResponse(request: Request, url: string): Response {
 	const video = url === MEDIA_URLS.motion;
 	const bytes = video
@@ -66,11 +71,18 @@ async function fixtureFetch(request: Request, env: FixtureProviderEnv = {}): Pro
 		["A", "AAAA"].includes(url.searchParams.get("type") ?? "") &&
 		[...url.searchParams.keys()].length === 2 &&
 		request.method === "GET";
-	const media = Object.values(MEDIA_URLS).some((known) => known === url.href);
+	const media =
+		Object.values(MEDIA_URLS).some((known) => known === url.href) ||
+		FIXTURE_X_AVATARS.has(url.href);
 	const syndication =
 		url.origin === "https://cdn.syndication.twimg.com" &&
 		url.pathname === "/tweet-result" &&
 		/^\d{1,30}$/.test(url.searchParams.get("id") ?? "") &&
+		request.method === "GET";
+	const xProfile =
+		(url.origin === "https://api.vxtwitter.com" || url.origin === "https://api.fxtwitter.com") &&
+		/^\/[A-Za-z0-9_]{1,15}$/.test(url.pathname) &&
+		!url.search &&
 		request.method === "GET";
 	const document = PREVIEW_DOCUMENTS[url.href];
 	const missing =
@@ -84,6 +96,7 @@ async function fixtureFetch(request: Request, env: FixtureProviderEnv = {}): Pro
 		!dns &&
 		!(media && ["GET", "HEAD"].includes(request.method)) &&
 		!syndication &&
+		!xProfile &&
 		!((document || missing) && request.method === "GET")
 	) {
 		return Response.json({ error: "Fixture egress denied" }, { status: 502 });
@@ -179,6 +192,20 @@ async function fixtureFetch(request: Request, env: FixtureProviderEnv = {}): Pro
 		});
 	}
 	if (media) return mediaResponse(request, url.href);
+	if (xProfile) {
+		const handle = url.pathname.slice(1).toLowerCase();
+		if (handle === "missing_avatar") {
+			return Response.json({ error: "User not found." }, { status: 404 });
+		}
+		const avatarUrl = "https://pbs.twimg.com/profile_images/fixture/avatar_normal.jpg";
+		if (url.origin === "https://api.fxtwitter.com") {
+			return Response.json({
+				code: 200,
+				user: { screen_name: handle, avatar_url: avatarUrl },
+			});
+		}
+		return Response.json({ screen_name: handle, profile_image_url: avatarUrl });
+	}
 	if (syndication) {
 		return Response.json({
 			id_str: url.searchParams.get("id"),

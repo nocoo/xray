@@ -7,6 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { AI_BASE_URL, AI_MODEL, ZHETO_WEBHOOK_URL } from "../../../../fixtures/primitives.js";
 import {
 	BASE,
+	browserHeaders,
 	createGroup,
 	createWatchlist,
 	dataOf,
@@ -55,6 +56,25 @@ describe("L2 real HTTP — all API routes", () => {
 			`/api/media/proxy?url=${encodeURIComponent("https://evil.com/x.mp4")}`,
 		);
 		expect(blocked.status).toBe(403);
+	});
+
+	test("GET /api/media/x-avatar", async () => {
+		const missing = await jsonFetch<{ error?: string }>("/api/media/x-avatar");
+		expect(missing.status).toBe(400);
+
+		const badHandle = await jsonFetch<{ error?: string }>("/api/media/x-avatar?handle=bad/handle");
+		expect(badHandle.status).toBe(400);
+
+		const hit = await fetch(`${BASE}/api/media/x-avatar?handle=demo_builder`, {
+			headers: browserHeaders(),
+		});
+		expect(hit.status).toBe(200);
+		expect(hit.headers.get("content-type")).toMatch(/^image\//);
+
+		const notFound = await jsonFetch<{ error?: string }>(
+			"/api/media/x-avatar?handle=missing_avatar",
+		);
+		expect(notFound.status).toBe(404);
 	});
 
 	test("GET /api/media/x-video", async () => {

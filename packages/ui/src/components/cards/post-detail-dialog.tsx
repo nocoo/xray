@@ -1,7 +1,4 @@
 import {
-	Avatar,
-	AvatarFallback,
-	AvatarImage,
 	Badge,
 	Button,
 	Dialog,
@@ -24,10 +21,10 @@ import {
 } from "@nocoo/basalt/icons";
 import type { RefObject } from "react";
 
-import { proxyMediaUrl } from "@/api/media";
 import { ActionTooltip } from "@/components/action-tooltip";
 import { XVerified } from "@/components/icons/x-verified";
 import { SourceChip } from "@/components/source-chip";
+import { XAvatar } from "@/components/x-avatar";
 import { getTweetPresentation } from "@/lib/tweet-presentation";
 import type { Tweet } from "@/lib/tweet-types";
 import { cn, formatCount, formatLocalDateTime } from "@/lib/utils";
@@ -195,16 +192,18 @@ export function TweetDetailDialog({
 							rel="noopener noreferrer"
 							className="shrink-0"
 						>
-							<Avatar className="size-10 ring-1 ring-basalt-border/60">
-								{tweet.author.profile_image_url && (
-									<AvatarImage
-										src={proxyMediaUrl(tweet.author.profile_image_url)}
-										alt={tweet.author.name}
-										className="object-cover [dynamic-range-limit:standard]"
-									/>
-								)}
-								<AvatarFallback className="text-sm font-semibold">{initial}</AvatarFallback>
-							</Avatar>
+							<XAvatar
+								avatarUrl={tweet.author.profile_image_url}
+								handle={
+									tweet.author.username.toLowerCase() !== "unknown"
+										? tweet.author.username
+										: undefined
+								}
+								alt={tweet.author.name}
+								fallback={initial}
+								className="size-10 ring-1 ring-basalt-border/60"
+								fallbackClassName="text-sm font-semibold"
+							/>
 						</a>
 						<div className="min-w-0 space-y-1">
 							<div className="flex items-center gap-2">
