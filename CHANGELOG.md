@@ -2,6 +2,12 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.24
+
+### Fixed
+
+- Proxy x avatars and restore blue verified
+
 ## v2.8.23
 
 ### Added
