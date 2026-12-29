@@ -303,12 +303,23 @@ export function itemToTweet(item: TimelineItem): Tweet | null {
 	};
 }
 
-export function filterMembers(members: Member[], sourceFilter: SourceFilterValue): Member[] {
-	if (sourceFilter === "all") return members;
-	return members.filter((m) => m.sourceType === sourceFilter);
+export function filterMembers(
+	members: Member[],
+	sourceFilter: SourceFilterValue,
+	query = "",
+): Member[] {
+	const needle = query.trim().toLocaleLowerCase();
+	return members.filter((m) => {
+		if (sourceFilter !== "all" && m.sourceType !== sourceFilter) return false;
+		if (!needle) return true;
+		return [m.handle, m.displayName ?? "", m.note ?? "", ...m.tags.map((t) => t.name)]
+			.join(" ")
+			.toLocaleLowerCase()
+			.includes(needle);
+	});
 }
 
-export function sourceCounts(items: TimelineItem[]) {
+export function sourceCounts(items: ReadonlyArray<{ sourceType: SourceType }>) {
 	const all = items.length;
 	const x = items.filter((p) => p.sourceType === "x.com").length;
 	const custom = items.filter((p) => p.sourceType === "custom").length;

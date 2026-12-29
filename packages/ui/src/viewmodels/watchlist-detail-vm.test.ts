@@ -95,6 +95,15 @@ describe("watchlist-detail pure helpers", () => {
 		expect(filterMembers([member], "custom")).toEqual([]);
 		expect(filterMembers([member], "x.com")).toHaveLength(1);
 		expect(filterMembers([member], "all")).toHaveLength(1);
+		expect(filterMembers([member], "all", "ali")).toHaveLength(1);
+		expect(filterMembers([member], "all", "nope")).toEqual([]);
+		expect(
+			filterMembers(
+				[{ ...member, note: "Founder", tags: [{ id: 1, name: "AI", color: "blue" }] }],
+				"all",
+				"ai",
+			),
+		).toHaveLength(1);
 		expect(sourceCounts([item, { ...item, id: 2, sourceType: "custom" }])).toEqual({
 			all: 2,
 			"x.com": 1,

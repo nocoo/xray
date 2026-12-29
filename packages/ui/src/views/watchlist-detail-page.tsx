@@ -23,6 +23,7 @@ import {
 } from "@nocoo/basalt/components/alert-dialog";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { Dock, DockBody } from "@nocoo/basalt/components/dock";
+import { InputGroup } from "@nocoo/basalt/components/input-group";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { Skeleton } from "@nocoo/basalt/components/skeleton";
 import { Textarea } from "@nocoo/basalt/components/textarea";
@@ -32,6 +33,7 @@ import {
 	Plus,
 	RefreshCw,
 	ScrollText,
+	Search,
 	Settings,
 	Trash2,
 	Users,
@@ -41,6 +43,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import * as aiApi from "@/api/ai";
+import { proxyMediaUrl } from "@/api/media";
 import type { Member, TimelineItem } from "@/api/watchlists";
 import * as watchlistsApi from "@/api/watchlists";
 import { ActionTooltip } from "@/components/action-tooltip";
@@ -77,6 +80,7 @@ export function WatchlistDetailPage() {
 	const navigate = useNavigate();
 	const { openAddMember, notifyListsChanged } = useCreateDialogs();
 	const [editMember, setEditMember] = useState<Member | null>(null);
+	const [memberQuery, setMemberQuery] = useState("");
 	const [deleteMemberTarget, setDeleteMemberTarget] = useState<Member | null>(null);
 	const [deletingMember, setDeletingMember] = useState(false);
 	const [deleteTarget, setDeleteTarget] = useState<TimelineItem | null>(null);
@@ -216,10 +220,26 @@ export function WatchlistDetailPage() {
 	}, [s.activeTab, s.nextCursor, vm]);
 
 	const filteredMembers = useMemo(
-		() => filterMembers(s.members, s.sourceFilter),
-		[s.members, s.sourceFilter],
+		() => filterMembers(s.members, s.sourceFilter, memberQuery),
+		[s.members, s.sourceFilter, memberQuery],
 	);
 	const counts = useMemo(() => sourceCounts(s.items), [s.items]);
+	const memberCounts = useMemo(() => sourceCounts(s.members), [s.members]);
+	const memberAvatars = useMemo(() => {
+		const byId = new Map<number, string>();
+		const byHandle = new Map<string, string>();
+		for (const item of s.items) {
+			if (item.sourceType !== "x.com") continue;
+			const tweet = itemToTweet(item);
+			const raw = tweet?.author.profile_image_url;
+			if (!raw) continue;
+			const proxied = proxyMediaUrl(raw);
+			if (item.memberId != null && !byId.has(item.memberId)) byId.set(item.memberId, proxied);
+			const handle = tweet.author.username.toLowerCase();
+			if (handle && !byHandle.has(handle)) byHandle.set(handle, proxied);
+		}
+		return { byId, byHandle };
+	}, [s.items]);
 
 	const onAddMember = () => {
 		openAddMember(
@@ -496,10 +516,23 @@ export function WatchlistDetailPage() {
 									</TabsTrigger>
 								</TabsList>
 								<div className="flex flex-wrap items-center gap-basalt-space-lg">
+									{s.activeTab === "members" && (
+										<InputGroup className="w-full sm:w-56">
+											<InputGroup.Addon>
+												<Search aria-hidden="true" strokeWidth={1.5} />
+											</InputGroup.Addon>
+											<InputGroup.Input
+												aria-label="Filter members"
+												placeholder="Filter members…"
+												value={memberQuery}
+												onChange={(event) => setMemberQuery(event.target.value)}
+											/>
+										</InputGroup>
+									)}
 									<SourceFilter
 										value={s.sourceFilter}
 										onChange={(v) => vm.setSourceFilter(v)}
-										counts={counts}
+										counts={s.activeTab === "members" ? memberCounts : counts}
 									/>
 									{s.activeTab === "posts" && (
 										<TimeRangeFilter value={s.timeRange} onChange={(v) => vm.setTimeRange(v)} />
@@ -513,28 +546,55 @@ export function WatchlistDetailPage() {
 
 					<TabsContent value="members" className="mt-0">
 						{s.loading && !s.wl ? (
-							<CardsSkeleton
-								label="Loading members"
-								className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3"
-							/>
+							<CardsSkeleton label="Loading members" className={POST_FEED_GRID_CLASS} />
 						) : (
 							<div>
 								{filteredMembers.length > 0 ? (
-									<div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-										{filteredMembers.map((m) => (
-											<MemberCard
-												key={m.id}
-												member={m}
-												onEdit={() => setEditMember(m)}
-												onDelete={() => setDeleteMemberTarget(m)}
-											/>
+									<div className={POST_FEED_GRID_CLASS}>
+										{filteredMembers.map((m, index) => (
+											<div key={m.id} className="animate-fade-up" style={staggerStyle(index)}>
+												<MemberCard
+													member={m}
+													avatarUrl={
+														memberAvatars.byId.get(m.id) ??
+														memberAvatars.byHandle.get(m.handle.toLowerCase())
+													}
+													onEdit={() => setEditMember(m)}
+													onDelete={() => setDeleteMemberTarget(m)}
+												/>
+											</div>
 										))}
 									</div>
 								) : (
 									<LayerCard>
 										<LayerCard.Empty
 											icon={<Users aria-hidden="true" strokeWidth={1.5} />}
-											title="No members yet."
+											title={s.members.length > 0 ? "No matching members." : "No members yet."}
+											description={
+												s.members.length > 0
+													? "Try a different search query or source filter."
+													: "Add X accounts or custom sources to track in this watchlist."
+											}
+											action={
+												s.members.length > 0 ? (
+													<Button
+														variant="outline"
+														size="sm"
+														type="button"
+														onClick={() => {
+															setMemberQuery("");
+															vm.setSourceFilter("all");
+														}}
+													>
+														Clear filters
+													</Button>
+												) : (
+													<Button size="sm" type="button" onClick={onAddMember}>
+														<Plus aria-hidden="true" strokeWidth={1.5} />
+														Add member
+													</Button>
+												)
+											}
 										/>
 									</LayerCard>
 								)}

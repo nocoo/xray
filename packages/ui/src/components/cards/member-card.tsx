@@ -1,132 +1,154 @@
-import { Avatar, AvatarFallback, LayerCard } from "@nocoo/basalt";
-import { Pencil, Trash2 } from "@nocoo/basalt/icons";
+import { Avatar, AvatarFallback, AvatarImage, Button, LayerCard } from "@nocoo/basalt";
+import { ExternalLink, Pencil, Trash2 } from "@nocoo/basalt/icons";
 import { memo } from "react";
 
 import type { Member } from "@/api/watchlists";
+import { ActionTooltip } from "@/components/action-tooltip";
 import { InlineAction } from "@/components/inline-action";
+import { RelativeTimestamp } from "@/components/relative-timestamp";
 import { SourceChip } from "@/components/source-chip";
 import { TagLabels } from "@/components/tag-labels";
+import { cn, getAvatarColor } from "@/lib/utils";
 
 export const MemberCard = memo(function MemberCard({
 	member,
+	avatarUrl,
 	onEdit,
 	onDelete,
 }: {
 	member: Member;
+	avatarUrl?: string;
 	onEdit?: () => void;
 	onDelete?: () => void;
 }) {
-	const displayName = member.displayName ?? null;
+	const displayName = member.displayName?.trim() || null;
 	const isX = member.sourceType === "x.com";
 	const profileHref = isX ? `https://x.com/${member.handle}` : undefined;
 	const handleLabel = isX ? `@${member.handle}` : member.handle;
+	const primaryLabel = displayName ?? handleLabel;
+	const secondaryLabel = displayName ? handleLabel : isX ? "X account" : "Custom source";
 	const letter = (displayName ?? member.handle)[0]?.toUpperCase() ?? "?";
 
-	const nameBlock = (
-		<div className="flex min-w-0 items-center gap-1">
-			<span className="truncate text-sm font-semibold leading-tight">
-				{displayName ?? handleLabel}
-			</span>
-		</div>
-	);
-
-	const handleBlock = displayName ? (
-		profileHref ? (
-			<a
-				href={profileHref}
-				target="_blank"
-				rel="noopener noreferrer"
-				className="truncate text-xs text-basalt-muted-foreground leading-tight hover:underline"
-				onClick={(e) => e.stopPropagation()}
-			>
-				{handleLabel}
-			</a>
-		) : (
-			<span className="truncate text-xs text-basalt-muted-foreground leading-tight">
-				{handleLabel}
-			</span>
-		)
-	) : null;
-
 	const avatar = (
-		<Avatar className="h-11 w-11">
-			<AvatarFallback className="bg-basalt-muted text-sm font-medium">{letter}</AvatarFallback>
+		<Avatar className="size-9 shrink-0 ring-1 ring-basalt-border/60 transition-opacity hover:opacity-85">
+			{avatarUrl && (
+				<AvatarImage
+					src={avatarUrl}
+					alt={primaryLabel}
+					className="object-cover [dynamic-range-limit:standard]"
+				/>
+			)}
+			<AvatarFallback className={cn("text-xs font-semibold", getAvatarColor(primaryLabel))}>
+				{letter}
+			</AvatarFallback>
 		</Avatar>
 	);
 
 	return (
 		<LayerCard
-			className="group relative flex animate-fade-up items-start gap-3"
-			padding="sm"
+			padding="none"
+			outlined
+			className="group flex h-full min-w-0 flex-col"
 			data-source-type={member.sourceType}
 		>
-			{profileHref ? (
-				<a
-					href={profileHref}
-					target="_blank"
-					rel="noopener noreferrer"
-					className="shrink-0"
-					aria-label={handleLabel}
-					onClick={(e) => e.stopPropagation()}
-				>
-					{avatar}
-				</a>
-			) : (
-				<div className="shrink-0">{avatar}</div>
-			)}
+			<LayerCard.Body className="flex flex-1 flex-col gap-3">
+				<div className="flex min-w-0 items-center gap-3">
+					{profileHref ? (
+						<a
+							href={profileHref}
+							target="_blank"
+							rel="noopener noreferrer"
+							className="shrink-0"
+							aria-label={`Open ${handleLabel} on X`}
+						>
+							{avatar}
+						</a>
+					) : (
+						avatar
+					)}
 
-			<div className="min-w-0 flex-1 pr-6">
-				<div className="mb-1 flex flex-wrap items-center gap-2">
-					<SourceChip sourceType={member.sourceType} />
+					<div className="min-w-0 flex-1">
+						<div className="flex min-w-0 items-center gap-2">
+							{profileHref ? (
+								<a
+									href={profileHref}
+									target="_blank"
+									rel="noopener noreferrer"
+									title={primaryLabel}
+									className="truncate text-sm font-semibold leading-5 text-basalt-foreground hover:underline"
+								>
+									{primaryLabel}
+								</a>
+							) : (
+								<p
+									title={primaryLabel}
+									className="truncate text-sm font-semibold leading-5 text-basalt-foreground"
+								>
+									{primaryLabel}
+								</p>
+							)}
+						</div>
+						<p
+							title={secondaryLabel}
+							className="truncate text-xs leading-4 text-basalt-muted-foreground"
+						>
+							{secondaryLabel}
+						</p>
+					</div>
+
+					<SourceChip sourceType={member.sourceType} variant="subtle" />
 				</div>
 
-				{profileHref && displayName ? (
-					<a
-						href={profileHref}
-						target="_blank"
-						rel="noopener noreferrer"
-						className="block min-w-0 hover:underline"
-						onClick={(e) => e.stopPropagation()}
-					>
-						{nameBlock}
-					</a>
-				) : (
-					nameBlock
-				)}
-				{handleBlock}
-
-				{member.tags.length > 0 && (
-					<div className="mt-2">
-						<TagLabels tags={member.tags} />
-					</div>
-				)}
-
 				{member.note && (
-					<p className="mt-1 line-clamp-1 text-basalt-xs text-basalt-muted-foreground/70 italic">
+					<p className="line-clamp-2 break-words text-xs leading-5 text-basalt-muted-foreground">
 						{member.note}
 					</p>
 				)}
-			</div>
 
-			{(onEdit || onDelete) && (
-				<div className="absolute top-2 right-2 flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 max-sm:opacity-100">
+				{member.tags.length > 0 && <TagLabels tags={member.tags} />}
+			</LayerCard.Body>
+
+			<div className="mt-auto flex min-h-8 items-center justify-between gap-2 border-t border-basalt-border/60 px-3 py-1">
+				<span className="truncate text-basalt-xs text-basalt-muted-foreground tabular-nums">
+					Added <RelativeTimestamp timestamp={member.addedAtMs} />
+				</span>
+				<div className="flex shrink-0 items-center gap-1">
+					{profileHref && (
+						<ActionTooltip label="Open on X">
+							<Button
+								asChild
+								variant="ghost"
+								size="icon-sm"
+								className="size-7 text-basalt-muted-foreground max-sm:min-h-basalt-touch max-sm:min-w-basalt-touch pointer-coarse:min-h-basalt-touch pointer-coarse:min-w-basalt-touch"
+							>
+								<a
+									href={profileHref}
+									target="_blank"
+									rel="noopener noreferrer"
+									aria-label={`Open ${handleLabel} on X`}
+								>
+									<ExternalLink aria-hidden="true" strokeWidth={1.5} />
+								</a>
+							</Button>
+						</ActionTooltip>
+					)}
 					{onEdit && (
-						<InlineAction aria-label={`Edit ${handleLabel}`} title="Edit" onClick={onEdit}>
-							<Pencil aria-hidden="true" className="h-3.5 w-3.5" />
+						<InlineAction aria-label={`Edit ${handleLabel}`} title="Edit member" onClick={onEdit}>
+							<Pencil aria-hidden="true" />
 						</InlineAction>
 					)}
 					{onDelete && (
 						<InlineAction
 							destructive
 							aria-label={`Remove ${handleLabel}`}
-							title="Remove"
+							title="Remove member"
 							onClick={onDelete}
 						>
-							<Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+							<Trash2 aria-hidden="true" />
 						</InlineAction>
 					)}
 				</div>
-			)}
+			</div>
 		</LayerCard>
 	);
 });
