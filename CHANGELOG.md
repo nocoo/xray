@@ -2,6 +2,13 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.25
+
+### Added
+
+- Redesign watchlist members view
+- Complete watchlist, group, member crud
+
 ## v2.8.24
 
 ### Fixed
