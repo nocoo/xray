@@ -6,6 +6,10 @@ export type LinkPreview = {
 	imageUrl: string | null;
 	siteName: string | null;
 };
+export type ItemPreviewKind = "x_article" | "link" | "x_post";
+export type ItemPreview = LinkPreview & {
+	kind: ItemPreviewKind;
+};
 
 function linkUrl(raw: string): string | null {
 	try {

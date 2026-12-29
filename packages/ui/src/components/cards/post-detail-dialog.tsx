@@ -19,13 +19,15 @@ import {
 	Quote,
 	Repeat2,
 } from "@nocoo/basalt/icons";
+import type { ItemPreview } from "@xray/shared";
 import type { RefObject } from "react";
 
 import { ActionTooltip } from "@/components/action-tooltip";
 import { XVerified } from "@/components/icons/x-verified";
+import { hasRichPreview, LinkPreviewCard } from "@/components/link-preview-card";
 import { SourceChip } from "@/components/source-chip";
 import { XAvatar } from "@/components/x-avatar";
-import { getTweetPresentation } from "@/lib/tweet-presentation";
+import { getTweetPresentation, normalizeDetailText } from "@/lib/tweet-presentation";
 import type { Tweet } from "@/lib/tweet-types";
 import { cn, formatCount, formatLocalDateTime } from "@/lib/utils";
 import type { ZhetoSaveState } from "@/lib/zheto-save";
@@ -132,6 +134,7 @@ export function TweetDetailDialog({
 	onOpenChange,
 	returnFocusRef,
 	tweet,
+	preview,
 	nowMs,
 	insightText,
 	translation,
@@ -142,6 +145,7 @@ export function TweetDetailDialog({
 	onOpenChange: (open: boolean) => void;
 	returnFocusRef: RefObject<HTMLElement | null>;
 	tweet: Tweet;
+	preview?: ItemPreview | null;
 	nowMs: number;
 	insightText?: string | null;
 	translation?: DetailTranslation;
@@ -149,6 +153,7 @@ export function TweetDetailDialog({
 	onOpenSlide?: (items: LightboxSlide[], index: number, opener: HTMLElement) => void;
 }) {
 	const presentation = getTweetPresentation(tweet);
+	const detailText = normalizeDetailText(presentation.text);
 	const initial = tweet.author.name[0]?.toUpperCase() ?? "X";
 	const parsedDate = new Date(tweet.created_at);
 	const fullDate = Number.isFinite(parsedDate.getTime())
@@ -238,12 +243,19 @@ export function TweetDetailDialog({
 				</div>
 
 				<div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
-					{presentation.text && (
+					{hasRichPreview(preview) && preview && (
+						<LinkPreviewCard
+							url={preview.url || presentation.links[0]?.url || tweet.url}
+							kind={preview.kind}
+							preview={preview}
+							fallbackLabel={presentation.links[0]?.displayLabel}
+							variant="detail"
+						/>
+					)}
+
+					{detailText && (
 						<p className="break-words text-sm leading-6 whitespace-pre-wrap text-basalt-foreground">
-							<RichPostText
-								text={presentation.text}
-								urlReplacements={presentation.urlReplacements}
-							/>
+							<RichPostText text={detailText} urlReplacements={presentation.urlReplacements} />
 						</p>
 					)}
 
@@ -257,7 +269,7 @@ export function TweetDetailDialog({
 						/>
 					)}
 
-					<PostLinkList links={presentation.links} compact={false} />
+					{!hasRichPreview(preview) && <PostLinkList links={presentation.links} compact={false} />}
 
 					{tweet.quoted_tweet && (
 						<QuotedTweetBlock
@@ -316,6 +328,7 @@ export function CustomItemDetailDialog({
 	authorName,
 	producer,
 	url,
+	preview,
 	insightText,
 	translation,
 	save,
@@ -329,6 +342,7 @@ export function CustomItemDetailDialog({
 	authorName?: string | null;
 	producer?: string | null;
 	url?: string | null;
+	preview?: ItemPreview | null;
 	insightText?: string | null;
 	translation?: DetailTranslation;
 	save?: DetailSave;
@@ -379,8 +393,11 @@ export function CustomItemDetailDialog({
 				<div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
 					{title && <h2 className="text-base font-semibold leading-6">{title}</h2>}
 					<p className="break-words text-sm leading-6 whitespace-pre-wrap text-basalt-foreground/90">
-						<RichPostText text={body} />
+						<RichPostText text={normalizeDetailText(body)} />
 					</p>
+					{url && hasRichPreview(preview) && preview && (
+						<LinkPreviewCard url={url} kind={preview.kind} preview={preview} variant="detail" />
+					)}
 					{isTranslated && insightText && <AiInsightStrip text={insightText} compact={false} />}
 				</div>
 			</DialogContent>

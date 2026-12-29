@@ -3,14 +3,17 @@ import { afterEach, describe, expect, test, vi } from "bun:test";
 import { Hono } from "hono";
 
 import app from "../index.js";
+import * as itemPreviews from "../lib/item-preview.js";
 import * as previews from "../lib/link-preview.js";
 import { createChannel, ingestChannelArticle } from "../repos/channels.js";
+import { insertItemIgnore } from "../repos/items.js";
 import { createChannelKey } from "../repos/tokens.js";
+import { createWatchlist } from "../repos/watchlists.js";
 import { makeTestEnv } from "../test/http-harness.js";
 import { identityHeaders } from "../test/signed-identity.js";
 import { createSqliteD1 } from "../test/sqlite-d1.js";
 import type { AppEnv } from "../types.js";
-import { articleLinkPreviewRoute } from "./link-preview.js";
+import { articleLinkPreviewRoute, itemLinkPreviewRoute } from "./link-preview.js";
 
 const url = "https://news.example.com/story";
 const markdown = `[News](${url}#section)\n\n[HTTP](http://example.com/)\n\n[Local](https://127.0.0.1/)\n\n![Image](https://images.example.com/image.png)\n\n\`https://example.com/code\``;
@@ -193,5 +196,96 @@ describe("browser article link previews", () => {
 		expect(response.status).toBe(200);
 		expect(response.body.data).toMatchObject({ title: "Public title" });
 		await Promise.all(s.pending);
+	});
+});
+
+describe("GET /api/watchlists/:id/items/:itemId/preview", () => {
+	test("validates ids, enforces tenant ownership, caches in D1, and skips D1 write on empty miss", async () => {
+		const s = await setup();
+		const me = await s.call("/api/me");
+		const userId = (me.body as unknown as { user: { id: string } }).user.id;
+		const wl = await createWatchlist(s.DB, userId, { name: "Radar" });
+		await insertItemIgnore(s.DB, userId, {
+			watchlistId: wl.id,
+			sourceType: "x.com",
+			externalId: "2136723307953262903",
+			authorUsername: "addyosmani",
+			text: "Title\n\nBody",
+			createdAtMs: Date.now(),
+			payload: {
+				body: {
+					kind: "x.post",
+					tweet: { id: "2136723307953262903", text: "Title\n\nBody" },
+				},
+			},
+		});
+		const row = await s.DB.prepare("SELECT id FROM items WHERE external_id = ?")
+			.bind("2136723307953262903")
+			.first<{ id: number }>();
+		if (!row) throw new Error("expected item");
+
+		expect((await s.call("/api/watchlists/0/items/1/preview")).status).toBe(400);
+		expect((await s.call(`/api/watchlists/${wl.id}/items/999999/preview`)).status).toBe(404);
+		expect((await s.call(`/api/watchlists/${wl.id}/items/${row.id}/preview`, "b")).status).toBe(
+			404,
+		);
+
+		const bare = new Hono<AppEnv>();
+		bare.get("/api/watchlists/:id/items/:itemId/preview", itemLinkPreviewRoute);
+		expect((await bare.request("/api/watchlists/1/items/1/preview")).status).toBe(401);
+
+		const spy = vi.spyOn(itemPreviews, "resolveItemPreview").mockResolvedValueOnce({
+			kind: "x_article",
+			url: "https://x.com/i/article/1",
+			title: "Article Title",
+			description: "Summary lead",
+			imageUrl: "https://pbs.twimg.com/media/a.jpg",
+			siteName: "X Article",
+		});
+
+		const first = await s.call(`/api/watchlists/${wl.id}/items/${row.id}/preview`);
+		expect(first.status).toBe(200);
+		expect(first.body.data).toMatchObject({ kind: "x_article", title: "Article Title" });
+		await Promise.all(s.pending);
+		expect(spy).toHaveBeenCalledTimes(1);
+
+		// Second call serves directly from persisted D1 preview_json without resolving again
+		const second = await s.call(`/api/watchlists/${wl.id}/items/${row.id}/preview`);
+		expect(second.status).toBe(200);
+		expect(second.body.data).toMatchObject({ kind: "x_article", title: "Article Title" });
+		expect(spy).toHaveBeenCalledTimes(1);
+
+		// Empty/unavailable preview is NOT written into D1, and subsequent hit comes from edge cache
+		await insertItemIgnore(s.DB, userId, {
+			watchlistId: wl.id,
+			sourceType: "custom",
+			externalId: "empty-1",
+			text: "plain text",
+			createdAtMs: Date.now(),
+			payload: { body: { kind: "custom", text: "plain text" } },
+		});
+		const emptyRow = await s.DB.prepare(
+			"SELECT id FROM items WHERE external_id = 'empty-1'",
+		).first<{ id: number }>();
+		if (!emptyRow) throw new Error("expected empty item");
+		spy.mockResolvedValueOnce({
+			kind: "link",
+			url: "",
+			title: null,
+			description: null,
+			imageUrl: null,
+			siteName: null,
+		});
+		const miss = await s.call(`/api/watchlists/${wl.id}/items/${emptyRow.id}/preview`);
+		expect(miss.status).toBe(200);
+		await Promise.all(s.pending);
+		const stored = await s.DB.prepare("SELECT preview_json FROM items WHERE id = ?")
+			.bind(emptyRow.id)
+			.first<{ preview_json: string | null }>();
+		expect(stored?.preview_json).toBeNull();
+
+		const cachedMiss = await s.call(`/api/watchlists/${wl.id}/items/${emptyRow.id}/preview`);
+		expect(cachedMiss.status).toBe(200);
+		expect(spy).toHaveBeenCalledTimes(2);
 	});
 });

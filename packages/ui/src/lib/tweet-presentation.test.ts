@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+	compactPostText,
+	decodeTweetEntities,
+	extractFallbackArticle,
 	getTweetPresentation,
+	isArticleBodyDuplicate,
+	isRedundantPreviewTitle,
+	normalizeDetailText,
 	parseTweetLink,
 	splitTextTokens,
 	stripTrailingMediaTco,
@@ -190,5 +196,48 @@ describe("tweet-presentation", () => {
 			{ kind: "mention", username: "alice_1", href: "https://x.com/alice_1" },
 			{ kind: "text", value: " (no email a@b.com)!" },
 		]);
+	});
+
+	test("decodes HTML entities, collapses blank lines, detects fallback articles and title duplication", () => {
+		expect(decodeTweetEntities("A &amp; B &lt;C&gt;")).toBe("A & B <C>");
+
+		const withEntities = getTweetPresentation({
+			id: "200",
+			text: "Visit https://t.co/a &amp; apply mitigations",
+		});
+		expect(withEntities.text).toBe("Visit https://t.co/a & apply mitigations");
+
+		expect(compactPostText("Title\n\n  \nFirst line\n\n\nSecond line\r\n")).toBe(
+			"Title\nFirst line\nSecond line",
+		);
+		expect(normalizeDetailText("Title\r\n\r\n\r\nBody   \n\n\n\nEnd")).toBe("Title\n\nBody\n\nEnd");
+
+		expect(extractFallbackArticle("Short post\n\nNot an article", false)).toBeNull();
+		const fallback = extractFallbackArticle(
+			"From Billionaire, To Broke\n\n*For those of you who only read headlines, I am not broke and here is the full story.",
+			true,
+		);
+		expect(fallback).toEqual({
+			title: "From Billionaire, To Broke",
+			lead: "*For those of you who only read headlines, I am not broke and here is the full story.",
+		});
+
+		expect(
+			isRedundantPreviewTitle(
+				"PaperCut patches seven flaws exploited in zero-day attacks",
+				"PaperCut patches seven flaws exploited in zero-day attacks",
+			),
+		).toBe(true);
+		expect(isRedundantPreviewTitle("Different comment", "Article title")).toBe(false);
+
+		expect(
+			isArticleBodyDuplicate(
+				"How to hand Claude Code bigger work\n\nI've written before about how I use Claude Code",
+				"How to hand Claude Code bigger work",
+			),
+		).toBe(true);
+		expect(isArticleBodyDuplicate("中文翻译内容", "How to hand Claude Code bigger work")).toBe(
+			false,
+		);
 	});
 });

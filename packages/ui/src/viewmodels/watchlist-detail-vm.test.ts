@@ -1302,3 +1302,31 @@ test("updateDetails and deleteCurrentWatchlist handle success and error paths", 
 	expect(await vm.deleteCurrentWatchlist()).toBe(false);
 	expect(vm.getState().settingsError).toBe("del failed");
 });
+
+test("onItemPreview updates matching item preview in store", async () => {
+	const vm = createWatchlistDetailVm(
+		{
+			fetchWatchlist: vi.fn().mockResolvedValue(wl),
+			fetchMembers: vi.fn().mockResolvedValue([]),
+			fetchItems: vi.fn().mockResolvedValue({ items: [item], next_cursor: null }),
+			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
+			deleteMember: vi.fn(),
+			deleteItem: vi.fn(),
+			deleteWatchlist: vi.fn(),
+			updateWatchlist: vi.fn(),
+			translateWatchlist: vi.fn(),
+		},
+		3,
+	);
+	await vm.load();
+	const preview = {
+		kind: "x_article" as const,
+		url: "https://x.com/i/article/1",
+		title: "Long Read",
+		description: "Summary",
+		imageUrl: "https://pbs.twimg.com/media/cover.jpg",
+		siteName: "X Article",
+	};
+	vm.onItemPreview(item.id, preview);
+	expect(vm.getState().items[0]?.preview).toEqual(preview);
+});

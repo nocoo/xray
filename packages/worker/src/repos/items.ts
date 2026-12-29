@@ -1,4 +1,4 @@
-import { isSourceType, type ItemDto, type SourceType } from "@xray/shared";
+import { isSourceType, type ItemDto, type ItemPreview, type SourceType } from "@xray/shared";
 
 import { b64UrlToStr, strToB64Url } from "../lib/encoding.js";
 
@@ -23,7 +23,30 @@ export type ItemRow = {
 	quoted_translated_text?: string | null;
 	summary_text: string | null;
 	translation_error: string | null;
+	preview_json?: string | null;
 };
+
+function parseItemPreview(raw: string | null | undefined): ItemPreview | null {
+	if (!raw) return null;
+	try {
+		const parsed = JSON.parse(raw) as Partial<ItemPreview> | null;
+		if (!parsed || typeof parsed !== "object" || typeof parsed.url !== "string") return null;
+		const kind =
+			parsed.kind === "x_article" || parsed.kind === "x_post" || parsed.kind === "link"
+				? parsed.kind
+				: "link";
+		return {
+			kind,
+			url: parsed.url,
+			title: typeof parsed.title === "string" ? parsed.title : null,
+			description: typeof parsed.description === "string" ? parsed.description : null,
+			imageUrl: typeof parsed.imageUrl === "string" ? parsed.imageUrl : null,
+			siteName: typeof parsed.siteName === "string" ? parsed.siteName : null,
+		};
+	} catch {
+		return null;
+	}
+}
 
 function toItemDto(row: ItemRow): ItemDto {
 	if (!isSourceType(row.source_type)) throw new Error("invalid source_type");
@@ -50,6 +73,7 @@ function toItemDto(row: ItemRow): ItemDto {
 		quotedTranslatedText: row.quoted_translated_text ?? null,
 		summaryText: row.summary_text,
 		translationError: row.translation_error,
+		preview: parseItemPreview(row.preview_json),
 	};
 }
 
@@ -213,6 +237,18 @@ export async function updateItem(
 		.run();
 
 	return getItem(db, userId, itemId, opts);
+}
+
+export async function setItemPreview(
+	db: D1Database,
+	userId: string,
+	itemId: number,
+	preview: ItemPreview,
+): Promise<void> {
+	await db
+		.prepare(`UPDATE items SET preview_json = ? WHERE id = ? AND user_id = ?`)
+		.bind(JSON.stringify(preview), itemId, userId)
+		.run();
 }
 
 export async function deleteItem(

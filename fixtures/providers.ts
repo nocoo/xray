@@ -11,6 +11,8 @@ const DNS_HOSTS = new Set([
 const FIXTURE_X_AVATARS = new Set([
 	"https://pbs.twimg.com/profile_images/fixture/avatar_normal.jpg",
 	"https://pbs.twimg.com/profile_images/fixture/avatar_bigger.jpg",
+	"https://pbs.twimg.com/card_img/fixture/card.jpg",
+	"https://pbs.twimg.com/media/fixture_article_cover.jpg",
 ]);
 
 function mediaResponse(request: Request, url: string): Response {
@@ -84,6 +86,11 @@ async function fixtureFetch(request: Request, env: FixtureProviderEnv = {}): Pro
 		/^\/[A-Za-z0-9_]{1,15}$/.test(url.pathname) &&
 		!url.search &&
 		request.method === "GET";
+	const fxStatus =
+		url.origin === "https://api.fxtwitter.com" &&
+		/^\/[A-Za-z0-9_]{1,15}\/status\/\d{1,30}$/.test(url.pathname) &&
+		!url.search &&
+		request.method === "GET";
 	const document = PREVIEW_DOCUMENTS[url.href];
 	const missing =
 		url.origin === "https://example.com" &&
@@ -97,6 +104,7 @@ async function fixtureFetch(request: Request, env: FixtureProviderEnv = {}): Pro
 		!(media && ["GET", "HEAD"].includes(request.method)) &&
 		!syndication &&
 		!xProfile &&
+		!fxStatus &&
 		!((document || missing) && request.method === "GET")
 	) {
 		return Response.json({ error: "Fixture egress denied" }, { status: 502 });
@@ -205,6 +213,43 @@ async function fixtureFetch(request: Request, env: FixtureProviderEnv = {}): Pro
 			});
 		}
 		return Response.json({ screen_name: handle, profile_image_url: avatarUrl });
+	}
+	if (fxStatus) {
+		const [, handle, , tweetId] = url.pathname.split("/");
+		if (tweetId === "2136723307953262903") {
+			return Response.json({
+				code: 200,
+				tweet: {
+					id: tweetId,
+					url: `https://x.com/${handle}/status/${tweetId}`,
+					text: `https://x.com/i/article/${tweetId}`,
+					article: {
+						title: "Fixture X Article",
+						preview_text: "A structured summary of the fixture long-form article.",
+						cover_media: {
+							media_info: {
+								original_img_url: "https://pbs.twimg.com/media/fixture_article_cover.jpg",
+							},
+						},
+					},
+				},
+			});
+		}
+		return Response.json({
+			code: 200,
+			tweet: {
+				id: tweetId,
+				url: `https://x.com/${handle}/status/${tweetId}`,
+				text: "Fixture status with link card",
+				card: {
+					url: "https://developers.cloudflare.com/workers/",
+					title: "Fixture Twitter Card",
+					description: "Fixture card description from fxtwitter.",
+					domain: "developers.cloudflare.com",
+					image: { url: "https://pbs.twimg.com/card_img/fixture/card.jpg" },
+				},
+			},
+		});
 	}
 	if (syndication) {
 		return Response.json({

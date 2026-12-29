@@ -54,7 +54,6 @@ import { TweetCard } from "@/components/cards/tweet-card";
 import { useCreateDialogs } from "@/components/dialogs/create-dialogs-context";
 import { MemberDialog } from "@/components/dialogs/member-dialog";
 import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
-import { PageAside } from "@/components/layout/page-aside";
 import { CardsSkeleton, RowsSkeleton } from "@/components/loading-skeletons";
 import { SectionLabel } from "@/components/section-label";
 import { SourceFilter } from "@/components/source-filter";
@@ -92,7 +91,6 @@ export function WatchlistDetailPage() {
 	const [panel, setPanel] = useState<"settings" | "activity" | null>(null);
 	useRestoreDialogFocus(panel != null);
 	const isMobile = useIsMobile();
-	const [wideEnoughForPush, setWideEnoughForPush] = useState(false);
 	const cardRefs = useRef(new Map<number, HTMLDivElement>());
 	const postsScrollRef = useRef<HTMLDivElement>(null);
 	const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
@@ -265,27 +263,18 @@ export function WatchlistDetailPage() {
 		return () => window.removeEventListener("keydown", onKey);
 	}, [panel]);
 
-	useEffect(() => {
-		const mql = window.matchMedia("(min-width: 1280px)");
-		const apply = () => setWideEnoughForPush(mql.matches);
-		apply();
-		mql.addEventListener("change", apply);
-		return () => mql.removeEventListener("change", apply);
-	}, []);
-
 	const postsFeedActive = s.activeTab === "posts" && s.items.length > 0;
 	const title = s.wl?.name ?? "Watchlist";
 	const panelTitle = panel === "activity" ? "Activity" : "Settings";
-	const usePushDock = !isMobile && wideEnoughForPush;
 
 	const dock = (
 		<Dock
 			open={panel != null}
-			mode={usePushDock ? "push" : "overlay"}
-			width={usePushDock ? "20rem" : "min(20rem, 100%)"}
+			mode="overlay"
+			width="min(20rem, 100%)"
 			onDismiss={closePanel}
 			aria-label={panelTitle}
-			className={usePushDock ? "h-full rounded-basalt-island" : "h-full"}
+			className="h-full"
 		>
 			<div className="flex shrink-0 items-center justify-between border-b border-basalt-border px-4 py-3">
 				<p className="text-sm font-semibold">{panelTitle}</p>
@@ -679,6 +668,8 @@ export function WatchlistDetailPage() {
 														}
 														watchlistId={watchlistId}
 														itemId={item.id}
+														initialPreview={item.preview}
+														onPreviewLoaded={(preview) => vm.onItemPreview(item.id, preview)}
 														initialTranslation={
 															item.translatedText
 																? {
@@ -709,6 +700,12 @@ export function WatchlistDetailPage() {
 													sourceType="x.com"
 													watchlistId={watchlistId}
 													itemId={item.id}
+													truncated={Boolean(
+														(item.payload as { meta?: { truncated?: boolean } } | null)?.meta
+															?.truncated,
+													)}
+													initialPreview={item.preview}
+													onPreviewLoaded={(preview) => vm.onItemPreview(item.id, preview)}
 													initialTranslation={
 														item.translatedText
 															? {
@@ -753,9 +750,15 @@ export function WatchlistDetailPage() {
 						)}
 					</TabsContent>
 				</Tabs>
-				{usePushDock ? null : dock}
+				<div
+					className={cn(
+						"absolute -inset-basalt-layout overflow-hidden md:-inset-basalt-layout-lg md:rounded-basalt-island lg:-inset-x-basalt-layout-xl",
+						panel == null && "pointer-events-none",
+					)}
+				>
+					{dock}
+				</div>
 			</div>
-			{usePushDock ? <PageAside open={panel != null}>{dock}</PageAside> : null}
 			<MediaLightbox media={lightboxMedia} onClose={() => setLightboxMedia(null)} />
 			<AlertDialog
 				open={deleteTarget != null}

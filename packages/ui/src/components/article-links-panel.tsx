@@ -1,9 +1,10 @@
 import { Badge, Button, LayerCard } from "@nocoo/basalt";
-import { ArrowUpRight, Link2, X } from "@nocoo/basalt/icons";
+import { Link2, X } from "@nocoo/basalt/icons";
 import type { ArticleLink, ChannelArticle } from "@xray/shared";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 
 import { fetchArticleLinkPreview } from "@/api/article-links";
+import { LinkPreviewCard } from "@/components/link-preview-card";
 import {
 	type ArticleLinkState,
 	type ArticleLinksVm,
@@ -11,21 +12,8 @@ import {
 } from "@/viewmodels/article-links-vm";
 import { useVm } from "@/viewmodels/use-vm";
 
-function previewImage(url: string | null | undefined) {
-	if (!url) return null;
-	try {
-		return new URL(url).protocol === "https:" ? url : null;
-	} catch {
-		return null;
-	}
-}
-
 function LinkCard({ link, vm }: { link: ArticleLinkState; vm: ArticleLinksVm }) {
 	const element = useRef<HTMLLIElement>(null);
-	const [failedImage, setFailedImage] = useState<string | null>(null);
-	const image = previewImage(link.preview?.imageUrl);
-	const hostname = new URL(link.url).hostname;
-	const title = link.preview?.title || link.label || link.url;
 	useEffect(() => {
 		if (typeof IntersectionObserver === "undefined") {
 			vm.request(link.url);
@@ -43,42 +31,14 @@ function LinkCard({ link, vm }: { link: ArticleLinkState; vm: ArticleLinksVm }) 
 	return (
 		<li ref={element} className="min-w-0">
 			<LayerCard padding="none">
-				<a
-					href={link.url}
-					target="_blank"
-					rel="noopener noreferrer"
-					className="basalt-focus basalt-focus-inset group block min-w-0 rounded-basalt-inherit transition-colors hover:bg-basalt-hover"
-					aria-label={`${title} (opens in a new tab)`}
-				>
-					<div className="space-y-2 p-4">
-						<div className="flex min-w-0 items-center gap-2 text-xs text-basalt-muted-foreground">
-							<Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-							<span className="min-w-0 truncate">
-								{link.preview?.siteName ? `${link.preview.siteName} · ${hostname}` : hostname}
-							</span>
-							<ArrowUpRight className="ml-auto h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-						</div>
-						<p className="line-clamp-3 text-sm font-medium leading-snug [overflow-wrap:anywhere] group-hover:underline">
-							{title}
-						</p>
-						{link.preview?.description && (
-							<p className="line-clamp-3 text-xs leading-relaxed text-basalt-muted-foreground [overflow-wrap:anywhere]">
-								{link.preview.description}
-							</p>
-						)}
-						{image && image !== failedImage && (
-							<img
-								src={image}
-								alt=""
-								loading="lazy"
-								decoding="async"
-								referrerPolicy="no-referrer"
-								className="mt-3 aspect-video w-full rounded-basalt-md bg-basalt-secondary object-cover"
-								onError={() => setFailedImage(image)}
-							/>
-						)}
-					</div>
-				</a>
+				<LinkPreviewCard
+					url={link.url}
+					preview={link.preview}
+					fallbackLabel={link.label || link.url}
+					variant="card"
+					data-testid="channel-link-preview"
+					className="rounded-basalt-inherit border-0 bg-transparent"
+				/>
 			</LayerCard>
 		</li>
 	);

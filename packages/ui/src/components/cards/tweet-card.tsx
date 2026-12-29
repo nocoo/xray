@@ -1,12 +1,20 @@
 import { MessageCircle, Quote, Repeat2 } from "@nocoo/basalt/icons";
-import type { SourceType } from "@xray/shared";
-import { memo, type Ref, useCallback, useMemo, useRef, useState } from "react";
+import type { ItemPreview, SourceType } from "@xray/shared";
+import { memo, type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { requestItemPreview } from "@/api/item-preview";
 import { XVerified } from "@/components/icons/x-verified";
+import { hasRichPreview, LinkPreviewCard } from "@/components/link-preview-card";
 import { SourceChip } from "@/components/source-chip";
 import { XAvatar } from "@/components/x-avatar";
 import { useNow } from "@/hooks/use-now";
-import { getTweetPresentation } from "@/lib/tweet-presentation";
+import {
+	compactPostText,
+	extractFallbackArticle,
+	getTweetPresentation,
+	isArticleBodyDuplicate,
+	isRedundantPreviewTitle,
+} from "@/lib/tweet-presentation";
 import type { Tweet } from "@/lib/tweet-types";
 
 import type { LightboxMediaItem, LightboxSlide } from "./media-lightbox";
@@ -21,6 +29,9 @@ export interface TweetCardProps {
 	sourceType?: Extract<SourceType, "x.com">;
 	className?: string;
 	showActionBar?: boolean;
+	truncated?: boolean;
+	initialPreview?: ItemPreview | null;
+	onPreviewLoaded?: (preview: ItemPreview) => void;
 	initialTranslation?: {
 		translatedText: string;
 		commentText?: string | null;
@@ -40,6 +51,9 @@ export const TweetCard = memo(function TweetCard({
 	sourceType = "x.com",
 	className,
 	showActionBar = true,
+	truncated = false,
+	initialPreview,
+	onPreviewLoaded,
 	initialTranslation,
 	renderBeforeActionBar,
 	onRemove,
@@ -51,6 +65,23 @@ export const TweetCard = memo(function TweetCard({
 	const nowMs = useNow();
 	const [detailOpen, setDetailOpen] = useState(false);
 	const detailOpenerRef = useRef<HTMLElement | null>(null);
+	const localCardRef = useRef<HTMLDivElement | null>(null);
+	const [loadedPreview, setLoadedPreview] = useState<ItemPreview | null>(initialPreview ?? null);
+
+	useEffect(() => {
+		setLoadedPreview(initialPreview ?? null);
+	}, [initialPreview]);
+
+	const bindRefs = useCallback(
+		(el: HTMLDivElement | null) => {
+			localCardRef.current = el;
+			if (typeof cardRef === "function") cardRef(el);
+			else if (cardRef && "current" in cardRef) {
+				(cardRef as { current: HTMLDivElement | null }).current = el;
+			}
+		},
+		[cardRef],
+	);
 
 	const actions = usePostCardActions({
 		watchlistId,
@@ -96,9 +127,91 @@ export const TweetCard = memo(function TweetCard({
 	]);
 
 	const presentation = useMemo(() => getTweetPresentation(displayTweet), [displayTweet]);
+	const originalPresentation = useMemo(
+		() => (displayTweet === tweet ? presentation : getTweetPresentation(tweet)),
+		[displayTweet, tweet, presentation],
+	);
 	const isTranslated = actions.lang === "zh" && actions.hasTranslation;
 	const authorInitial = tweet.author.name[0]?.toUpperCase() ?? "X";
 	const hasMainMedia = Boolean(tweet.media && tweet.media.length > 0);
+	const fallbackArticle = useMemo(
+		() => (hasMainMedia ? null : extractFallbackArticle(originalPresentation.text, truncated)),
+		[hasMainMedia, originalPresentation.text, truncated],
+	);
+
+	const needsPreviewFetch =
+		watchlistId != null &&
+		itemId != null &&
+		!loadedPreview &&
+		(originalPresentation.links.length > 0 ||
+			(!hasMainMedia && (truncated || tweet.text.length >= 600 || Boolean(fallbackArticle))));
+
+	useEffect(() => {
+		if (!needsPreviewFetch || watchlistId == null || itemId == null) return;
+		let cancelled = false;
+		const trigger = () => {
+			void requestItemPreview(watchlistId, itemId).then((resolved) => {
+				if (cancelled || !resolved) return;
+				setLoadedPreview(resolved);
+				if (hasRichPreview(resolved)) onPreviewLoaded?.(resolved);
+			});
+		};
+		if (typeof IntersectionObserver === "undefined") {
+			trigger();
+			return () => {
+				cancelled = true;
+			};
+		}
+		const el = localCardRef.current;
+		if (!el) return;
+		const io = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((entry) => entry.isIntersecting)) {
+					io.disconnect();
+					trigger();
+				}
+			},
+			{ rootMargin: "200px 0px" },
+		);
+		io.observe(el);
+		return () => {
+			cancelled = true;
+			io.disconnect();
+		};
+	}, [needsPreviewFetch, watchlistId, itemId, onPreviewLoaded]);
+
+	const effectivePreview = useMemo<ItemPreview | null>(() => {
+		if (hasRichPreview(loadedPreview)) return loadedPreview;
+		if (fallbackArticle) {
+			return {
+				kind: "x_article",
+				url: tweet.url,
+				title: fallbackArticle.title,
+				description: fallbackArticle.lead,
+				imageUrl: null,
+				siteName: "X Article",
+			};
+		}
+		return null;
+	}, [loadedPreview, fallbackArticle, tweet.url]);
+
+	const compactText = useMemo(() => compactPostText(presentation.text), [presentation.text]);
+	const hideBodyText = Boolean(
+		effectivePreview?.kind === "x_article" &&
+		!isTranslated &&
+		isArticleBodyDuplicate(presentation.text, effectivePreview.title),
+	);
+	const hidePreviewTitle = Boolean(
+		effectivePreview &&
+		effectivePreview.kind !== "x_article" &&
+		!hideBodyText &&
+		isRedundantPreviewTitle(presentation.text, effectivePreview.title),
+	);
+	const hasSecondaryBlock =
+		hasMainMedia ||
+		Boolean(effectivePreview) ||
+		presentation.links.length > 0 ||
+		Boolean(displayTweet.quoted_tweet);
 
 	const translationControl = {
 		showing: actions.hasTranslation
@@ -112,7 +225,7 @@ export const TweetCard = memo(function TweetCard({
 	return (
 		<>
 			<PostCardShell
-				cardRef={cardRef}
+				cardRef={bindRefs}
 				sourceType={sourceType}
 				className={className}
 				beforeActionBar={renderBeforeActionBar}
@@ -233,9 +346,15 @@ export const TweetCard = memo(function TweetCard({
 					</div>
 				</div>
 
-				{presentation.text && (
-					<p className="line-clamp-3 break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground">
-						<RichPostText text={presentation.text} urlReplacements={presentation.urlReplacements} />
+				{compactText && !hideBodyText && (
+					<p
+						className={
+							hasSecondaryBlock
+								? "line-clamp-3 break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground"
+								: "line-clamp-5 break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground"
+						}
+					>
+						<RichPostText text={compactText} urlReplacements={presentation.urlReplacements} />
 					</p>
 				)}
 
@@ -249,7 +368,18 @@ export const TweetCard = memo(function TweetCard({
 					/>
 				)}
 
-				<PostLinkList links={presentation.links} compact />
+				{effectivePreview ? (
+					<LinkPreviewCard
+						url={effectivePreview.url || presentation.links[0]?.url || tweet.url}
+						kind={effectivePreview.kind}
+						preview={effectivePreview}
+						fallbackLabel={presentation.links[0]?.displayLabel}
+						variant={hasMainMedia ? "strip" : "card"}
+						hideTitle={hidePreviewTitle}
+					/>
+				) : (
+					<PostLinkList links={presentation.links} compact />
+				)}
 
 				{displayTweet.quoted_tweet && !hasMainMedia && (
 					<QuotedTweetBlock
@@ -269,6 +399,7 @@ export const TweetCard = memo(function TweetCard({
 					onOpenChange={setDetailOpen}
 					returnFocusRef={detailOpenerRef}
 					tweet={displayTweet}
+					preview={effectivePreview}
 					nowMs={nowMs}
 					insightText={actions.summaryText}
 					translation={translationControl}

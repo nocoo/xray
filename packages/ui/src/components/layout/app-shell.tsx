@@ -23,7 +23,6 @@ import { documentTitle, SITE_TITLE } from "@/lib/document-title";
 
 import { BreadcrumbsProvider, useBreadcrumbs } from "./breadcrumbs-context";
 import { EnvironmentSwitch } from "./environment-switch";
-import { PageAsideProvider, usePageAsideHost } from "./page-aside";
 import { Sidebar } from "./sidebar";
 
 const NavigationContext = createContext<(() => void) | null>(null);
@@ -59,7 +58,6 @@ function AppShellInner({ children }: { children: ReactNode }) {
 	const { breadcrumbs } = useBreadcrumbs();
 	const { theme } = useTheme();
 	const chrome = headerChrome(pathname, breadcrumbs);
-	const { setSlot, open: asideOpen } = usePageAsideHost();
 
 	useEffect(() => {
 		document.title = documentTitle(chrome.title);
@@ -135,9 +133,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
 						className={
 							channelRoute
 								? "flex min-h-0 min-w-0 flex-1 flex-col md:flex-row md:px-basalt-layout-sm md:pb-basalt-layout-sm"
-								: asideOpen
-									? "flex min-h-0 flex-1 gap-basalt-content-gap px-basalt-space-lg pb-basalt-space-lg md:gap-basalt-layout-sm md:px-basalt-layout-sm md:pb-basalt-layout-sm"
-									: "flex min-h-0 flex-1 px-basalt-space-lg pb-basalt-space-lg md:px-basalt-layout-sm md:pb-basalt-layout-sm"
+								: "flex min-h-0 flex-1 px-basalt-space-lg pb-basalt-space-lg md:px-basalt-layout-sm md:pb-basalt-layout-sm"
 						}
 					>
 						<ContentIsland
@@ -146,14 +142,6 @@ function AppShellInner({ children }: { children: ReactNode }) {
 						>
 							{children}
 						</ContentIsland>
-						{!channelRoute && (
-							<div
-								ref={(el) => {
-									setSlot(el);
-								}}
-								className="flex h-full min-h-0 shrink-0"
-							/>
-						)}
 					</div>
 				</AppMain>
 			</BasaltAppShell>
@@ -164,9 +152,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
 export function AppShell({ children }: { children: ReactNode }) {
 	return (
 		<BreadcrumbsProvider>
-			<PageAsideProvider>
-				<AppShellInner>{children}</AppShellInner>
-			</PageAsideProvider>
+			<AppShellInner>{children}</AppShellInner>
 		</BreadcrumbsProvider>
 	);
 }

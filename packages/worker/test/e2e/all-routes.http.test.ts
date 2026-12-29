@@ -22,6 +22,49 @@ describe("L2 real HTTP — all API routes", () => {
 		expect((await jsonFetch("/api/channels/0/articles/0/link-preview")).status).toBe(400);
 	});
 
+	test("GET /api/watchlists/:id/items/:itemId/preview", async () => {
+		expect((await jsonFetch("/api/watchlists/0/items/0/preview")).status).toBe(400);
+		const wl = await createWatchlist(`l2-prev-${Date.now()}`);
+		const tok = await mintToken("l2-prev-token");
+		const pushRes = await fetch(`${BASE}/api/v1/ingest/push`, {
+			method: "POST",
+			headers: ingestHeaders(tok.token),
+			body: JSON.stringify({
+				watchlist_id: wl.id,
+				items: [
+					{
+						source_type: "x.com",
+						external_id: "2136723307953262903",
+						created_at: new Date().toISOString().replace(/\.\d{3}Z$/, ".000Z"),
+						author: { username: "addyosmani" },
+						body: {
+							kind: "x.post",
+							tweet: {
+								id: "2136723307953262903",
+								text: "Fixture X Article\n\nBody text",
+							},
+						},
+					},
+				],
+			}),
+		});
+		expect(pushRes.status).toBe(200);
+		const listed = await jsonFetch(`/api/watchlists/${wl.id}/items`);
+		const items = dataOf<{ items: Array<{ id: number }> }>(listed.body).items;
+		const itemId = items[0]?.id;
+		expect(itemId).toBeGreaterThan(0);
+
+		const previewRes = await jsonFetch(`/api/watchlists/${wl.id}/items/${itemId}/preview`);
+		expect(previewRes.status).toBe(200);
+		expect(
+			dataOf<{ kind: string; title: string; imageUrl: string }>(previewRes.body),
+		).toMatchObject({
+			kind: "x_article",
+			title: "Fixture X Article",
+			imageUrl: "https://pbs.twimg.com/media/fixture_article_cover.jpg",
+		});
+	});
+
 	test("GET /api/live", async () => {
 		const res = await fetch(`${BASE}/api/live`);
 		expect(res.status).toBe(200);

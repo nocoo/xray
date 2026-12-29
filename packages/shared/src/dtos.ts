@@ -1,3 +1,4 @@
+import type { ItemPreview } from "./article-links.js";
 import type { Tag } from "./channels.js";
 import type { SourceType } from "./source.js";
 
@@ -43,6 +44,7 @@ export type ItemDto = {
 	quotedTranslatedText?: string | null;
 	summaryText: string | null;
 	translationError: string | null;
+	preview?: ItemPreview | null;
 };
 
 export type GroupDto = {

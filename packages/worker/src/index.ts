@@ -21,7 +21,7 @@ import { listWatchlistIngestLogsRoute } from "./routes/ingest-logs.js";
 import { ingestPushRoute } from "./routes/ingest-push.js";
 import * as ingestWatchlists from "./routes/ingest-watchlists.js";
 import { deleteItemRoute, listItemsRoute } from "./routes/items.js";
-import { articleLinkPreviewRoute } from "./routes/link-preview.js";
+import { articleLinkPreviewRoute, itemLinkPreviewRoute } from "./routes/link-preview.js";
 import { liveRoute } from "./routes/live.js";
 import { meRoute } from "./routes/me.js";
 import { mediaProxyRoute, resolveXAvatarRoute, resolveXVideoRoute } from "./routes/media-proxy.js";
@@ -79,6 +79,7 @@ app.post("/api/watchlists/:id/members", watchlists.addMemberRoute);
 app.patch("/api/watchlists/:id/members/:memberId", watchlists.patchMemberRoute);
 app.delete("/api/watchlists/:id/members/:memberId", watchlists.deleteMemberRoute);
 app.get("/api/watchlists/:id/items", listItemsRoute);
+app.get("/api/watchlists/:id/items/:itemId/preview", itemLinkPreviewRoute);
 app.get("/api/watchlists/:id/ingest-logs", listWatchlistIngestLogsRoute);
 app.delete("/api/items/:itemId", deleteItemRoute);
 

@@ -1,8 +1,11 @@
 import { Badge } from "@nocoo/basalt";
-import type { SourceType } from "@xray/shared";
-import { type Ref, useCallback, useRef, useState } from "react";
+import type { ItemPreview, SourceType } from "@xray/shared";
+import { type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { requestItemPreview } from "@/api/item-preview";
+import { hasRichPreview, LinkPreviewCard } from "@/components/link-preview-card";
 import { SourceChip } from "@/components/source-chip";
+import { compactPostText, isRedundantPreviewTitle } from "@/lib/tweet-presentation";
 
 import { PostCardShell, type TranslationResult, usePostCardActions } from "./post-card-shell";
 import { CustomItemDetailDialog } from "./post-detail-dialog";
@@ -17,6 +20,8 @@ export type CustomItemCardProps = {
 	authorName?: string | null;
 	sourceType?: Extract<SourceType, "custom">;
 	producer?: string | null;
+	initialPreview?: ItemPreview | null;
+	onPreviewLoaded?: (preview: ItemPreview) => void;
 	onRemove?: () => void;
 	watchlistId?: number;
 	itemId?: number;
@@ -37,6 +42,8 @@ export function CustomItemCard({
 	authorName,
 	sourceType = "custom",
 	producer,
+	initialPreview,
+	onPreviewLoaded,
 	onRemove,
 	watchlistId,
 	itemId,
@@ -45,6 +52,23 @@ export function CustomItemCard({
 }: CustomItemCardProps) {
 	const [detailOpen, setDetailOpen] = useState(false);
 	const detailOpenerRef = useRef<HTMLElement | null>(null);
+	const localCardRef = useRef<HTMLDivElement | null>(null);
+	const [loadedPreview, setLoadedPreview] = useState<ItemPreview | null>(initialPreview ?? null);
+
+	useEffect(() => {
+		setLoadedPreview(initialPreview ?? null);
+	}, [initialPreview]);
+
+	const bindRefs = useCallback(
+		(el: HTMLDivElement | null) => {
+			localCardRef.current = el;
+			if (typeof cardRef === "function") cardRef(el);
+			else if (cardRef && "current" in cardRef) {
+				(cardRef as { current: HTMLDivElement | null }).current = el;
+			}
+		},
+		[cardRef],
+	);
 
 	const actions = usePostCardActions({
 		watchlistId,
@@ -57,6 +81,44 @@ export function CustomItemCard({
 	});
 	const isTranslated = actions.lang === "zh" && actions.hasTranslation;
 	const displayBody = isTranslated ? (actions.translatedText ?? body) : body;
+	const compactBody = useMemo(() => compactPostText(displayBody), [displayBody]);
+
+	const needsPreviewFetch =
+		watchlistId != null && itemId != null && !loadedPreview && Boolean(url?.startsWith("https://"));
+
+	useEffect(() => {
+		if (!needsPreviewFetch || watchlistId == null || itemId == null) return;
+		let cancelled = false;
+		const trigger = () => {
+			void requestItemPreview(watchlistId, itemId).then((resolved) => {
+				if (cancelled || !resolved) return;
+				setLoadedPreview(resolved);
+				if (hasRichPreview(resolved)) onPreviewLoaded?.(resolved);
+			});
+		};
+		if (typeof IntersectionObserver === "undefined") {
+			trigger();
+			return () => {
+				cancelled = true;
+			};
+		}
+		const el = localCardRef.current;
+		if (!el) return;
+		const io = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((entry) => entry.isIntersecting)) {
+					io.disconnect();
+					trigger();
+				}
+			},
+			{ rootMargin: "200px 0px" },
+		);
+		io.observe(el);
+		return () => {
+			cancelled = true;
+			io.disconnect();
+		};
+	}, [needsPreviewFetch, watchlistId, itemId, onPreviewLoaded]);
 
 	const openDetail = useCallback((opener: HTMLElement) => {
 		detailOpenerRef.current = opener;
@@ -80,7 +142,7 @@ export function CustomItemCard({
 	return (
 		<>
 			<PostCardShell
-				cardRef={cardRef}
+				cardRef={bindRefs}
 				data-testid="custom-item-card"
 				sourceType={sourceType}
 				translateError={actions.translateError}
@@ -116,8 +178,17 @@ export function CustomItemCard({
 
 				{title && <h3 className="text-xs font-semibold leading-snug">{title}</h3>}
 				<p className="line-clamp-3 break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground/90">
-					<RichPostText text={displayBody} />
+					<RichPostText text={compactBody} />
 				</p>
+				{url && hasRichPreview(loadedPreview) && loadedPreview && (
+					<LinkPreviewCard
+						url={url}
+						kind={loadedPreview.kind}
+						preview={loadedPreview}
+						variant="card"
+						hideTitle={Boolean(title && isRedundantPreviewTitle(title, loadedPreview.title))}
+					/>
+				)}
 			</PostCardShell>
 
 			{detailOpen && (
@@ -131,6 +202,7 @@ export function CustomItemCard({
 					authorName={authorName}
 					producer={producer}
 					url={url}
+					preview={loadedPreview}
 					insightText={actions.summaryText}
 					translation={translationControl}
 					save={saveControl}

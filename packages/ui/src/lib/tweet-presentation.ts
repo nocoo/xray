@@ -21,6 +21,66 @@ const X_MEDIA_PATH_RE = /\/(?:photo|video)\/\d+\/?$/i;
 const RICH_TOKEN_RE =
 	/(https?:\/\/[^\s<>"')\]]+)|(^|[^\w/])#([A-Za-z0-9_\u4e00-\u9fff]+)|(^|[^\w/])@([A-Za-z0-9_]{1,15})\b/g;
 
+export function decodeTweetEntities(text: string): string {
+	return text.replaceAll("&amp;", "&").replaceAll("&lt;", "<").replaceAll("&gt;", ">");
+}
+
+/** Collapse blank lines so compact multi-line card previews do not waste vertical lines. */
+export function compactPostText(text: string): string {
+	return text
+		.replace(/\r\n/g, "\n")
+		.split("\n")
+		.map((line) => line.trim())
+		.filter((line) => line.length > 0)
+		.join("\n");
+}
+
+/** Preserve paragraph breaks in detail view while collapsing excessive empty lines. */
+export function normalizeDetailText(text: string): string {
+	return text
+		.replace(/\r\n/g, "\n")
+		.replace(/[ \t]+\n/g, "\n")
+		.replace(/\n{3,}/g, "\n\n")
+		.trim();
+}
+
+function normalizeForCompare(text: string): string {
+	return text
+		.replace(/https?:\/\/\S+/g, "")
+		.toLowerCase()
+		.replace(/[^\p{L}\p{N}]+/gu, " ")
+		.trim();
+}
+
+export function isRedundantPreviewTitle(text: string, title: string | null | undefined): boolean {
+	if (!title) return false;
+	const a = normalizeForCompare(text);
+	const b = normalizeForCompare(title);
+	return Boolean(a && b && a === b);
+}
+
+export function isArticleBodyDuplicate(text: string, title: string | null | undefined): boolean {
+	if (!title) return false;
+	const a = normalizeForCompare(text);
+	const b = normalizeForCompare(title);
+	return Boolean(a && b && (a === b || a.startsWith(`${b} `)));
+}
+
+/** Detect an X Article stored as plain `Title\n\nBody` text before remote preview loads. */
+export function extractFallbackArticle(
+	text: string,
+	isTruncated = false,
+): { title: string; lead: string } | null {
+	const normalized = text.replace(/\r\n/g, "\n").trim();
+	if (!isTruncated && normalized.length < 600) return null;
+	const split = /^([^\n]{4,140})\n[ \t]*\n([\s\S]+)$/.exec(normalized);
+	if (!split) return null;
+	const title = split[1]?.trim() ?? "";
+	const lead = compactPostText(split[2] ?? "");
+	if (!title || lead.length < 40) return null;
+	return { title, lead };
+}
+
 export function stripTrailingMediaTco(text: string): string {
 	return text.replace(TRAILING_TCO_RE, "").trimEnd();
 }
@@ -128,7 +188,7 @@ export function getTweetPresentation(
 		}
 	}
 
-	let text = tweet.text.trim();
+	let text = decodeTweetEntities(tweet.text).trim();
 
 	// Strip trailing t.co / entity URLs already represented by media, quote, or link cards.
 	let changed = true;

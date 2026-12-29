@@ -1,4 +1,4 @@
-import type { SourceType, XMedia, XTweet, XUser } from "@xray/shared";
+import type { ItemPreview, SourceType, XMedia, XTweet, XUser } from "@xray/shared";
 
 import type { TranslateResult } from "@/api/ai";
 import type { IngestLog, Member, TimelineItem, Watchlist } from "@/api/watchlists";
@@ -495,6 +495,12 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 							}
 						: it,
 				),
+			});
+		},
+		onItemPreview(itemId: number, preview: ItemPreview) {
+			const { items } = store.getState();
+			store.setState({
+				items: items.map((it) => (it.id === itemId ? { ...it, preview } : it)),
 			});
 		},
 		async loadMore() {
