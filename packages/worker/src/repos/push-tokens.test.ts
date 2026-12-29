@@ -10,11 +10,11 @@ import {
 	listChannelKeys,
 	listManagedTokens,
 	listPushTokens,
-	renameChannelKey,
-	renamePushToken,
 	revokeChannelKey,
 	revokePushToken,
 	touchPushToken,
+	updateChannelKey,
+	updatePushToken,
 } from "./tokens.js";
 
 describe("push-tokens repo", () => {
@@ -79,13 +79,22 @@ describe("push-tokens repo", () => {
 			scopes: [...CHANNEL_KEY_SCOPES],
 		});
 		expect(JSON.stringify(listed)).not.toMatch(/token_hash|hash-wl|hash-ch/);
-		expect(await renamePushToken(db, "u1", watch.id, "renamed-watch")).toBe(true);
-		expect(await renameChannelKey(db, "u1", ch.id, key.id, "renamed-key")).toBe(true);
-		expect(await renamePushToken(db, "u1", key.id, "nope")).toBe(false);
-		expect(await renameChannelKey(db, "u1", ch.id, watch.id, "nope")).toBe(false);
-		expect(await renamePushToken(db, "u2", watch.id, "nope")).toBe(false);
+		expect(await updatePushToken(db, "u1", watch.id, "renamed-watch")).toBe(true);
+		expect(
+			await updatePushToken(db, "u1", watch.id, "renamed-watch", ["ingest:read", "posts:read"]),
+		).toBe(true);
+		expect(await updateChannelKey(db, "u1", ch.id, key.id, "renamed-key")).toBe(true);
+		expect(
+			await updateChannelKey(db, "u1", ch.id, key.id, "renamed-key", [
+				"articles:read",
+				"articles:write",
+			]),
+		).toBe(true);
+		expect(await updatePushToken(db, "u1", key.id, "nope")).toBe(false);
+		expect(await updateChannelKey(db, "u1", ch.id, watch.id, "nope")).toBe(false);
+		expect(await updatePushToken(db, "u2", watch.id, "nope")).toBe(false);
 		await revokePushToken(db, "u1", watch.id);
-		expect(await renamePushToken(db, "u1", watch.id, "dead")).toBe(false);
+		expect(await updatePushToken(db, "u1", watch.id, "dead")).toBe(false);
 		expect((await listManagedTokens(db, "u1")).map((t) => t.label)).toEqual(["renamed-key"]);
 	});
 
@@ -109,8 +118,8 @@ describe("push-tokens repo", () => {
 		expect(await listChannelKeys(nullResults, "u1", 1)).toEqual([]);
 		expect(await listManagedTokens(nullResults, "u1")).toEqual([]);
 		expect(await revokeChannelKey(nullResults, "u1", 1, 2)).toBe(false);
-		expect(await renamePushToken(nullResults, "u1", 1, "x")).toBe(false);
-		expect(await renameChannelKey(nullResults, "u1", 1, 2, "x")).toBe(false);
+		expect(await updatePushToken(nullResults, "u1", 1, "x")).toBe(false);
+		expect(await updateChannelKey(nullResults, "u1", 1, 2, "x")).toBe(false);
 	});
 });
 

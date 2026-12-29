@@ -25,7 +25,6 @@ import * as tokensApi from "@/api/tokens";
 import { ActionTooltip } from "@/components/action-tooltip";
 import { useChannels } from "@/components/channels-context";
 import { CopyTextButton } from "@/components/copy-text-button";
-import { NameDialog } from "@/components/dialogs/name-dialog";
 import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { FormSkeleton } from "@/components/loading-skeletons";
 import { SectionLabel } from "@/components/section-label";
@@ -347,34 +346,18 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 					</Button>
 				}
 			/>
-			{creatingToken && (
+			{(creatingToken || editingKey !== null) && (
 				<TokenEditorDialog
+					key={editingKey ? `edit-${editingKey.id}` : "create"}
 					vm={tokensVm}
-					editing={null}
+					editing={editingKey}
 					fixedChannel={{ id: channel.id, name: channel.name }}
 					onClose={() => {
 						setCreatingToken(false);
+						setEditingKey(null);
 						tokensVm.clearSecret();
 						tokensVm.setState({ error: null });
 						void vm.loadChannels();
-					}}
-					onRestoreFocus={restoreFocus}
-				/>
-			)}
-			{editingKey && (
-				<NameDialog
-					key={editingKey.id}
-					title="Rename token"
-					description="Existing reports keep their source label."
-					fieldLabel="Token name"
-					submitLabel="Save name"
-					maxLength={64}
-					initialName={editingKey.label}
-					busy={tokensState.busy}
-					error={tokensState.error}
-					onSubmit={(nextLabel) => tokensVm.rename(editingKey, nextLabel)}
-					onOpenChange={(open) => {
-						if (!open) setEditingKey(null);
 					}}
 					onRestoreFocus={restoreFocus}
 				/>

@@ -29,6 +29,12 @@ export function classifyHost(hostHeader: string): HostKind {
 	return "unknown";
 }
 
+const INGEST_ARTICLE_ITEM_RE = /^\/api\/v1\/ingest\/articles\/\d+$/;
+const INGEST_WATCHLIST_ITEMS_RE = /^\/api\/v1\/ingest\/watchlists\/\d+\/items$/;
+const INGEST_WATCHLIST_ITEM_RE = /^\/api\/v1\/ingest\/watchlists\/\d+\/items\/\d+$/;
+const INGEST_WATCHLIST_MEMBERS_RE = /^\/api\/v1\/ingest\/watchlists\/\d+\/members$/;
+const INGEST_WATCHLIST_MEMBER_RE = /^\/api\/v1\/ingest\/watchlists\/\d+\/members\/\d+$/;
+
 /** Paths allowed on ingest hosts (push lands in S5). */
 export function isIngestAllowedPath(method: string, path: string): boolean {
 	if (method === "GET" && path === "/api/live") return true;
@@ -36,6 +42,25 @@ export function isIngestAllowedPath(method: string, path: string): boolean {
 	if (method === "GET" && path === "/api/v1/query/sources") return true;
 	if (method === "GET" && path === "/api/v1/ingest/graph") return true;
 	if (method === "POST" && path === "/api/v1/ingest/push") return true;
-	if (method === "POST" && path === "/api/v1/ingest/articles") return true;
+	if ((method === "GET" || method === "POST") && path === "/api/v1/ingest/articles") return true;
+	if (
+		(method === "GET" || method === "PATCH" || method === "DELETE") &&
+		INGEST_ARTICLE_ITEM_RE.test(path)
+	) {
+		return true;
+	}
+	if (method === "GET" && INGEST_WATCHLIST_ITEMS_RE.test(path)) return true;
+	if (
+		(method === "GET" || method === "PATCH" || method === "DELETE") &&
+		INGEST_WATCHLIST_ITEM_RE.test(path)
+	) {
+		return true;
+	}
+	if ((method === "GET" || method === "POST") && INGEST_WATCHLIST_MEMBERS_RE.test(path)) {
+		return true;
+	}
+	if ((method === "PATCH" || method === "DELETE") && INGEST_WATCHLIST_MEMBER_RE.test(path)) {
+		return true;
+	}
 	return false;
 }

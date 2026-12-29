@@ -23,18 +23,23 @@ Queries never mark content read, delete data, acknowledge consumption, or run AI
 
 CHANNEL PUBLISHING TOKEN
 Read XRAY_CHANNEL_TOKEN from the environment.
-POST /api/v1/ingest/articles with Content-Type: application/json.
-Body: {"external_id":"stable-producer-report-id","title":"Report title","report_date":"2026-10-15","markdown":"# Report\\n\\nReport content","summary":"Optional summary","author":"Optional author"}.
-The credential determines the one destination channel; never send channel_id, user_id, or source fields. Required fields: external_id, title, report_date (valid YYYY-MM-DD), markdown. Markdown max 512 KiB; external_id max 160 characters, title 240, summary 1000, author 120.
-Reuse the same external_id on retries: deduplication is per channel and external_id. 201 creates a report; 200 acknowledges an existing report without replacing it. Only the browser owner can edit/delete content.
-This token cannot read content, access watchlists, or manage tokens.`;
+The credential determines the one destination channel; never send channel_id, user_id, or source fields.
+Scopes control what this key can do:
+- articles:write — POST /api/v1/ingest/articles with Content-Type: application/json. Body: {"external_id":"stable-producer-report-id","title":"Report title","report_date":"2026-10-15","markdown":"# Report\\n\\nReport content","summary":"Optional summary","author":"Optional author"}. Required fields: external_id, title, report_date (valid YYYY-MM-DD), markdown. Markdown max 512 KiB; external_id max 160 characters, title 240, summary 1000, author 120. Reuse external_id on retries: 201 creates a report; 200 acknowledges an existing report without replacing it.
+- articles:read — GET /api/v1/ingest/articles (list articles with optional q, from, to, before, limit) and GET /api/v1/ingest/articles/<articleId> (fetch one article).
+- articles:update — PATCH /api/v1/ingest/articles/<articleId> with {title, report_date, markdown, summary?, author?} to edit an existing report.
+- articles:delete — DELETE /api/v1/ingest/articles/<articleId> to remove a report.
+This token cannot access other channels, watchlists, or manage tokens.`;
 	return `${common}
 
 WATCHLIST INGESTION TOKEN
 Read XRAY_PUSH_TOKEN from the environment and set XRAY_INGEST_BASE=${base}.
-GET /api/v1/ingest/graph first with the same credential and host. It returns {watchlists:[{id,name,members:[{handle,sourceType}]}]}. Use only those live IDs/members; fail closed if graph loading fails, even for cached input.
-POST /api/v1/ingest/push accepts {watchlist_id,items:[CanonicalItem],options:{apply_window_hours:24}} with Content-Type: application/json. Read packages/shared/src/canonical-item.ts for the validated CanonicalItem schema; do not submit raw vendor JSON.
-Minimal custom CanonicalItem: {"source_type":"custom","external_id":"stable-item-id","created_at":"<actual publication time in UTC Z>","body":{"kind":"custom","title":"Optional title","text":"Original content","url":"https://example.com/source"}}. Replace placeholders with real source data; do not change old publication times to bypass the ingest window. X posts use source_type="x.com", body.kind="x.post" and body.tweet with the original tweet id/text, not the custom body.
-Submit 1..50 items per request, at most 1 MiB. Optional apply_window_hours is 1..168; otherwise account settings apply. Inspect per-item accepted/deduped/rejected results: HTTP success alone does not mean every item was accepted. Keep producer checkpoints only for acknowledged work. Retries deduplicate by watchlist_id, source_type and external_id.
-This token can ingest into the account's watchlists and read the collection graph, not stored posts, channel articles, or token administration.`;
+Scopes control what this token can do across the account's watchlists:
+- ingest:read — GET /api/v1/ingest/graph returns {watchlists:[{id,name,members:[{handle,sourceType}]}]}. Use only live IDs/members; fail closed if graph loading fails, even for cached input.
+- ingest:push — POST /api/v1/ingest/push accepts {watchlist_id,items:[CanonicalItem],options:{apply_window_hours:24}} with Content-Type: application/json. Read packages/shared/src/canonical-item.ts for the validated CanonicalItem schema; do not submit raw vendor JSON. Minimal custom CanonicalItem: {"source_type":"custom","external_id":"stable-item-id","created_at":"<actual publication time in UTC Z>","body":{"kind":"custom","title":"Optional title","text":"Original content","url":"https://example.com/source"}}. X posts use source_type="x.com", body.kind="x.post" and body.tweet. Submit 1..50 items per request, at most 1 MiB. Optional apply_window_hours is 1..168; inspect per-item accepted/deduped/rejected results. Retries deduplicate by watchlist_id, source_type and external_id.
+- posts:read — GET /api/v1/ingest/watchlists/<id>/items (optional limit, cursor, source_type, days) and GET /api/v1/ingest/watchlists/<id>/items/<itemId>.
+- posts:write — PATCH /api/v1/ingest/watchlists/<id>/items/<itemId> ({title?, text?, authorUsername?}) and DELETE /api/v1/ingest/watchlists/<id>/items/<itemId>.
+- members:read — GET /api/v1/ingest/watchlists/<id>/members.
+- members:write — POST /api/v1/ingest/watchlists/<id>/members ({sourceType, handle, displayName?, note?, externalAuthorId?, tagIds?}), PATCH /api/v1/ingest/watchlists/<id>/members/<memberId>, and DELETE /api/v1/ingest/watchlists/<id>/members/<memberId>.
+This token cannot access channel articles or token administration.`;
 }

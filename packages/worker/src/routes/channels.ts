@@ -1,4 +1,10 @@
-import { parseArticleInput, parseArticlePageQuery, parseTokenLabel } from "@xray/shared";
+import {
+	CHANNEL_TOKEN_SCOPES,
+	parseArticleInput,
+	parseArticlePageQuery,
+	parseTokenLabel,
+	parseTokenScopes,
+} from "@xray/shared";
 import type { Context } from "hono";
 
 import {
@@ -26,8 +32,8 @@ import {
 import {
 	createChannelKey,
 	listChannelKeys,
-	renameChannelKey,
 	revokeChannelKey,
+	updateChannelKey,
 } from "../repos/tokens.js";
 import type { AppEnv } from "../types.js";
 
@@ -141,8 +147,11 @@ export async function createChannelKeyRoute(c: Context<AppEnv>) {
 	const id = parseIdParam(c.req.param("id"));
 	if (!id) return jsonErr(c, "invalid id", 400);
 	if (!(await channelExists(c.env.DB, user.id, id))) return jsonErr(c, "Not found", 404);
-	const parsed = parseKeyLabel(await c.req.json().catch(() => null));
+	const raw = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+	const parsed = parseKeyLabel(raw);
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
+	const parsedScopes = parseTokenScopes(raw?.scopes, CHANNEL_TOKEN_SCOPES, { optional: true });
+	if (!parsedScopes.ok) return jsonErr(c, parsedScopes.error, 400);
 	const minted = await mintPushToken();
 	const key = await createChannelKey(
 		c.env.DB,
@@ -151,6 +160,7 @@ export async function createChannelKeyRoute(c: Context<AppEnv>) {
 		parsed.label,
 		minted.tokenPrefix,
 		minted.tokenHash,
+		parsedScopes.scopes,
 	);
 	return jsonOk(c, { ...key, token: minted.plaintext }, 201);
 }
@@ -174,9 +184,19 @@ export async function patchChannelKeyRoute(c: Context<AppEnv>) {
 	const keyId = parseIdParam(c.req.param("keyId"));
 	if (!id || !keyId) return jsonErr(c, "invalid id", 400);
 	if (!(await channelExists(c.env.DB, user.id, id))) return jsonErr(c, "Not found", 404);
-	const parsed = parseTokenLabel(await c.req.json().catch(() => null));
+	const raw = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+	const parsed = parseTokenLabel(raw);
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
-	const ok = await renameChannelKey(c.env.DB, user.id, id, keyId, parsed.label);
+	const parsedScopes = parseTokenScopes(raw?.scopes, CHANNEL_TOKEN_SCOPES, { optional: true });
+	if (!parsedScopes.ok) return jsonErr(c, parsedScopes.error, 400);
+	const ok = await updateChannelKey(
+		c.env.DB,
+		user.id,
+		id,
+		keyId,
+		parsed.label,
+		parsedScopes.scopes,
+	);
 	if (!ok) return jsonErr(c, "Not found", 404);
 	return jsonOk(c, { updated: true });
 }

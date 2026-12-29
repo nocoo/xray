@@ -306,8 +306,8 @@ export function TokensTable({
 			accessor: (token) => (
 				<div className="flex justify-end gap-basalt-space-sm">
 					<InlineAction
-						aria-label={`${token.kind === "query" ? "Edit" : "Rename"} ${token.label}`}
-						title={token.kind === "query" ? "Edit name and access" : "Rename token"}
+						aria-label={`Edit ${token.label}`}
+						title={token.kind === "query" ? "Edit name and access" : "Edit name and scopes"}
 						disabled={busy}
 						onClick={(event) => onRename(token, event)}
 					>

@@ -24,7 +24,6 @@ import * as tokensApi from "@/api/tokens";
 import { ActionTooltip } from "@/components/action-tooltip";
 import { useChannels } from "@/components/channels-context";
 import { CopyTextButton } from "@/components/copy-text-button";
-import { NameDialog } from "@/components/dialogs/name-dialog";
 import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { SectionLabel } from "@/components/section-label";
 import { StatsRow } from "@/components/stats-row";
@@ -263,29 +262,12 @@ export function TokensPage() {
 					</section>
 				);
 			})}
-			{(creating || editing?.kind === "query") && (
+			{(creating || editing !== null) && (
 				<TokenEditorDialog
+					key={editing ? `edit-${editing.id}` : "create"}
 					vm={vm}
 					editing={editing}
 					onClose={closeEditor}
-					onRestoreFocus={restoreFocus}
-				/>
-			)}
-			{editing && editing.kind !== "query" && (
-				<NameDialog
-					key={editing.id}
-					title="Rename token"
-					description="Existing reports keep their source label."
-					fieldLabel="Token name"
-					submitLabel="Save name"
-					maxLength={64}
-					initialName={editing.label}
-					busy={state.busy}
-					error={state.error}
-					onSubmit={(name) => vm.rename(editing, name)}
-					onOpenChange={(open) => {
-						if (!open) closeEditor();
-					}}
 					onRestoreFocus={restoreFocus}
 				/>
 			)}

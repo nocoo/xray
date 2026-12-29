@@ -116,7 +116,7 @@ test("loads all credentials and creates each type with isolated one-time secrets
 	await vm.load();
 	expect(vm.getState()).toMatchObject({ tokens: [watchlist, channel], loading: false });
 	expect(await vm.create(" Watchlist ", null)).toBe(true);
-	expect(api.createWatchlistToken).toHaveBeenCalledWith("Watchlist");
+	expect(api.createWatchlistToken).toHaveBeenCalledWith("Watchlist", undefined);
 	expect(vm.getState().secret).toBe("watch-secret");
 	expect(vm.getState().tokens[0]).toMatchObject({
 		id: 5,
@@ -127,7 +127,7 @@ test("loads all credentials and creates each type with isolated one-time secrets
 	vm.clearSecret();
 	expect(vm.getState().secret).toBeNull();
 	expect(await vm.create(" Channel ", { id: 3, name: "Research" })).toBe(true);
-	expect(api.createChannelKey).toHaveBeenCalledWith(3, "Channel");
+	expect(api.createChannelKey).toHaveBeenCalledWith(3, "Channel", undefined);
 	expect(vm.getState().tokens[0]).toMatchObject({
 		id: 6,
 		channelId: 3,
@@ -141,15 +141,22 @@ test("loads all credentials and creates each type with isolated one-time secrets
 test("renames, assigns tags and revokes through the appropriate APIs", async () => {
 	const { api, vm } = setup();
 	await vm.load();
-	expect(await vm.rename(watchlist, " Renamed ")).toBe(true);
-	expect(await vm.rename(channel, " Report ")).toBe(true);
-	expect(api.renameWatchlistToken).toHaveBeenCalledWith(1, "Renamed");
-	expect(api.renameChannelKey).toHaveBeenCalledWith(3, 2, "Report");
+	expect(await vm.rename(watchlist, " Renamed ", ["ingest:read", "posts:read"])).toBe(true);
+	expect(await vm.rename(channel, " Report ", ["articles:read", "articles:write"])).toBe(true);
+	expect(api.renameWatchlistToken).toHaveBeenCalledWith(1, "Renamed", [
+		"ingest:read",
+		"posts:read",
+	]);
+	expect(api.renameChannelKey).toHaveBeenCalledWith(3, 2, "Report", [
+		"articles:read",
+		"articles:write",
+	]);
 	vm.setTags(2, []);
 	expect(vm.getState().tokens).toEqual([
-		{ ...watchlist, label: "Renamed" },
-		{ ...channel, label: "Report", tags: [] },
+		{ ...watchlist, label: "Renamed", scopes: ["ingest:read", "posts:read"] },
+		{ ...channel, label: "Report", scopes: ["articles:read", "articles:write"], tags: [] },
 	]);
+	expect(await vm.rename(watchlist, "Bad", [])).toBeUndefined();
 	expect(await vm.revoke(watchlist)).toBe(true);
 	expect(api.revokeWatchlistToken).toHaveBeenCalledWith(1);
 	expect(vm.getState().tokens.map((item) => item.id)).toEqual([2]);

@@ -1,9 +1,11 @@
 import {
+	CHANNEL_TOKEN_SCOPES,
 	type ManagedToken,
 	parseTokenLabel,
 	type QueryTokenAccess,
 	type Tag,
 	type TokenKind,
+	WATCHLIST_TOKEN_SCOPES,
 } from "@xray/shared";
 
 import type * as tokensApi from "@/api/tokens";
@@ -65,12 +67,12 @@ export function createTokensVm(api: typeof tokensApi) {
 		clearSecret() {
 			store.setState({ secret: null });
 		},
-		create(label: string, channel: { id: number; name: string } | null) {
+		create(label: string, channel: { id: number; name: string } | null, scopes?: string[]) {
 			return mutate(async () => {
 				const name = tokenLabel(label);
 				const result = channel
-					? await api.createChannelKey(channel.id, name)
-					: await api.createWatchlistToken(name);
+					? await api.createChannelKey(channel.id, name, scopes)
+					: await api.createWatchlistToken(name, scopes);
 				const { token, ...metadata } = result;
 				const created: ManagedToken = {
 					kind: channel ? "channel" : "watchlist",
@@ -82,7 +84,10 @@ export function createTokensVm(api: typeof tokensApi) {
 					lastUsedAtMs: metadata.lastUsedAtMs,
 					channelId: channel?.id ?? null,
 					channelName: channel?.name ?? null,
-					scopes: channel ? ["articles:write"] : ["ingest:read", "ingest:push"],
+					scopes:
+						metadata.scopes ??
+						scopes ??
+						(channel ? [...CHANNEL_TOKEN_SCOPES] : [...WATCHLIST_TOKEN_SCOPES]),
 					tags: [],
 				};
 				store.setState((s) => ({ tokens: [created, ...s.tokens], secret: token }));
@@ -111,15 +116,18 @@ export function createTokensVm(api: typeof tokensApi) {
 				return true;
 			});
 		},
-		rename(token: ManagedToken, label: string) {
+		rename(token: ManagedToken, label: string, scopes?: string[]) {
 			return mutate(async () => {
 				const name = tokenLabel(label);
 				if (token.kind === "query")
 					throw new Error("Use query token settings to edit its name and access.");
-				if (token.channelId === null) await api.renameWatchlistToken(token.id, name);
-				else await api.renameChannelKey(token.channelId, token.id, name);
+				if (scopes && scopes.length === 0) throw new Error("Select at least one permission scope.");
+				if (token.channelId === null) await api.renameWatchlistToken(token.id, name, scopes);
+				else await api.renameChannelKey(token.channelId, token.id, name, scopes);
 				store.setState((s) => ({
-					tokens: s.tokens.map((item) => (item.id === token.id ? { ...item, label: name } : item)),
+					tokens: s.tokens.map((item) =>
+						item.id === token.id ? { ...item, label: name, ...(scopes ? { scopes } : {}) } : item,
+					),
 				}));
 				return true;
 			});

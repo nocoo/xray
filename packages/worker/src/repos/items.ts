@@ -159,10 +159,75 @@ export async function insertItemIgnore(
 	}
 }
 
-export async function deleteItem(db: D1Database, userId: string, itemId: number): Promise<boolean> {
+export async function getItem(
+	db: D1Database,
+	userId: string,
+	itemId: number,
+	opts?: { watchlistId?: number },
+): Promise<ItemDto | null> {
+	const row = await db
+		.prepare(
+			opts?.watchlistId != null
+				? `SELECT * FROM items WHERE id = ? AND user_id = ? AND watchlist_id = ? LIMIT 1`
+				: `SELECT * FROM items WHERE id = ? AND user_id = ? LIMIT 1`,
+		)
+		.bind(...(opts?.watchlistId != null ? [itemId, userId, opts.watchlistId] : [itemId, userId]))
+		.first<ItemRow>();
+	return row ? toItemDto(row) : null;
+}
+
+export async function updateItem(
+	db: D1Database,
+	userId: string,
+	itemId: number,
+	input: {
+		title?: string | null;
+		text?: string;
+		authorUsername?: string | null;
+	},
+	opts?: { watchlistId?: number },
+): Promise<ItemDto | null> {
+	const existing = await db
+		.prepare(
+			opts?.watchlistId != null
+				? `SELECT * FROM items WHERE id = ? AND user_id = ? AND watchlist_id = ? LIMIT 1`
+				: `SELECT * FROM items WHERE id = ? AND user_id = ? LIMIT 1`,
+		)
+		.bind(...(opts?.watchlistId != null ? [itemId, userId, opts.watchlistId] : [itemId, userId]))
+		.first<ItemRow>();
+	if (!existing) return null;
+
+	const title = input.title !== undefined ? input.title?.trim() || null : existing.title;
+	const text = input.text !== undefined ? input.text.trim() : existing.text;
+	const authorUsername =
+		input.authorUsername !== undefined
+			? input.authorUsername?.trim() || null
+			: existing.author_username;
+
+	await db
+		.prepare(
+			`UPDATE items SET title = ?, text = ?, author_username = ?
+       WHERE id = ? AND user_id = ?`,
+		)
+		.bind(title, text, authorUsername, itemId, userId)
+		.run();
+
+	return getItem(db, userId, itemId, opts);
+}
+
+export async function deleteItem(
+	db: D1Database,
+	userId: string,
+	itemId: number,
+	opts?: { watchlistId?: number },
+): Promise<boolean> {
 	const result = await db
-		.prepare(`DELETE FROM items WHERE id = ? AND user_id = ?`)
-		.bind(itemId, userId)
+		.prepare(
+			opts?.watchlistId != null
+				? `DELETE FROM items WHERE id = ? AND user_id = ? AND watchlist_id = ?`
+				: `DELETE FROM items WHERE id = ? AND user_id = ?`,
+		)
+		.bind(...(opts?.watchlistId != null ? [itemId, userId, opts.watchlistId] : [itemId, userId]))
 		.run();
 	return (result.meta.changes ?? 0) > 0;
 }

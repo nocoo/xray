@@ -1,4 +1,10 @@
-import type { ChannelKey, ManagedToken, QueryTokenInput } from "@xray/shared";
+import {
+	CHANNEL_TOKEN_SCOPES,
+	type ChannelKey,
+	type ManagedToken,
+	type QueryTokenInput,
+	WATCHLIST_TOKEN_SCOPES,
+} from "@xray/shared";
 
 import { bytesToHex } from "../lib/encoding.js";
 
@@ -27,8 +33,8 @@ export type PushTokenDto = {
 	revokedAtMs: number | null;
 };
 
-export const DEFAULT_INGEST_SCOPES = ["ingest:read", "ingest:push"] as const;
-export const CHANNEL_KEY_SCOPES = ["articles:write"] as const;
+export const DEFAULT_INGEST_SCOPES = WATCHLIST_TOKEN_SCOPES;
+export const CHANNEL_KEY_SCOPES = CHANNEL_TOKEN_SCOPES;
 
 const VALID_QUERY_ACCESS = `
  (SELECT COUNT(*) FROM watchlists WHERE user_id = ? AND id IN (SELECT value FROM json_each(?, '$.watchlistIds'))) = json_array_length(?, '$.watchlistIds')
@@ -133,7 +139,7 @@ export async function listChannelKeys(
 ): Promise<ChannelKey[]> {
 	const { results } = await db
 		.prepare(
-			`SELECT id, channel_id, label, token_prefix, created_at_ms, last_used_at_ms,
+			`SELECT id, channel_id, label, token_prefix, scopes, created_at_ms, last_used_at_ms,
  (SELECT json_group_array(json_object('id', t.id, 'name', t.name)) FROM channel_key_tags kt
  JOIN tags t ON t.id = kt.tag_id WHERE kt.key_id = push_tokens.id AND t.user_id = push_tokens.user_id) AS tags_json
 			 FROM push_tokens
@@ -147,6 +153,7 @@ export async function listChannelKeys(
 			channel_id: number;
 			label: string;
 			token_prefix: string;
+			scopes: string;
 			created_at_ms: number;
 			last_used_at_ms: number | null;
 		}>();
@@ -156,6 +163,7 @@ export async function listChannelKeys(
 		channelId: r.channel_id,
 		label: r.label,
 		tokenPrefix: r.token_prefix,
+		scopes: parseJsonArray<string>(r.scopes, ["articles:write"]).map(String),
 		createdAtMs: r.created_at_ms,
 		lastUsedAtMs: r.last_used_at_ms,
 	}));
@@ -168,22 +176,16 @@ export async function createChannelKey(
 	label: string,
 	tokenPrefix: string,
 	tokenHash: string,
+	scopes: string[] = [...CHANNEL_KEY_SCOPES],
 ): Promise<ChannelKey> {
-	const dto = await createPushToken(
-		db,
-		userId,
-		label,
-		tokenPrefix,
-		tokenHash,
-		[...CHANNEL_KEY_SCOPES],
-		channelId,
-	);
+	const dto = await createPushToken(db, userId, label, tokenPrefix, tokenHash, scopes, channelId);
 	return {
 		id: dto.id,
 		tags: [],
 		channelId,
 		label: dto.label,
 		tokenPrefix: dto.tokenPrefix,
+		scopes: dto.scopes,
 		createdAtMs: dto.createdAtMs,
 		lastUsedAtMs: dto.lastUsedAtMs,
 	};
@@ -245,36 +247,54 @@ export async function listManagedTokens(db: D1Database, userId: string): Promise
 	}));
 }
 
-export async function renamePushToken(
+export async function updatePushToken(
 	db: D1Database,
 	userId: string,
 	id: number,
 	label: string,
+	scopes?: string[],
 ): Promise<boolean> {
-	const result = await db
-		.prepare(
-			`UPDATE push_tokens SET label = ?
+	const result = scopes
+		? await db
+				.prepare(
+					`UPDATE push_tokens SET label = ?, scopes = ?
 			 WHERE id = ? AND user_id = ? AND revoked_at_ms IS NULL AND channel_id IS NULL AND query_access IS NULL`,
-		)
-		.bind(label, id, userId)
-		.run();
+				)
+				.bind(label, JSON.stringify(scopes), id, userId)
+				.run()
+		: await db
+				.prepare(
+					`UPDATE push_tokens SET label = ?
+			 WHERE id = ? AND user_id = ? AND revoked_at_ms IS NULL AND channel_id IS NULL AND query_access IS NULL`,
+				)
+				.bind(label, id, userId)
+				.run();
 	return (result.meta.changes ?? 0) > 0;
 }
 
-export async function renameChannelKey(
+export async function updateChannelKey(
 	db: D1Database,
 	userId: string,
 	channelId: number,
 	keyId: number,
 	label: string,
+	scopes?: string[],
 ): Promise<boolean> {
-	const result = await db
-		.prepare(
-			`UPDATE push_tokens SET label = ?
+	const result = scopes
+		? await db
+				.prepare(
+					`UPDATE push_tokens SET label = ?, scopes = ?
 			 WHERE id = ? AND user_id = ? AND channel_id = ? AND revoked_at_ms IS NULL`,
-		)
-		.bind(label, keyId, userId, channelId)
-		.run();
+				)
+				.bind(label, JSON.stringify(scopes), keyId, userId, channelId)
+				.run()
+		: await db
+				.prepare(
+					`UPDATE push_tokens SET label = ?
+			 WHERE id = ? AND user_id = ? AND channel_id = ? AND revoked_at_ms IS NULL`,
+				)
+				.bind(label, keyId, userId, channelId)
+				.run();
 	return (result.meta.changes ?? 0) > 0;
 }
 

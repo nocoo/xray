@@ -58,6 +58,20 @@ export type {
 export { parseContentQuery } from "./query.js";
 export type { SourceType } from "./source.js";
 export { isSourceType, SOURCE_TYPE_LABELS, SOURCE_TYPES } from "./source.js";
-export type { ManagedToken, QueryTokenAccess, QueryTokenInput, TokenKind } from "./tokens.js";
-export { parseQueryTokenAccess, parseQueryTokenInput, parseTokenLabel } from "./tokens.js";
+export type {
+	ChannelTokenScope,
+	ManagedToken,
+	QueryTokenAccess,
+	QueryTokenInput,
+	TokenKind,
+	WatchlistTokenScope,
+} from "./tokens.js";
+export {
+	CHANNEL_TOKEN_SCOPES,
+	parseQueryTokenAccess,
+	parseQueryTokenInput,
+	parseTokenLabel,
+	parseTokenScopes,
+	WATCHLIST_TOKEN_SCOPES,
+} from "./tokens.js";
 export { XRAY_VERSION } from "./version.js";

@@ -25,6 +25,47 @@ export type ManagedToken = {
 export const TOKEN_LABEL_MAX = 64;
 export const QUERY_TOKEN_SOURCE_MAX = 100;
 
+export const WATCHLIST_TOKEN_SCOPES = [
+	"ingest:read",
+	"ingest:push",
+	"posts:read",
+	"posts:write",
+	"members:read",
+	"members:write",
+] as const;
+export type WatchlistTokenScope = (typeof WATCHLIST_TOKEN_SCOPES)[number];
+
+export const CHANNEL_TOKEN_SCOPES = [
+	"articles:read",
+	"articles:write",
+	"articles:update",
+	"articles:delete",
+] as const;
+export type ChannelTokenScope = (typeof CHANNEL_TOKEN_SCOPES)[number];
+
+export function parseTokenScopes<T extends string>(
+	raw: unknown,
+	allowed: readonly T[],
+	opts?: { optional?: boolean },
+): { ok: true; scopes: T[] | undefined } | { ok: false; error: string } {
+	if (raw === undefined) {
+		return opts?.optional
+			? { ok: true, scopes: undefined }
+			: { ok: false, error: "scopes required" };
+	}
+	if (!Array.isArray(raw)) return { ok: false, error: "scopes must be an array" };
+	const allowedSet = new Set<string>(allowed);
+	const picked = new Set<T>();
+	for (const item of raw) {
+		if (typeof item !== "string" || !allowedSet.has(item)) {
+			return { ok: false, error: "invalid scope" };
+		}
+		picked.add(item as T);
+	}
+	if (picked.size === 0) return { ok: false, error: "select at least one scope" };
+	return { ok: true, scopes: allowed.filter((s) => picked.has(s)) };
+}
+
 export function parseQueryTokenAccess(
 	raw: unknown,
 	allowEmpty = false,

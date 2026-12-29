@@ -26,12 +26,18 @@ export const updateArticle = (
 export const deleteArticle = (id: number, articleId: number) =>
 	apiDelete<{ deleted: true }>(`/api/channels/${id}/articles/${articleId}`);
 export const fetchChannelKeys = (id: number) => apiGet<ChannelKey[]>(`/api/channels/${id}/keys`);
-export const createChannelKey = (id: number, label: string) =>
-	apiPost<ChannelKey & { token: string }>(`/api/channels/${id}/keys`, { label });
+export const createChannelKey = (id: number, label: string, scopes?: string[]) =>
+	apiPost<ChannelKey & { token: string }>(`/api/channels/${id}/keys`, {
+		label,
+		...(scopes ? { scopes } : {}),
+	});
 export const revokeChannelKey = (id: number, keyId: number) =>
 	apiDelete<{ revoked: true }>(`/api/channels/${id}/keys/${keyId}`);
-export const renameChannelKey = (id: number, keyId: number, label: string) =>
-	apiPatch<{ updated: true }>(`/api/channels/${id}/keys/${keyId}`, { label });
+export const renameChannelKey = (id: number, keyId: number, label: string, scopes?: string[]) =>
+	apiPatch<{ updated: true }>(`/api/channels/${id}/keys/${keyId}`, {
+		label,
+		...(scopes ? { scopes } : {}),
+	});
 
 export const markArticleRead = (id: number, articleId: number) =>
 	apiPut<{ read: true }>(`/api/channels/${id}/articles/${articleId}/read`, {});

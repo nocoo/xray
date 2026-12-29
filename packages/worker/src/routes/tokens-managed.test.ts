@@ -86,14 +86,21 @@ describe("account-wide token management", () => {
 			channelId: null,
 			channelName: null,
 			tags: [],
-			scopes: ["ingest:read", "ingest:push"],
+			scopes: [
+				"ingest:read",
+				"ingest:push",
+				"posts:read",
+				"posts:write",
+				"members:read",
+				"members:write",
+			],
 		});
 		expect(tokens.find((t) => t.id === key.id)).toMatchObject({
 			label: "Research Agent",
 			channelId: channel.id,
 			channelName: "Research",
 			tags: [{ name: "Science" }],
-			scopes: ["articles:write"],
+			scopes: ["articles:read", "articles:write", "articles:update", "articles:delete"],
 		});
 		expect(
 			dataOf<Array<{ label: string }>>(

@@ -90,7 +90,14 @@ describe("token management over real HTTP", () => {
 				id: watch.id,
 				channelId: null,
 				tags: [],
-				scopes: ["ingest:read", "ingest:push"],
+				scopes: [
+					"ingest:read",
+					"ingest:push",
+					"posts:read",
+					"posts:write",
+					"members:read",
+					"members:write",
+				],
 			}),
 		);
 		expect(before).toContainEqual(
@@ -99,7 +106,7 @@ describe("token management over real HTTP", () => {
 				channelId: channel.id,
 				channelName: channel.name,
 				tags: [{ id: tag.id, name: tag.name }],
-				scopes: ["articles:write"],
+				scopes: ["articles:read", "articles:write", "articles:update", "articles:delete"],
 			}),
 		);
 		expect(before.map((token) => token.id)).not.toContain(foreign.watch.id);
@@ -114,11 +121,26 @@ describe("token management over real HTTP", () => {
 			expect(JSON.stringify(before)).not.toContain(secret);
 			expect(JSON.stringify(before)).not.toContain(hash);
 		}
+		expect(
+			(
+				await jsonFetch(`/api/push-tokens/${watch.id}`, {
+					method: "PATCH",
+					body: JSON.stringify({ label: "Bad scope", scopes: ["articles:write"] }),
+				})
+			).status,
+		).toBe(400);
+		expect(
+			(
+				await jsonFetch(`/api/channels/${channel.id}/keys/${key.id}`, {
+					method: "PATCH",
+					body: JSON.stringify({ label: "Bad scope", scopes: ["ingest:push"] }),
+				})
+			).status,
+		).toBe(400);
 		const watchRename = await jsonFetch(`/api/push-tokens/${watch.id}`, {
 			method: "PATCH",
 			body: JSON.stringify({
 				label: "  Renamed watchlist  ",
-				scopes: ["articles:write"],
 				channel_id: foreign.channel.id,
 			}),
 		});
@@ -128,7 +150,6 @@ describe("token management over real HTTP", () => {
 			method: "PATCH",
 			body: JSON.stringify({
 				label: "Renamed producer",
-				scopes: ["ingest:push"],
 				channel_id: foreign.channel.id,
 			}),
 		});

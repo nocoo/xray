@@ -9,10 +9,17 @@ import * as ai from "./routes/ai.js";
 import * as channels from "./routes/channels.js";
 import { getDashboardRoute } from "./routes/dashboard.js";
 import * as groups from "./routes/groups.js";
-import { ingestArticlesRoute } from "./routes/ingest-articles.js";
+import {
+	ingestArticlesRoute,
+	ingestDeleteArticleRoute,
+	ingestGetArticleRoute,
+	ingestListArticlesRoute,
+	ingestPatchArticleRoute,
+} from "./routes/ingest-articles.js";
 import { ingestGraphRoute } from "./routes/ingest-graph.js";
 import { listWatchlistIngestLogsRoute } from "./routes/ingest-logs.js";
 import { ingestPushRoute } from "./routes/ingest-push.js";
+import * as ingestWatchlists from "./routes/ingest-watchlists.js";
 import { deleteItemRoute, listItemsRoute } from "./routes/items.js";
 import { articleLinkPreviewRoute } from "./routes/link-preview.js";
 import { liveRoute } from "./routes/live.js";
@@ -134,7 +141,25 @@ app.delete("/api/channels/:id/keys/:keyId", channels.revokeChannelKeyRoute);
 
 app.get("/api/v1/ingest/graph", ingestGraphRoute);
 app.post("/api/v1/ingest/push", ingestPushRoute);
+app.get("/api/v1/ingest/watchlists/:id/items", ingestWatchlists.ingestListItemsRoute);
+app.get("/api/v1/ingest/watchlists/:id/items/:itemId", ingestWatchlists.ingestGetItemRoute);
+app.patch("/api/v1/ingest/watchlists/:id/items/:itemId", ingestWatchlists.ingestPatchItemRoute);
+app.delete("/api/v1/ingest/watchlists/:id/items/:itemId", ingestWatchlists.ingestDeleteItemRoute);
+app.get("/api/v1/ingest/watchlists/:id/members", ingestWatchlists.ingestListMembersRoute);
+app.post("/api/v1/ingest/watchlists/:id/members", ingestWatchlists.ingestAddMemberRoute);
+app.patch(
+	"/api/v1/ingest/watchlists/:id/members/:memberId",
+	ingestWatchlists.ingestPatchMemberRoute,
+);
+app.delete(
+	"/api/v1/ingest/watchlists/:id/members/:memberId",
+	ingestWatchlists.ingestDeleteMemberRoute,
+);
+app.get("/api/v1/ingest/articles", ingestListArticlesRoute);
 app.post("/api/v1/ingest/articles", ingestArticlesRoute);
+app.get("/api/v1/ingest/articles/:articleId", ingestGetArticleRoute);
+app.patch("/api/v1/ingest/articles/:articleId", ingestPatchArticleRoute);
+app.delete("/api/v1/ingest/articles/:articleId", ingestDeleteArticleRoute);
 app.get("/api/v1/query", queryRoute);
 app.get("/api/v1/query/sources", queryRoute);
 

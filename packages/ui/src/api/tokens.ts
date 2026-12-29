@@ -5,13 +5,16 @@ import { apiDelete, apiGet, apiPatch, apiPost } from "./client";
 export { createChannelKey, fetchChannels, renameChannelKey, revokeChannelKey } from "./channels";
 export { fetchWatchlists } from "./watchlists";
 export const fetchTokens = () => apiGet<ManagedToken[]>("/api/tokens");
-export const createWatchlistToken = (label: string) =>
+export const createWatchlistToken = (label: string, scopes?: string[]) =>
 	apiPost<Omit<ChannelKey, "channelId" | "tags"> & { scopes: string[]; token: string }>(
 		"/api/push-tokens",
-		{ label },
+		{ label, ...(scopes ? { scopes } : {}) },
 	);
-export const renameWatchlistToken = (id: number, label: string) =>
-	apiPatch<{ updated: true }>(`/api/push-tokens/${id}`, { label });
+export const renameWatchlistToken = (id: number, label: string, scopes?: string[]) =>
+	apiPatch<{ updated: true }>(`/api/push-tokens/${id}`, {
+		label,
+		...(scopes ? { scopes } : {}),
+	});
 export const revokeWatchlistToken = (id: number) =>
 	apiDelete<{ revoked: true }>(`/api/push-tokens/${id}`);
 export const createQueryToken = (input: QueryTokenInput) =>

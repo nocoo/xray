@@ -22,6 +22,7 @@ export type ChannelKey = {
 	channelId: number;
 	label: string;
 	tokenPrefix: string;
+	scopes: string[];
 	createdAtMs: number;
 	lastUsedAtMs: number | null;
 };
