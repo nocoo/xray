@@ -207,11 +207,8 @@ export const TweetCard = memo(function TweetCard({
 		!hideBodyText &&
 		isRedundantPreviewTitle(presentation.text, effectivePreview.title),
 	);
-	const hasSecondaryBlock =
-		hasMainMedia ||
-		Boolean(effectivePreview) ||
-		presentation.links.length > 0 ||
-		Boolean(displayTweet.quoted_tweet);
+	const hasVisualBlock =
+		hasMainMedia || Boolean(effectivePreview?.imageUrl) || Boolean(displayTweet.quoted_tweet);
 
 	const translationControl = {
 		showing: actions.hasTranslation
@@ -349,9 +346,9 @@ export const TweetCard = memo(function TweetCard({
 				{compactText && !hideBodyText && (
 					<p
 						className={
-							hasSecondaryBlock
-								? "line-clamp-3 break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground"
-								: "line-clamp-5 break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground"
+							hasVisualBlock
+								? "line-clamp-6 break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground"
+								: "line-clamp-[20] break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground"
 						}
 					>
 						<RichPostText text={compactText} urlReplacements={presentation.urlReplacements} />

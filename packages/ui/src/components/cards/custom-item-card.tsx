@@ -177,7 +177,13 @@ export function CustomItemCard({
 				</div>
 
 				{title && <h3 className="text-xs font-semibold leading-snug">{title}</h3>}
-				<p className="line-clamp-3 break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground/90">
+				<p
+					className={
+						loadedPreview?.imageUrl
+							? "line-clamp-6 break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground/90"
+							: "line-clamp-[20] break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground/90"
+					}
+				>
 					<RichPostText text={compactBody} />
 				</p>
 				{url && hasRichPreview(loadedPreview) && loadedPreview && (

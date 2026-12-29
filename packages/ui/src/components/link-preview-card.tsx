@@ -214,7 +214,7 @@ export function LinkPreviewCard({
 					<p
 						className={cn(
 							"break-words text-xs leading-relaxed text-basalt-muted-foreground [overflow-wrap:anywhere]",
-							showImage && !isXArticle ? "line-clamp-2" : "line-clamp-3",
+							showImage ? "line-clamp-3" : isXArticle ? "line-clamp-6" : "line-clamp-4",
 						)}
 					>
 						{description}

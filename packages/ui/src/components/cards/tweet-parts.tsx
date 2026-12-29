@@ -249,7 +249,7 @@ export function QuotedTweetBlock({
 
 			{presentation.text &&
 				(compact ? (
-					<p className="line-clamp-3 break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground/90">
+					<p className="line-clamp-6 break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground/90">
 						<RichPostText
 							text={compactPostText(presentation.text)}
 							urlReplacements={presentation.urlReplacements}
