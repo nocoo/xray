@@ -2,6 +2,69 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.28
+
+### Added
+
+- Polish watchlist sheet and card motion
+- Wire local magpie translation into ui
+- Add ai sdk magpie translation engine
+- Add passive prompts and batch translation
+
+### Changed
+
+- Normalize registry urls in bun.lock
+- Unify vm translation patches and guard races
+- Inline coordinator leases and trim translator api
+- Harden flusher content version and registry gc
+- Pack flusher batches in linear byte time
+- Align input groups, stats row, and masonry list
+- Share token dialogs, sidebar hook, and channel panes
+- Unify post dialogs, previews, and media tiles
+- Share entity fields, icon badges, and confirm dialogs
+- Simplify media proxy, previews, and parsers
+- Trim translation, user, and secret repos
+- Batch ingest push writes and return updated item
+- Inline member tags and simplify token updates
+- Batch entity updates and unify group copy
+- Combine settings reads and batch readback
+- Share worker route bodies and json helpers
+- Unify zero-dep shared validation helpers
+- Lazy load route views to split ui bundle
+- Memoize watchlist rows and isolate clock ticks
+- Dedupe channel pages and reuse tags context
+- Query ingest graph with single left join
+- Batch dashboard queries into one d1 call
+- Prune dead deps, exports, and wrappers
+- Sync agents contracts and cf version
+- Add local magpie translation plan
+
+### Fixed
+
+- Write wal tombstones when stale removal fails
+- Persist superseded wal ids for root recovery
+- Preserve independent wal roots across tabs
+- Preserve full wal chains during recovery
+- Unify stale wal cleanup and chain recovery
+- Keep server snapshots monotonic and quote deps
+- Enforce flusher single-flight and wal safety
+- Map member fk errors to 404 instead of 409
+- Guard stale acks, route errors, and unmount
+- Harden flusher conflicts, keepalive, and leases
+- Make member tags and secret updates atomic
+- Tighten unknown-key checks, author fallback, and proxy cleanup
+- Align merged quote_only mutationId with vm
+- Stop delayed scroll resets on top-zero articles
+- Omit false required prop on entity name field
+- Remove duplicate sidebar toggle and align css
+- Map invalid tags to 400 in member patch
+- Unify feedback notices with basalt toast
+- Clarify magpie browser gateway key error
+
+### Removed
+
+- Remove legacy cloud ai and translation
+
 ## v2.8.27
 
 ### Added
