@@ -81,4 +81,27 @@ export {
 	parseTokenScopes,
 	WATCHLIST_TOKEN_SCOPES,
 } from "./tokens.js";
+export type {
+	ItemTranslationWriteInput,
+	ItemTranslationWriteResult,
+	NormalizedTranslationWriteItem,
+	ParsedSettingsPatch,
+	SettingsAiPrompts,
+	SettingsDto,
+	SettingsPatchInput,
+	SettingsPatchResult,
+	TranslationWriteMode,
+	ValidationResult,
+} from "./translations.js";
+export {
+	normalizeTranslationWriteItem,
+	parseSettingsPatch,
+	parseTranslationWriteBatch,
+	SETTINGS_PROMPT_MAX,
+	TRANSLATION_MUTATION_ID_MAX,
+	TRANSLATION_SUMMARY_MAX,
+	TRANSLATION_TEXT_MAX,
+	TRANSLATION_WRITE_MAX,
+	TRANSLATIONS_BODY_MAX_BYTES,
+} from "./translations.js";
 export { XRAY_VERSION } from "./version.js";

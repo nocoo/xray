@@ -23,6 +23,9 @@ export type ItemRow = {
 	quoted_translated_text?: string | null;
 	summary_text: string | null;
 	translation_error: string | null;
+	content_version?: number;
+	translation_version?: number;
+	last_translation_mutation_id?: string | null;
 	preview_json?: string | null;
 };
 
@@ -105,6 +108,8 @@ function toItemDto(row: ItemRow): ItemDto {
 		quotedTranslatedText: row.quoted_translated_text ?? null,
 		summaryText: row.summary_text,
 		translationError: row.translation_error,
+		contentVersion: Number(row.content_version ?? 1),
+		translationVersion: Number(row.translation_version ?? 0),
 		preview: parseItemPreview(row.preview_json),
 	};
 }
@@ -243,30 +248,62 @@ export async function updateItem(
 	},
 	opts?: { watchlistId?: number },
 ): Promise<ItemDto | null> {
-	const existing = await db
-		.prepare(
-			opts?.watchlistId != null
-				? `SELECT * FROM items WHERE id = ? AND user_id = ? AND watchlist_id = ? LIMIT 1`
-				: `SELECT * FROM items WHERE id = ? AND user_id = ? LIMIT 1`,
-		)
-		.bind(...(opts?.watchlistId != null ? [itemId, userId, opts.watchlistId] : [itemId, userId]))
-		.first<ItemRow>();
-	if (!existing) return null;
+	const setClauses: string[] = [];
+	const params: unknown[] = [];
 
-	const title = input.title !== undefined ? input.title?.trim() || null : existing.title;
-	const text = input.text !== undefined ? input.text.trim() : existing.text;
-	const authorUsername =
-		input.authorUsername !== undefined
-			? input.authorUsername?.trim() || null
-			: existing.author_username;
+	if (input.title !== undefined) {
+		setClauses.push("title = ?");
+		params.push(input.title?.trim() || null);
+	}
+	if (input.authorUsername !== undefined) {
+		setClauses.push("author_username = ?");
+		params.push(input.authorUsername?.trim() || null);
+	}
+	if (input.text !== undefined) {
+		const nextText = input.text.trim();
+		const now = Date.now();
+		// Compare against the live column value inside SQL so concurrent PATCHes cannot clobber edits.
+		setClauses.push(
+			"content_version = CASE WHEN text <> ? THEN content_version + 1 ELSE content_version END",
+			"translated_text = CASE WHEN text <> ? THEN NULL ELSE translated_text END",
+			"quoted_translated_text = CASE WHEN text <> ? THEN NULL ELSE quoted_translated_text END",
+			"summary_text = CASE WHEN text <> ? THEN NULL ELSE summary_text END",
+			"ai_status = CASE WHEN text <> ? THEN 'not_requested' ELSE ai_status END",
+			"ai_status_updated_at_ms = CASE WHEN text <> ? THEN ? ELSE ai_status_updated_at_ms END",
+			"translation_error = CASE WHEN text <> ? THEN NULL ELSE translation_error END",
+			"last_translation_mutation_id = CASE WHEN text <> ? THEN NULL ELSE last_translation_mutation_id END",
+			"text = ?",
+		);
+		params.push(
+			nextText,
+			nextText,
+			nextText,
+			nextText,
+			nextText,
+			nextText,
+			now,
+			nextText,
+			nextText,
+			nextText,
+		);
+	}
 
-	await db
-		.prepare(
-			`UPDATE items SET title = ?, text = ?, author_username = ?
-       WHERE id = ? AND user_id = ?`,
-		)
-		.bind(title, text, authorUsername, itemId, userId)
+	if (setClauses.length === 0) {
+		return getItem(db, userId, itemId, opts);
+	}
+
+	const where =
+		opts?.watchlistId != null
+			? "id = ? AND user_id = ? AND watchlist_id = ?"
+			: "id = ? AND user_id = ?";
+	const whereParams =
+		opts?.watchlistId != null ? [itemId, userId, opts.watchlistId] : [itemId, userId];
+
+	const res = await db
+		.prepare(`UPDATE items SET ${setClauses.join(", ")} WHERE ${where}`)
+		.bind(...params, ...whereParams)
 		.run();
+	if ((res.meta.changes ?? 0) === 0) return null;
 
 	return getItem(db, userId, itemId, opts);
 }

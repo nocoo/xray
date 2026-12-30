@@ -44,6 +44,8 @@ export type ItemDto = {
 	quotedTranslatedText?: string | null;
 	summaryText: string | null;
 	translationError: string | null;
+	contentVersion: number;
+	translationVersion: number;
 	preview?: ItemPreview | null;
 };
 

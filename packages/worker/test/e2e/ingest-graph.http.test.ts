@@ -123,6 +123,8 @@ describe("GET /api/v1/ingest/graph", () => {
 			["POST", "/api/push-tokens"],
 			["GET", "/api/groups"],
 			["GET", "/api/settings"],
+			["PATCH", "/api/settings"],
+			["PUT", `/api/watchlists/${wl.id}/translations`],
 			["GET", "/"],
 		] as const) {
 			expect(

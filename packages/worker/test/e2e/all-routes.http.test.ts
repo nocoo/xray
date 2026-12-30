@@ -360,17 +360,127 @@ describe("L2 real HTTP — all API routes", () => {
 		{
 			const { status, body } = await jsonFetch("/api/settings");
 			expect(status).toBe(200);
-			expect(dataOf<{ ingest: { windowHours: number } }>(body).ingest.windowHours).toBeGreaterThan(
-				0,
-			);
+			const s = dataOf<{
+				ingest: { windowHours: number };
+				ai: { translationPrompt: string | null; summaryPrompt: string | null };
+			}>(body);
+			expect(s.ingest.windowHours).toBeGreaterThan(0);
+			expect("translationPrompt" in s.ai).toBe(true);
 		}
 		{
 			const { status, body } = await jsonFetch("/api/settings", {
 				method: "PATCH",
-				body: JSON.stringify({ ingest: { windowHours: 36 } }),
+				body: JSON.stringify({
+					ingest: { windowHours: 36 },
+					ai: { translationPrompt: "Translate cleanly", summaryPrompt: "One sentence" },
+				}),
 			});
 			expect(status).toBe(200);
-			expect(dataOf<{ ingest: { windowHours: number } }>(body).ingest.windowHours).toBe(36);
+			expect(dataOf(body)).toEqual({
+				ingest: { windowHours: 36 },
+				ai: { translationPrompt: "Translate cleanly", summaryPrompt: "One sentence" },
+			});
+		}
+		{
+			const { status, body } = await jsonFetch("/api/settings", {
+				method: "PATCH",
+				body: JSON.stringify({ ai: { summaryPrompt: null } }),
+			});
+			expect(status).toBe(200);
+			expect(dataOf(body)).toEqual({
+				ingest: { windowHours: 36 },
+				ai: { translationPrompt: "Translate cleanly", summaryPrompt: null },
+			});
+		}
+		{
+			const wl = await createWatchlist(`l2-tr-write-${Date.now()}`);
+			const tok = await mintToken(`l2-tr-tok-${wl.id}`);
+			const extId = `l2-tr-item-${Date.now()}`;
+			const pushRes = await fetch(`${BASE}/api/v1/ingest/push`, {
+				method: "POST",
+				headers: ingestHeaders(tok.token),
+				body: JSON.stringify({
+					watchlist_id: wl.id,
+					items: [
+						{
+							source_type: "custom",
+							external_id: extId,
+							created_at: new Date().toISOString().replace(/\.\d{3}Z$/, ".000Z"),
+							body: { kind: "custom", text: "Hello batch write" },
+						},
+					],
+				}),
+			});
+			expect(pushRes.status).toBe(200);
+			const itemsRes = await jsonFetch(`/api/watchlists/${wl.id}/items`);
+			const item = dataOf<{
+				items: Array<{
+					id: number;
+					externalId: string;
+					contentVersion: number;
+					translationVersion: number;
+				}>;
+			}>(itemsRes.body).items.find((i) => i.externalId === extId);
+			expect(item).toBeTruthy();
+			if (!item) throw new Error("missing item");
+			expect(item.contentVersion).toBe(1);
+			expect(item.translationVersion).toBe(0);
+
+			const initBody = JSON.stringify({
+				items: [
+					{
+						id: item.id,
+						mutationId: `m-init-${wl.id}`,
+						mode: "initial",
+						contentVersion: 1,
+						baseTranslationVersion: 0,
+						translatedText: "批量写入译文",
+					},
+				],
+			});
+			const put1 = await jsonFetch(`/api/watchlists/${wl.id}/translations`, {
+				method: "PUT",
+				body: initBody,
+			});
+			expect(put1.status).toBe(200);
+			expect(dataOf(put1.body)).toEqual({
+				updated: [{ id: item.id, translationVersion: 1 }],
+				rejectedIds: [],
+			});
+			// Idempotent retry
+			const putRetry = await jsonFetch(`/api/watchlists/${wl.id}/translations`, {
+				method: "PUT",
+				body: initBody,
+			});
+			expect(putRetry.status).toBe(200);
+			expect(dataOf(putRetry.body)).toEqual({
+				updated: [{ id: item.id, translationVersion: 1 }],
+				rejectedIds: [],
+			});
+			// Force overwrite
+			const putForce = await jsonFetch(`/api/watchlists/${wl.id}/translations`, {
+				method: "PUT",
+				body: JSON.stringify({
+					items: [
+						{
+							id: item.id,
+							mutationId: `m-force-${wl.id}`,
+							mode: "force",
+							contentVersion: 1,
+							baseTranslationVersion: 1,
+							translatedText: "重译覆盖",
+						},
+					],
+				}),
+			});
+			expect(putForce.status).toBe(200);
+			expect(dataOf(putForce.body)).toEqual({
+				updated: [{ id: item.id, translationVersion: 2 }],
+				rejectedIds: [],
+			});
+
+			await jsonFetch(`/api/push-tokens/${tok.id}`, { method: "DELETE" });
+			await jsonFetch(`/api/watchlists/${wl.id}`, { method: "DELETE" });
 		}
 		{
 			const { status, body } = await jsonFetch("/api/dashboard");

@@ -63,9 +63,10 @@ describe("api modules hit real client", () => {
 			name: null,
 			image: null,
 			ingest: { windowHours: 24 },
+			ai: { translationPrompt: null, summaryPrompt: null },
 		});
 		await settings.fetchSettings();
-		await settings.patchSettings(12);
+		await settings.patchSettings({ ingest: { windowHours: 12 } });
 
 		okData({
 			watchlistCount: 0,

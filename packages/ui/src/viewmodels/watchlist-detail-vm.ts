@@ -313,9 +313,12 @@ export function itemToTweet(item: TimelineItem): Tweet | null {
 		mediaFromIncludes(effectiveTweet?.attachments?.media_keys, includesMedia) ??
 		mediaFromIncludes(t?.attachments?.media_keys, includesMedia);
 
+	const authoritativeText =
+		item.contentVersion > 1 ? item.text : tweetFullText(effectiveTweet) || item.text;
+
 	return {
 		id: effectiveId,
-		text: tweetFullText(effectiveTweet) || item.text,
+		text: authoritativeText,
 		author: effectiveAuthor,
 		// Relative UI time = now − post time (payload tweet.created_at / createdAtMs).
 		created_at: postCreatedAtIso(item, effectiveTweet?.created_at ?? t?.created_at),

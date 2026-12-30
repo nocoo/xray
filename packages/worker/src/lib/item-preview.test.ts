@@ -35,6 +35,8 @@ function makeXItem(overrides: Partial<ItemDto> = {}): ItemDto {
 		translatedText: null,
 		summaryText: null,
 		translationError: null,
+		contentVersion: 1,
+		translationVersion: 0,
 		...overrides,
 	};
 }

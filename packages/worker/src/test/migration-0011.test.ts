@@ -91,6 +91,30 @@ describe("0011_drop_ai_configs upgrade migration", () => {
 			.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ai_configs'")
 			.first<{ name: string }>();
 		expect(table).toBeNull();
+
+		// Applying 0012 after 0011 adds default version columns cleanly to existing rows.
+		await db.exec(`
+      INSERT INTO watchlists (id, user_id, name, created_at_ms) VALUES (1, 'u1', 'WL', 1);
+      INSERT INTO items (id, user_id, watchlist_id, source_type, external_id, text, created_at_ms, ingested_at_ms, payload_json)
+      VALUES (1, 'u1', 1, 'custom', 'ext-1', 'hello', 1, 1, '{}');
+    `);
+		await db.exec(
+			readFileSync(join(MIGRATIONS_DIR, "0012_item_translation_versions.sql"), "utf-8"),
+		);
+		const migratedItem = await db
+			.prepare(
+				"SELECT content_version, translation_version, last_translation_mutation_id FROM items WHERE id = 1",
+			)
+			.first<{
+				content_version: number;
+				translation_version: number;
+				last_translation_mutation_id: string | null;
+			}>();
+		expect(migratedItem).toEqual({
+			content_version: 1,
+			translation_version: 0,
+			last_translation_mutation_id: null,
+		});
 	});
 
 	test("local applyMigrations rolls back failed DDL migration atomically in Miniflare and succeeds on retry", async () => {

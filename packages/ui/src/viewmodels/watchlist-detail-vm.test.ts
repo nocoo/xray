@@ -51,6 +51,8 @@ const item: TimelineItem = {
 	translatedText: null,
 	summaryText: null,
 	translationError: null,
+	contentVersion: 1,
+	translationVersion: 0,
 };
 
 describe("watchlist-detail pure helpers", () => {
@@ -1174,4 +1176,17 @@ test("itemToTweet unwraps retweets from includes and marks missing referenced tw
 	expect(missingQuote?.quoted_tweet).toBeUndefined();
 	expect(missingQuote?.referenced_id).toBe("2137911523716825435");
 	expect(missingQuote?.referenced_relation).toBe("quoted");
+
+	// Edited X items (contentVersion > 1) use authoritative item.text over raw payload text.
+	const editedX = itemToTweet({
+		...item,
+		text: "Authoritative edited body",
+		contentVersion: 2,
+		payload: {
+			body: {
+				tweet: { id: "t1", text: "Stale payload body", note_tweet: { text: "Stale note body" } },
+			},
+		},
+	});
+	expect(editedX?.text).toBe("Authoritative edited body");
 });

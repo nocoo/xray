@@ -54,6 +54,22 @@ describe("L2 tenant isolation (real HTTP, dual actor)", () => {
 			],
 			["GET", `/api/watchlists/${wlA.id}/items`, undefined],
 			["GET", `/api/watchlists/${wlA.id}/ingest-logs`, undefined],
+			[
+				"PUT",
+				`/api/watchlists/${wlA.id}/translations`,
+				JSON.stringify({
+					items: [
+						{
+							id: 1,
+							mutationId: "m-cross",
+							mode: "force",
+							contentVersion: 1,
+							baseTranslationVersion: 0,
+							translatedText: "hijack",
+						},
+					],
+				}),
+			],
 		] as const) {
 			const res = await jsonFetch(path, {
 				method,
@@ -148,6 +164,27 @@ describe("L2 tenant isolation (real HTTP, dual actor)", () => {
 				})
 			).status,
 		).toBe(404);
+
+		// B cannot write translations for A's item even through B's own watchlist
+		const wlBCheck = await createWatchlistAs("b", `iso-b-tr-${Date.now()}`);
+		const crossWrite = await jsonFetch(`/api/watchlists/${wlBCheck.id}/translations`, {
+			method: "PUT",
+			headers: actorHeaders("b"),
+			body: JSON.stringify({
+				items: [
+					{
+						id: itemId,
+						mutationId: "m-cross-item",
+						mode: "force",
+						contentVersion: 1,
+						baseTranslationVersion: 0,
+						translatedText: "cross-tenant overwrite",
+					},
+				],
+			}),
+		});
+		expect(crossWrite.status).toBe(200);
+		expect(dataOf(crossWrite.body)).toEqual({ updated: [], rejectedIds: [itemId] });
 
 		// B cannot revoke A's token
 		expect(
