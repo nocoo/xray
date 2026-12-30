@@ -1,7 +1,7 @@
 import { parseQueryTokenInput } from "@xray/shared";
 import type { Context } from "hono";
 
-import { jsonErr, jsonOk, parseIdParam, requireUser } from "../lib/http.js";
+import { jsonErr, jsonOk, parseIdParam, readJson, requireUser } from "../lib/http.js";
 import { mintPushToken } from "../lib/push-token-crypto.js";
 import { createQueryToken, revokeQueryToken, updateQueryToken } from "../repos/tokens.js";
 import type { AppEnv } from "../types.js";
@@ -10,7 +10,7 @@ export async function createQueryTokenRoute(c: Context<AppEnv>) {
 	c.header("Cache-Control", "no-store");
 	const user = requireUser(c);
 	if (user instanceof Response) return user;
-	const input = parseQueryTokenInput(await c.req.json().catch(() => null));
+	const input = parseQueryTokenInput(await readJson(c));
 	if (!input.ok) return jsonErr(c, input.error, 400);
 	const minted = await mintPushToken();
 	const token = await createQueryToken(c.env.DB, user.id, input.value, minted);
@@ -23,7 +23,7 @@ export async function patchQueryTokenRoute(c: Context<AppEnv>) {
 	if (user instanceof Response) return user;
 	const id = parseIdParam(c.req.param("id"));
 	if (!id) return jsonErr(c, "invalid id", 400);
-	const input = parseQueryTokenInput(await c.req.json().catch(() => null));
+	const input = parseQueryTokenInput(await readJson(c));
 	if (!input.ok) return jsonErr(c, input.error, 400);
 	if (!(await updateQueryToken(c.env.DB, user.id, id, input.value)))
 		return jsonErr(c, "Token or selected sources not found", 404);

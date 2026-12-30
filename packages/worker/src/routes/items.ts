@@ -10,12 +10,13 @@ import type { AppEnv } from "../types.js";
 const DAY_MS = 86_400_000;
 const MAX_DAYS = 365;
 
-export async function listItemsRoute(c: Context<AppEnv>) {
-	const user = requireUser(c);
-	if (user instanceof Response) return user;
-	const id = parseIdParam(c.req.param("id"));
-	if (!id) return jsonErr(c, "invalid id", 400);
-	const wl = await getWatchlist(c.env.DB, user.id, id);
+export async function handleListWatchlistItems(
+	c: Context<AppEnv>,
+	userId: string,
+	watchlistId: number,
+	onSuccess?: () => Promise<void>,
+) {
+	const wl = await getWatchlist(c.env.DB, userId, watchlistId);
 	if (!wl) return jsonErr(c, "Not found", 404);
 	const limit = Number(c.req.query("limit") ?? "50");
 	const cursor = c.req.query("cursor") || null;
@@ -31,17 +32,26 @@ export async function listItemsRoute(c: Context<AppEnv>) {
 		sinceMs = presentationTime(c.env) - days * DAY_MS;
 	}
 	try {
-		const data = await listItems(c.env.DB, user.id, id, {
+		const data = await listItems(c.env.DB, userId, watchlistId, {
 			limit: Number.isFinite(limit) ? limit : 50,
 			cursor,
 			sourceType,
 			sinceMs,
 		});
+		if (onSuccess) await onSuccess();
 		return jsonOk(c, data);
 	} catch (e) {
 		if (e instanceof ItemCursorError) return jsonErr(c, e.message, 400);
 		throw e;
 	}
+}
+
+export async function listItemsRoute(c: Context<AppEnv>) {
+	const user = requireUser(c);
+	if (user instanceof Response) return user;
+	const id = parseIdParam(c.req.param("id"));
+	if (!id) return jsonErr(c, "invalid id", 400);
+	return handleListWatchlistItems(c, user.id, id);
 }
 
 export async function deleteItemRoute(c: Context<AppEnv>) {

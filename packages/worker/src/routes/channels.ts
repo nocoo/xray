@@ -1,5 +1,8 @@
 import {
 	CHANNEL_TOKEN_SCOPES,
+	findUnknownKey,
+	isRecord,
+	isSafePositiveInt,
 	parseArticleInput,
 	parseArticlePageQuery,
 	parseTokenLabel,
@@ -12,7 +15,9 @@ import {
 	jsonOk,
 	parseChannelBody,
 	parseIdParam,
-	readBoundedBody,
+	readBoundedJson,
+	readJson,
+	readJsonObject,
 	requireUser,
 } from "../lib/http.js";
 import { mintPushToken } from "../lib/push-token-crypto.js";
@@ -37,7 +42,30 @@ import {
 } from "../repos/tokens.js";
 import type { AppEnv } from "../types.js";
 
-const parseKeyLabel = parseTokenLabel;
+const ARTICLE_PATCH_FIELDS = ["title", "report_date", "markdown", "summary", "author"] as const;
+const MAX_ARTICLE_BODY_BYTES = 1_048_576;
+
+export async function handlePatchChannelArticle(
+	c: Context<AppEnv>,
+	userId: string,
+	channelId: number,
+	articleId: number,
+	onSuccess?: () => Promise<void>,
+) {
+	const body = await readBoundedJson(c, MAX_ARTICLE_BODY_BYTES, "invalid JSON");
+	if (!body.ok) return jsonErr(c, body.error, body.status);
+	if (!isRecord(body.value) || findUnknownKey(body.value, ARTICLE_PATCH_FIELDS)) {
+		return jsonErr(c, "invalid article fields", 400);
+	}
+	const existing = await getChannelArticle(c.env.DB, userId, channelId, articleId);
+	if (!existing) return jsonErr(c, "Not found", 404);
+	const parsed = parseArticleInput({ ...body.value, external_id: existing.externalId });
+	if (!parsed.ok) return jsonErr(c, parsed.error, parsed.status);
+	const updated = await updateChannelArticle(c.env.DB, userId, channelId, articleId, parsed.value);
+	if (!updated) return jsonErr(c, "Not found", 404);
+	if (onSuccess) await onSuccess();
+	return jsonOk(c, updated);
+}
 
 export async function listChannelsRoute(c: Context<AppEnv>) {
 	const user = requireUser(c);
@@ -48,7 +76,7 @@ export async function listChannelsRoute(c: Context<AppEnv>) {
 export async function createChannelRoute(c: Context<AppEnv>) {
 	const user = requireUser(c);
 	if (user instanceof Response) return user;
-	const parsed = parseChannelBody(await c.req.json().catch(() => null), "create");
+	const parsed = parseChannelBody(await readJson(c), "create");
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
 	return jsonOk(
 		c,
@@ -72,18 +100,16 @@ export async function deleteChannelRoute(c: Context<AppEnv>) {
 export async function orderChannelsRoute(c: Context<AppEnv>) {
 	const user = requireUser(c);
 	if (user instanceof Response) return user;
-	const raw = await c.req.json().catch(() => null);
+	const raw = await readJsonObject(c);
 	if (
 		!raw ||
-		typeof raw !== "object" ||
-		Array.isArray(raw) ||
-		Object.keys(raw).some((key) => key !== "ids") ||
+		findUnknownKey(raw, ["ids"]) ||
 		!Array.isArray(raw.ids) ||
-		raw.ids.some((id: unknown) => typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) ||
+		raw.ids.some((id: unknown) => !isSafePositiveInt(id)) ||
 		new Set(raw.ids).size !== raw.ids.length
 	)
 		return jsonErr(c, "ids must be unique positive integers", 400);
-	const channels = await orderChannels(c.env.DB, user.id, raw.ids);
+	const channels = await orderChannels(c.env.DB, user.id, raw.ids as number[]);
 	if (!channels) return jsonErr(c, "ids must contain every channel exactly once", 400);
 	return jsonOk(c, channels);
 }
@@ -93,7 +119,7 @@ export async function patchChannelRoute(c: Context<AppEnv>) {
 	if (user instanceof Response) return user;
 	const id = parseIdParam(c.req.param("id"));
 	if (!id) return jsonErr(c, "invalid id", 400);
-	const parsed = parseChannelBody(await c.req.json().catch(() => null), "patch");
+	const parsed = parseChannelBody(await readJson(c), "patch");
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
 	const data = await updateChannel(c.env.DB, user.id, id, parsed.value);
 	if (!data) return jsonErr(c, "Not found", 404);
@@ -105,15 +131,7 @@ export async function listChannelArticlesRoute(c: Context<AppEnv>) {
 	if (user instanceof Response) return user;
 	const id = parseIdParam(c.req.param("id"));
 	if (!id) return jsonErr(c, "invalid id", 400);
-	const q = c.req.query();
-	const parsed = parseArticlePageQuery({
-		date_from: q.date_from,
-		date_to: q.date_to,
-		q: q.q,
-		tag_ids: q.tag_ids,
-		before: q.before,
-		limit: q.limit,
-	});
+	const parsed = parseArticlePageQuery(c.req.query());
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
 	if (!(await channelExists(c.env.DB, user.id, id))) return jsonErr(c, "Not found", 404);
 	const page = await listChannelArticles(c.env.DB, user.id, id, parsed.value);
@@ -147,8 +165,8 @@ export async function createChannelKeyRoute(c: Context<AppEnv>) {
 	const id = parseIdParam(c.req.param("id"));
 	if (!id) return jsonErr(c, "invalid id", 400);
 	if (!(await channelExists(c.env.DB, user.id, id))) return jsonErr(c, "Not found", 404);
-	const raw = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
-	const parsed = parseKeyLabel(raw);
+	const raw = await readJsonObject(c);
+	const parsed = parseTokenLabel(raw);
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
 	const parsedScopes = parseTokenScopes(raw?.scopes, CHANNEL_TOKEN_SCOPES, { optional: true });
 	if (!parsedScopes.ok) return jsonErr(c, parsedScopes.error, 400);
@@ -171,7 +189,6 @@ export async function revokeChannelKeyRoute(c: Context<AppEnv>) {
 	const id = parseIdParam(c.req.param("id"));
 	const keyId = parseIdParam(c.req.param("keyId"));
 	if (!id || !keyId) return jsonErr(c, "invalid id", 400);
-	if (!(await channelExists(c.env.DB, user.id, id))) return jsonErr(c, "Not found", 404);
 	const ok = await revokeChannelKey(c.env.DB, user.id, id, keyId);
 	if (!ok) return jsonErr(c, "Not found", 404);
 	return jsonOk(c, { revoked: true });
@@ -184,7 +201,7 @@ export async function patchChannelKeyRoute(c: Context<AppEnv>) {
 	const keyId = parseIdParam(c.req.param("keyId"));
 	if (!id || !keyId) return jsonErr(c, "invalid id", 400);
 	if (!(await channelExists(c.env.DB, user.id, id))) return jsonErr(c, "Not found", 404);
-	const raw = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+	const raw = await readJsonObject(c);
 	const parsed = parseTokenLabel(raw);
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
 	const parsedScopes = parseTokenScopes(raw?.scopes, CHANNEL_TOKEN_SCOPES, { optional: true });
@@ -207,29 +224,7 @@ export async function patchChannelArticleRoute(c: Context<AppEnv>) {
 	const id = parseIdParam(c.req.param("id"));
 	const articleId = parseIdParam(c.req.param("articleId"));
 	if (!id || !articleId) return jsonErr(c, "invalid id", 400);
-	const body = await readBoundedBody(c, 1_048_576);
-	if (!body.ok) return jsonErr(c, body.error, body.status);
-	let raw: unknown;
-	try {
-		raw = JSON.parse(body.text);
-	} catch {
-		return jsonErr(c, "invalid JSON", 400);
-	}
-	if (
-		!raw ||
-		typeof raw !== "object" ||
-		Array.isArray(raw) ||
-		Object.keys(raw).some(
-			(k) => !["title", "report_date", "markdown", "summary", "author"].includes(k),
-		)
-	)
-		return jsonErr(c, "invalid article fields", 400);
-	const existing = await getChannelArticle(c.env.DB, user.id, id, articleId);
-	if (!existing) return jsonErr(c, "Not found", 404);
-	const parsed = parseArticleInput({ ...raw, external_id: existing.externalId });
-	if (!parsed.ok) return jsonErr(c, parsed.error, parsed.status);
-	const updated = await updateChannelArticle(c.env.DB, user.id, id, articleId, parsed.value);
-	return updated ? jsonOk(c, updated) : jsonErr(c, "Not found", 404);
+	return handlePatchChannelArticle(c, user.id, id, articleId);
 }
 
 export async function deleteChannelArticleRoute(c: Context<AppEnv>) {

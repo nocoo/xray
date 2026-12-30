@@ -1,6 +1,14 @@
+import { findUnknownKey, isSafePositiveInt } from "@xray/shared";
 import type { Context } from "hono";
 
-import { jsonErr, jsonOk, parseIdParam, parseTagBody, requireUser } from "../lib/http.js";
+import {
+	jsonErr,
+	jsonOk,
+	parseIdParam,
+	parseTagBody,
+	readJsonObject,
+	requireUser,
+} from "../lib/http.js";
 import { deleteTag, renameTag, replaceChannelTags } from "../repos/tags.js";
 import type { AppEnv } from "../types.js";
 
@@ -9,14 +17,8 @@ export async function patchTagRoute(c: Context<AppEnv>) {
 	if (user instanceof Response) return user;
 	const id = parseIdParam(c.req.param("id"));
 	if (!id) return jsonErr(c, "invalid id", 400);
-	const raw = await c.req.json().catch(() => null);
-	if (
-		!raw ||
-		typeof raw !== "object" ||
-		Array.isArray(raw) ||
-		Object.keys(raw).some((k) => k !== "name")
-	)
-		return jsonErr(c, "only name is allowed", 400);
+	const raw = await readJsonObject(c);
+	if (!raw || findUnknownKey(raw, ["name"])) return jsonErr(c, "only name is allowed", 400);
 	const parsed = parseTagBody(raw);
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
 	try {
@@ -45,20 +47,16 @@ export async function putChannelTagsRoute(c: Context<AppEnv>) {
 	const keyParam = c.req.param("keyId");
 	const keyId = keyParam === undefined ? undefined : parseIdParam(keyParam);
 	if (!id || keyId === null) return jsonErr(c, "invalid id", 400);
-	const raw = await c.req.json().catch(() => null);
+	const raw = await readJsonObject(c);
 	if (
 		!raw ||
-		typeof raw !== "object" ||
-		Array.isArray(raw) ||
-		Object.keys(raw).some((k) => k !== "tagIds") ||
+		findUnknownKey(raw, ["tagIds"]) ||
 		!Array.isArray(raw.tagIds) ||
 		raw.tagIds.length > 20 ||
-		raw.tagIds.some(
-			(id: unknown) => typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0,
-		) ||
+		raw.tagIds.some((tagId: unknown) => !isSafePositiveInt(tagId)) ||
 		new Set(raw.tagIds).size !== raw.tagIds.length
 	)
 		return jsonErr(c, "tagIds must be at most 20 unique positive integers", 400);
-	const tags = await replaceChannelTags(c.env.DB, user.id, id, raw.tagIds, keyId);
+	const tags = await replaceChannelTags(c.env.DB, user.id, id, raw.tagIds as number[], keyId);
 	return tags ? jsonOk(c, tags) : jsonErr(c, "invalid parent or tag ids", 400);
 }

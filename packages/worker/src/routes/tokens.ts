@@ -1,7 +1,7 @@
 import { parseTokenLabel, parseTokenScopes, WATCHLIST_TOKEN_SCOPES } from "@xray/shared";
 import type { Context } from "hono";
 
-import { jsonErr, jsonOk, parseIdParam, requireUser } from "../lib/http.js";
+import { jsonErr, jsonOk, parseIdParam, readJsonObject, requireUser } from "../lib/http.js";
 import { mintPushToken } from "../lib/push-token-crypto.js";
 import {
 	createPushToken,
@@ -30,7 +30,7 @@ export async function patchTokenRoute(c: Context<AppEnv>) {
 	if (user instanceof Response) return user;
 	const id = parseIdParam(c.req.param("id"));
 	if (!id) return jsonErr(c, "invalid id", 400);
-	const raw = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+	const raw = await readJsonObject(c);
 	const parsed = parseTokenLabel(raw);
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
 	const parsedScopes = parseTokenScopes(raw?.scopes, WATCHLIST_TOKEN_SCOPES, { optional: true });
@@ -47,10 +47,7 @@ export async function createTokenRoute(c: Context<AppEnv>) {
 	if (!ct.includes("application/json")) {
 		return jsonErr(c, "Content-Type must be application/json", 400);
 	}
-	const body = (await c.req.json().catch(() => null)) as {
-		label?: unknown;
-		scopes?: unknown;
-	} | null;
+	const body = await readJsonObject(c);
 	if (!body || typeof body.label !== "string" || !body.label.trim()) {
 		return jsonErr(c, "label required", 400);
 	}

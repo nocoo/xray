@@ -1,4 +1,4 @@
-import { isSourceType } from "@xray/shared";
+import { isSafePositiveInt, isSourceType } from "@xray/shared";
 import type { Context } from "hono";
 
 import {
@@ -7,6 +7,8 @@ import {
 	parseGroupBody,
 	parseIdParam,
 	parseMemberCreateBody,
+	readJson,
+	readJsonObject,
 	requireUser,
 } from "../lib/http.js";
 import { parseMemberImportText } from "../lib/twitter-export.js";
@@ -36,7 +38,7 @@ export async function listGroupsRoute(c: Context<AppEnv>) {
 export async function createGroupRoute(c: Context<AppEnv>) {
 	const user = requireUser(c);
 	if (user instanceof Response) return user;
-	const parsed = parseGroupBody(await c.req.json().catch(() => null), "create");
+	const parsed = parseGroupBody(await readJson(c), "create");
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
 	return jsonOk(
 		c,
@@ -64,7 +66,7 @@ export async function patchGroupRoute(c: Context<AppEnv>) {
 	if (user instanceof Response) return user;
 	const id = parseIdParam(c.req.param("id"));
 	if (!id) return jsonErr(c, "invalid id", 400);
-	const parsed = parseGroupBody(await c.req.json().catch(() => null), "patch");
+	const parsed = parseGroupBody(await readJson(c), "patch");
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
 	const data = await updateGroup(c.env.DB, user.id, id, parsed.value);
 	if (!data) return jsonErr(c, "Not found", 404);
@@ -98,7 +100,7 @@ export async function addGroupMemberRoute(c: Context<AppEnv>) {
 	if (!id) return jsonErr(c, "invalid id", 400);
 	const g = await getGroup(c.env.DB, user.id, id);
 	if (!g) return jsonErr(c, "Not found", 404);
-	const parsed = parseMemberCreateBody(await c.req.json().catch(() => null));
+	const parsed = parseMemberCreateBody(await readJson(c));
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
 	if (!isSourceType(parsed.value.sourceType)) {
 		return jsonErr(c, "sourceType and handle required", 400);
@@ -138,11 +140,9 @@ export async function bulkImportGroupMembersRoute(c: Context<AppEnv>) {
 	if (user instanceof Response) return user;
 	const id = parseIdParam(c.req.param("id"));
 	if (!id) return jsonErr(c, "invalid id", 400);
-	const raw = await c.req.json().catch(() => null);
-	if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-		return jsonErr(c, "invalid body", 400);
-	}
-	const text = (raw as { text?: unknown }).text;
+	const raw = await readJsonObject(c);
+	if (!raw) return jsonErr(c, "invalid body", 400);
+	const text = raw.text;
 	if (typeof text !== "string" || !text.trim()) {
 		return jsonErr(c, "text required (export file contents or one handle per line)", 400);
 	}
@@ -178,11 +178,8 @@ export async function copyGroupToWatchlistRoute(c: Context<AppEnv>) {
 	if (user instanceof Response) return user;
 	const id = parseIdParam(c.req.param("id"));
 	if (!id) return jsonErr(c, "invalid id", 400);
-	const raw = await c.req.json().catch(() => null);
-	if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-		return jsonErr(c, "invalid body", 400);
-	}
-	const body = raw as { watchlistId?: unknown; memberIds?: unknown };
+	const body = await readJsonObject(c);
+	if (!body) return jsonErr(c, "invalid body", 400);
 	const watchlistId =
 		typeof body.watchlistId === "number" && Number.isInteger(body.watchlistId)
 			? body.watchlistId
@@ -194,17 +191,14 @@ export async function copyGroupToWatchlistRoute(c: Context<AppEnv>) {
 	}
 	let memberIds: number[] | undefined;
 	if (body.memberIds !== undefined) {
-		if (
-			!Array.isArray(body.memberIds) ||
-			!body.memberIds.every((x) => typeof x === "number" && Number.isSafeInteger(x) && x > 0)
-		) {
+		if (!Array.isArray(body.memberIds) || !body.memberIds.every(isSafePositiveInt)) {
 			return jsonErr(c, "memberIds must be positive integer array", 400);
 		}
 		if (body.memberIds.length > 500) {
 			return jsonErr(c, "memberIds max 500", 400);
 		}
 		// empty array = copy none (not all)
-		memberIds = body.memberIds as number[];
+		memberIds = body.memberIds;
 	}
 	try {
 		const data = await copyGroupMembersToWatchlist(c.env.DB, user.id, id, watchlistId, {

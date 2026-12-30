@@ -9,6 +9,7 @@ import {
 	parseMemberPatchBody,
 	parseTagBody,
 	parseWatchlistBody,
+	readJson,
 	requireUser,
 } from "../lib/http.js";
 import {
@@ -32,14 +33,13 @@ import type { AppEnv } from "../types.js";
 export async function listWatchlistsRoute(c: Context<AppEnv>) {
 	const user = requireUser(c);
 	if (user instanceof Response) return user;
-	const data = await listWatchlists(c.env.DB, user.id);
-	return jsonOk(c, data);
+	return jsonOk(c, await listWatchlists(c.env.DB, user.id));
 }
 
 export async function createWatchlistRoute(c: Context<AppEnv>) {
 	const user = requireUser(c);
 	if (user instanceof Response) return user;
-	const parsed = parseWatchlistBody(await c.req.json().catch(() => null), "create");
+	const parsed = parseWatchlistBody(await readJson(c), "create");
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
 	const data = await createWatchlist(c.env.DB, user.id, {
 		name: parsed.value.name as string,
@@ -65,7 +65,7 @@ export async function patchWatchlistRoute(c: Context<AppEnv>) {
 	if (user instanceof Response) return user;
 	const id = parseIdParam(c.req.param("id"));
 	if (!id) return jsonErr(c, "invalid id", 400);
-	const parsed = parseWatchlistBody(await c.req.json().catch(() => null), "patch");
+	const parsed = parseWatchlistBody(await readJson(c), "patch");
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
 	const data = await updateWatchlist(c.env.DB, user.id, id, parsed.value);
 	if (!data) return jsonErr(c, "Not found", 404);
@@ -82,31 +82,32 @@ export async function deleteWatchlistRoute(c: Context<AppEnv>) {
 	return jsonOk(c, { deleted: true });
 }
 
-export async function listMembersRoute(c: Context<AppEnv>) {
-	const user = requireUser(c);
-	if (user instanceof Response) return user;
-	const id = parseIdParam(c.req.param("id"));
-	if (!id) return jsonErr(c, "invalid id", 400);
-	const wl = await getWatchlist(c.env.DB, user.id, id);
-	if (!wl) return jsonErr(c, "Not found", 404);
-	const data = await listMembers(c.env.DB, user.id, id);
+export async function handleListMembers(
+	c: Context<AppEnv>,
+	userId: string,
+	watchlistId: number,
+	onSuccess?: () => Promise<void>,
+) {
+	if (!(await getWatchlist(c.env.DB, userId, watchlistId))) return jsonErr(c, "Not found", 404);
+	const data = await listMembers(c.env.DB, userId, watchlistId);
+	if (onSuccess) await onSuccess();
 	return jsonOk(c, data);
 }
 
-export async function addMemberRoute(c: Context<AppEnv>) {
-	const user = requireUser(c);
-	if (user instanceof Response) return user;
-	const id = parseIdParam(c.req.param("id"));
-	if (!id) return jsonErr(c, "invalid id", 400);
-	const wl = await getWatchlist(c.env.DB, user.id, id);
-	if (!wl) return jsonErr(c, "Not found", 404);
-	const parsed = parseMemberCreateBody(await c.req.json().catch(() => null));
+export async function handleAddMember(
+	c: Context<AppEnv>,
+	userId: string,
+	watchlistId: number,
+	onSuccess?: () => Promise<void>,
+) {
+	if (!(await getWatchlist(c.env.DB, userId, watchlistId))) return jsonErr(c, "Not found", 404);
+	const parsed = parseMemberCreateBody(await readJson(c));
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
 	if (!isSourceType(parsed.value.sourceType)) {
 		return jsonErr(c, "sourceType and handle required", 400);
 	}
 	try {
-		const data = await addMember(c.env.DB, user.id, id, {
+		const data = await addMember(c.env.DB, userId, watchlistId, {
 			sourceType: parsed.value.sourceType,
 			handle: parsed.value.handle,
 			displayName: parsed.value.displayName,
@@ -114,6 +115,7 @@ export async function addMemberRoute(c: Context<AppEnv>) {
 			externalAuthorId: parsed.value.externalAuthorId,
 			tagIds: parsed.value.tagIds,
 		});
+		if (onSuccess) await onSuccess();
 		return jsonOk(c, data, 201);
 	} catch (e) {
 		if (e instanceof MemberValidationError) return jsonErr(c, e.message, 400);
@@ -122,24 +124,62 @@ export async function addMemberRoute(c: Context<AppEnv>) {
 	}
 }
 
+export async function handlePatchMember(
+	c: Context<AppEnv>,
+	userId: string,
+	watchlistId: number,
+	memberId: number,
+	onSuccess?: () => Promise<void>,
+) {
+	const parsed = parseMemberPatchBody(await readJson(c));
+	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
+	try {
+		const data = await updateMember(c.env.DB, userId, memberId, parsed.value, { watchlistId });
+		if (!data) return jsonErr(c, "Not found", 404);
+		if (onSuccess) await onSuccess();
+		return jsonOk(c, data);
+	} catch (e) {
+		if (e instanceof MemberValidationError) return jsonErr(c, e.message, 400);
+		throw e;
+	}
+}
+
+export async function handleDeleteMember(
+	c: Context<AppEnv>,
+	userId: string,
+	watchlistId: number,
+	memberId: number,
+	onSuccess?: () => Promise<void>,
+) {
+	const ok = await deleteMember(c.env.DB, userId, memberId, { watchlistId });
+	if (!ok) return jsonErr(c, "Not found", 404);
+	if (onSuccess) await onSuccess();
+	return jsonOk(c, { deleted: true });
+}
+
+export async function listMembersRoute(c: Context<AppEnv>) {
+	const user = requireUser(c);
+	if (user instanceof Response) return user;
+	const id = parseIdParam(c.req.param("id"));
+	if (!id) return jsonErr(c, "invalid id", 400);
+	return handleListMembers(c, user.id, id);
+}
+
+export async function addMemberRoute(c: Context<AppEnv>) {
+	const user = requireUser(c);
+	if (user instanceof Response) return user;
+	const id = parseIdParam(c.req.param("id"));
+	if (!id) return jsonErr(c, "invalid id", 400);
+	return handleAddMember(c, user.id, id);
+}
+
 export async function patchMemberRoute(c: Context<AppEnv>) {
 	const user = requireUser(c);
 	if (user instanceof Response) return user;
 	const wlId = parseIdParam(c.req.param("id"));
 	const memberId = parseIdParam(c.req.param("memberId"));
 	if (!wlId || !memberId) return jsonErr(c, "invalid id", 400);
-	const parsed = parseMemberPatchBody(await c.req.json().catch(() => null));
-	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
-	try {
-		const data = await updateMember(c.env.DB, user.id, memberId, parsed.value, {
-			watchlistId: wlId,
-		});
-		if (!data) return jsonErr(c, "Not found", 404);
-		return jsonOk(c, data);
-	} catch (e) {
-		if (e instanceof MemberValidationError) return jsonErr(c, e.message, 400);
-		throw e;
-	}
+	return handlePatchMember(c, user.id, wlId, memberId);
 }
 
 export async function deleteMemberRoute(c: Context<AppEnv>) {
@@ -148,9 +188,7 @@ export async function deleteMemberRoute(c: Context<AppEnv>) {
 	const wlId = parseIdParam(c.req.param("id"));
 	const memberId = parseIdParam(c.req.param("memberId"));
 	if (!wlId || !memberId) return jsonErr(c, "invalid id", 400);
-	const ok = await deleteMember(c.env.DB, user.id, memberId, { watchlistId: wlId });
-	if (!ok) return jsonErr(c, "Not found", 404);
-	return jsonOk(c, { deleted: true });
+	return handleDeleteMember(c, user.id, wlId, memberId);
 }
 
 export async function listTagsRoute(c: Context<AppEnv>) {
@@ -162,7 +200,7 @@ export async function listTagsRoute(c: Context<AppEnv>) {
 export async function createTagRoute(c: Context<AppEnv>) {
 	const user = requireUser(c);
 	if (user instanceof Response) return user;
-	const parsed = parseTagBody(await c.req.json().catch(() => null));
+	const parsed = parseTagBody(await readJson(c));
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
 	try {
 		const data = await createTag(c.env.DB, user.id, parsed.value.name, parsed.value.color);

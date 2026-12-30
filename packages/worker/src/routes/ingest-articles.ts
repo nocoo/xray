@@ -1,19 +1,31 @@
 import { parseArticleInput, parseArticlePageQuery } from "@xray/shared";
 import type { Context } from "hono";
 
-import { jsonErr, jsonOk, parseIdParam, readBoundedBody } from "../lib/http.js";
-import { requirePushToken, touchPushToken } from "../lib/push-token-auth.js";
+import { jsonErr, jsonOk, parseIdParam, readBoundedJson } from "../lib/http.js";
+import { type PushTokenAuthOk, requirePushToken, touchPushToken } from "../lib/push-token-auth.js";
 import {
 	channelExists,
 	deleteChannelArticle,
 	getChannelArticle,
 	ingestChannelArticle,
 	listChannelArticles,
-	updateChannelArticle,
 } from "../repos/channels.js";
 import type { AppEnv } from "../types.js";
+import { handlePatchChannelArticle } from "./channels.js";
 
 const MAX_BODY_BYTES = 1_048_576;
+
+async function requireChannelToken(
+	c: Context<AppEnv>,
+	scope: "articles:read" | "articles:write" | "articles:update" | "articles:delete",
+): Promise<(PushTokenAuthOk & { channelId: number }) | Response> {
+	const auth = await requirePushToken(c, scope);
+	if (auth instanceof Response) return auth;
+	if (auth.channelId == null) {
+		return c.json({ ok: false, error: "token not scoped to a channel" }, 403);
+	}
+	return auth as PushTokenAuthOk & { channelId: number };
+}
 
 /** POST /api/v1/ingest/articles — channel key (articles:write) report ingestion. */
 export async function ingestArticlesRoute(c: Context<AppEnv>) {
@@ -22,26 +34,17 @@ export async function ingestArticlesRoute(c: Context<AppEnv>) {
 		return c.json({ ok: false, error: "payload too large" }, 413);
 	}
 
-	const auth = await requirePushToken(c, "articles:write");
+	const auth = await requireChannelToken(c, "articles:write");
 	if (auth instanceof Response) return auth;
-	if (auth.channelId == null) {
-		return c.json({ ok: false, error: "token not scoped to a channel" }, 403);
+
+	if (!(await channelExists(c.env.DB, auth.user.id, auth.channelId))) {
+		return c.json({ ok: false, error: "channel not found" }, 404);
 	}
 
-	const exists = await channelExists(c.env.DB, auth.user.id, auth.channelId);
-	if (!exists) return c.json({ ok: false, error: "channel not found" }, 404);
-
-	const body = await readBoundedBody(c, MAX_BODY_BYTES);
+	const body = await readBoundedJson(c, MAX_BODY_BYTES, "invalid JSON");
 	if (!body.ok) return c.json({ ok: false, error: body.error }, body.status);
 
-	let parsedJson: unknown;
-	try {
-		parsedJson = JSON.parse(body.text);
-	} catch {
-		return c.json({ ok: false, error: "invalid JSON" }, 400);
-	}
-
-	const input = parseArticleInput(parsedJson);
+	const input = parseArticleInput(body.value);
 	if (!input.ok) return c.json({ ok: false, error: input.error }, input.status);
 
 	const result = await ingestChannelArticle(
@@ -60,12 +63,11 @@ export async function ingestArticlesRoute(c: Context<AppEnv>) {
 		(c.env.ENVIRONMENT || "").toLowerCase() === "production"
 			? "https://xray.hexly.ai"
 			: "https://xray.dev.hexly.ai";
-	const url = `${browserBase}/channels/${auth.channelId}/articles/${result.article.id}`;
 	return c.json(
 		{
 			id: result.article.id,
 			channelId: auth.channelId,
-			url,
+			url: `${browserBase}/channels/${auth.channelId}/articles/${result.article.id}`,
 			duplicate: result.status === "duplicate",
 		},
 		result.status === "created" ? 201 : 200,
@@ -74,11 +76,8 @@ export async function ingestArticlesRoute(c: Context<AppEnv>) {
 
 /** GET /api/v1/ingest/articles — channel key (articles:read) list articles in bound channel. */
 export async function ingestListArticlesRoute(c: Context<AppEnv>) {
-	const auth = await requirePushToken(c, "articles:read");
+	const auth = await requireChannelToken(c, "articles:read");
 	if (auth instanceof Response) return auth;
-	if (auth.channelId == null) {
-		return c.json({ ok: false, error: "token not scoped to a channel" }, 403);
-	}
 	if (!(await channelExists(c.env.DB, auth.user.id, auth.channelId))) {
 		return jsonErr(c, "Not found", 404);
 	}
@@ -91,11 +90,8 @@ export async function ingestListArticlesRoute(c: Context<AppEnv>) {
 
 /** GET /api/v1/ingest/articles/:articleId — channel key (articles:read) fetch one article. */
 export async function ingestGetArticleRoute(c: Context<AppEnv>) {
-	const auth = await requirePushToken(c, "articles:read");
+	const auth = await requireChannelToken(c, "articles:read");
 	if (auth instanceof Response) return auth;
-	if (auth.channelId == null) {
-		return c.json({ ok: false, error: "token not scoped to a channel" }, 403);
-	}
 	const articleId = parseIdParam(c.req.param("articleId"));
 	if (!articleId) return jsonErr(c, "invalid id", 400);
 	const data = await getChannelArticle(c.env.DB, auth.user.id, auth.channelId, articleId);
@@ -106,54 +102,19 @@ export async function ingestGetArticleRoute(c: Context<AppEnv>) {
 
 /** PATCH /api/v1/ingest/articles/:articleId — channel key (articles:update) edit an article. */
 export async function ingestPatchArticleRoute(c: Context<AppEnv>) {
-	const auth = await requirePushToken(c, "articles:update");
+	const auth = await requireChannelToken(c, "articles:update");
 	if (auth instanceof Response) return auth;
-	if (auth.channelId == null) {
-		return c.json({ ok: false, error: "token not scoped to a channel" }, 403);
-	}
 	const articleId = parseIdParam(c.req.param("articleId"));
 	if (!articleId) return jsonErr(c, "invalid id", 400);
-	const body = await readBoundedBody(c, MAX_BODY_BYTES);
-	if (!body.ok) return jsonErr(c, body.error, body.status);
-	let raw: unknown;
-	try {
-		raw = JSON.parse(body.text);
-	} catch {
-		return jsonErr(c, "invalid JSON", 400);
-	}
-	if (
-		!raw ||
-		typeof raw !== "object" ||
-		Array.isArray(raw) ||
-		Object.keys(raw).some(
-			(k) => !["title", "report_date", "markdown", "summary", "author"].includes(k),
-		)
-	) {
-		return jsonErr(c, "invalid article fields", 400);
-	}
-	const existing = await getChannelArticle(c.env.DB, auth.user.id, auth.channelId, articleId);
-	if (!existing) return jsonErr(c, "Not found", 404);
-	const parsed = parseArticleInput({ ...raw, external_id: existing.externalId });
-	if (!parsed.ok) return jsonErr(c, parsed.error, parsed.status);
-	const updated = await updateChannelArticle(
-		c.env.DB,
-		auth.user.id,
-		auth.channelId,
-		articleId,
-		parsed.value,
+	return handlePatchChannelArticle(c, auth.user.id, auth.channelId, articleId, () =>
+		touchPushToken(c.env.DB, auth.tokenId),
 	);
-	if (!updated) return jsonErr(c, "Not found", 404);
-	await touchPushToken(c.env.DB, auth.tokenId);
-	return jsonOk(c, updated);
 }
 
 /** DELETE /api/v1/ingest/articles/:articleId — channel key (articles:delete) delete an article. */
 export async function ingestDeleteArticleRoute(c: Context<AppEnv>) {
-	const auth = await requirePushToken(c, "articles:delete");
+	const auth = await requireChannelToken(c, "articles:delete");
 	if (auth instanceof Response) return auth;
-	if (auth.channelId == null) {
-		return c.json({ ok: false, error: "token not scoped to a channel" }, 403);
-	}
 	const articleId = parseIdParam(c.req.param("articleId"));
 	if (!articleId) return jsonErr(c, "invalid id", 400);
 	const ok = await deleteChannelArticle(c.env.DB, auth.user.id, auth.channelId, articleId);
