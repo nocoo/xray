@@ -29,6 +29,24 @@ function rowToUser(row: UserRow): AuthUser {
 	};
 }
 
+const USER_COLS = "id, access_iss, access_sub, email, name, image";
+
+type UserBindingRow = Pick<UserRow, "id" | "access_iss" | "access_sub">;
+
+function findUserByIdentity(db: D1Database, iss: string, sub: string): Promise<UserRow | null> {
+	return db
+		.prepare(`SELECT ${USER_COLS} FROM users WHERE access_iss = ? AND access_sub = ? LIMIT 1`)
+		.bind(iss, sub)
+		.first<UserRow>();
+}
+
+function findUserBindingByEmail(db: D1Database, email: string): Promise<UserBindingRow | null> {
+	return db
+		.prepare(`SELECT id, access_iss, access_sub FROM users WHERE email = ? LIMIT 1`)
+		.bind(email)
+		.first<UserBindingRow>();
+}
+
 /**
  * Upsert user by Access identity (R3-01 bind order).
  */
@@ -39,20 +57,11 @@ export async function upsertUserByAccess(
 	const email = identity.email.trim().toLowerCase();
 	const now = Date.now();
 
-	const byIdentity = await db
-		.prepare(
-			`SELECT id, access_iss, access_sub, email, name, image
-       FROM users WHERE access_iss = ? AND access_sub = ? LIMIT 1`,
-		)
-		.bind(identity.accessIss, identity.accessSub)
-		.first<UserRow>();
+	const byIdentity = await findUserByIdentity(db, identity.accessIss, identity.accessSub);
 
 	if (byIdentity) {
 		if (byIdentity.email.toLowerCase() !== email) {
-			const other = await db
-				.prepare(`SELECT id, access_iss, access_sub FROM users WHERE email = ? LIMIT 1`)
-				.bind(email)
-				.first<{ id: string; access_iss: string | null; access_sub: string | null }>();
+			const other = await findUserBindingByEmail(db, email);
 			if (
 				other &&
 				other.id !== byIdentity.id &&
@@ -81,10 +90,7 @@ export async function upsertUserByAccess(
 	}
 
 	const unbound = await db
-		.prepare(
-			`SELECT id, access_iss, access_sub, email, name, image
-       FROM users WHERE email = ? AND access_sub IS NULL LIMIT 1`,
-		)
+		.prepare(`SELECT ${USER_COLS} FROM users WHERE email = ? AND access_sub IS NULL LIMIT 1`)
 		.bind(email)
 		.first<UserRow>();
 
@@ -105,13 +111,7 @@ export async function upsertUserByAccess(
 			.run();
 		if ((result.meta.changes ?? 0) === 0) {
 			// race: re-resolve by identity
-			const again = await db
-				.prepare(
-					`SELECT id, access_iss, access_sub, email, name, image
-           FROM users WHERE access_iss = ? AND access_sub = ? LIMIT 1`,
-				)
-				.bind(identity.accessIss, identity.accessSub)
-				.first<UserRow>();
+			const again = await findUserByIdentity(db, identity.accessIss, identity.accessSub);
 			if (again) return rowToUser(again);
 			throw new UserBindConflictError("race lost binding access identity");
 		}
@@ -125,10 +125,7 @@ export async function upsertUserByAccess(
 		};
 	}
 
-	const conflict = await db
-		.prepare(`SELECT id, access_iss, access_sub FROM users WHERE email = ? LIMIT 1`)
-		.bind(email)
-		.first<{ id: string; access_iss: string | null; access_sub: string | null }>();
+	const conflict = await findUserBindingByEmail(db, email);
 	if (
 		conflict &&
 		(conflict.access_sub !== identity.accessSub || conflict.access_iss !== identity.accessIss)
@@ -157,8 +154,7 @@ export async function upsertUserByAccess(
 		if (isUniqueError(e)) {
 			const existing = await db
 				.prepare(
-					`SELECT id, access_iss, access_sub, email, name, image
-           FROM users WHERE access_iss = ? AND access_sub = ? OR email = ? LIMIT 1`,
+					`SELECT ${USER_COLS} FROM users WHERE access_iss = ? AND access_sub = ? OR email = ? LIMIT 1`,
 				)
 				.bind(identity.accessIss, identity.accessSub, email)
 				.first<UserRow>();

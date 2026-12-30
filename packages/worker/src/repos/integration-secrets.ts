@@ -79,11 +79,9 @@ async function getZhetoRow(db: D1Database, userId: string): Promise<IntegrationS
 		.first<IntegrationSecretRow>();
 }
 
-export async function getZhetoSettings(
-	db: D1Database,
-	userId: string,
-): Promise<ZhetoSettingsPublic> {
-	const row = await getZhetoRow(db, userId);
+function rowToZhetoPublic(
+	row: Pick<IntegrationSecretRow, "meta_json" | "updated_at_ms"> | null,
+): ZhetoSettingsPublic {
 	if (!row) return { configured: false, webhookUrlMasked: "", folder: null, updatedAtMs: null };
 	return {
 		configured: true,
@@ -91,6 +89,13 @@ export async function getZhetoSettings(
 		folder: parseFolder(row.meta_json),
 		updatedAtMs: row.updated_at_ms,
 	};
+}
+
+export async function getZhetoSettings(
+	db: D1Database,
+	userId: string,
+): Promise<ZhetoSettingsPublic> {
+	return rowToZhetoPublic(await getZhetoRow(db, userId));
 }
 
 export async function upsertZhetoSettings(
@@ -126,7 +131,7 @@ export async function upsertZhetoSettings(
 		input.folder !== undefined
 			? input.folder?.trim().slice(0, 50) || null
 			: parseFolder(existing?.meta_json);
-	await db
+	const written = await db
 		.prepare(
 			`INSERT INTO integration_secrets
         (user_id, integration, ciphertext, key_version, meta_json, updated_at_ms)
@@ -135,11 +140,12 @@ export async function upsertZhetoSettings(
          ciphertext=excluded.ciphertext,
          key_version=excluded.key_version,
          meta_json=excluded.meta_json,
-         updated_at_ms=excluded.updated_at_ms`,
+         updated_at_ms=excluded.updated_at_ms
+       RETURNING meta_json, updated_at_ms`,
 		)
 		.bind(userId, ZHETO, ciphertext, keyVersion, JSON.stringify({ folder }), Date.now())
-		.run();
-	return getZhetoSettings(db, userId);
+		.first<Pick<IntegrationSecretRow, "meta_json" | "updated_at_ms">>();
+	return rowToZhetoPublic(written);
 }
 
 export async function decryptZhetoWebhookUrl(
