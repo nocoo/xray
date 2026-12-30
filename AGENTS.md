@@ -17,8 +17,8 @@ Docs: [README](README.md) · [Index](docs/README.md) · [Charter](docs/01-rewrit
 - Hosts: `xray.hexly.ai` requires CF Access; `xray-ingest.worker.hexly.ai` allows only `/api/live`, ingest graph/push, channel articles, and queries. For `/api/live` and monitoring setup, use `system1-live`.
 - Tenant & auth: derive `user_id` from verified auth, never client fields; keep Access `iss`/`sub` binding and Origin checks, failing closed on conflict.
 - No auth bypass: Demo/E2E verify signed fixture JWTs; local JWKS, presentation time, and `XRAY_EXTERNAL` require `ENVIRONMENT=development|test`.
-- Secrets: tokens show plaintext once (hashes stored) and Bearer cannot manage tokens; encrypt AI keys/webhooks with AES-256-GCM + tenant/field AAD.
-- Ingest & AI: ingest validates, dedupes, and logs without triggering AI; keep manual AI runs, deadlines, bounded batches, and tenant state transitions.
+- Secrets: tokens show plaintext once (hashes stored) and Bearer cannot manage tokens; encrypt zhe.to webhooks with AES-256-GCM + tenant/field AAD; local Magpie keys stay in browser `localStorage` only.
+- Ingest & AI: ingest validates, dedupes, and logs without triggering AI; Worker is passive storage for prompts (`GET/PATCH /api/settings`) and idempotent batch translation writes (`PUT /api/watchlists/:id/translations`); translation runs client-side in `packages/ui/src/translator/` via AI SDK `ToolLoopAgent` against local Magpie (`http://127.0.0.1:3425`, default `group/fast`).
 - Channels: 1 key/channel (`articles:write`), dedupe `(channel_id, external_id)`, browser-only edits/deletes, HTTPS images only ([11](docs/11-channels.md)).
 - Read & previews: D1 read state defaults unread (glowing dots, no counts; browser-only); link previews are browser-only, public HTTPS HTML, tenant-verified.
 - Query tokens: `query:read` only, no side effects; 1 `watchlistId` or `channelId`, atomic grants, context-bound HMAC cursors ([16](docs/16-query-tokens.md)).

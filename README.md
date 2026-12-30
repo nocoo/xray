@@ -23,7 +23,7 @@ Xray 是一个内容监测与阅读工具。你可以把账号分成关注列表
 - 用 Groups 复用账号集合，从含用户名的 Twitter 导出文本批量导入，再复制到关注列表。
 - 通过 Push token 读取关注列表成员并推送内容，按来源 ID 去重，记录接受、重复和拒绝的条目。
 - 在仪表盘查看关注列表、成员、近期内容和采集记录，调整内容接收时间窗口。
-- 配置兼容 OpenAI Chat Completions 的服务，按条目或批次翻译；配置摘要提示词后同时生成摘要。
+- 在浏览器端通过本地 Magpie 网关（默认 `http://127.0.0.1:3425`、`group/fast`）使用 AI SDK agent 工具循环进行本地翻译并批量写回 D1；云端仅持久化翻译/摘要提示词（`Settings → Account & Prompts`）与翻译结果。
 - 配置 zhe.to webhook，将时间线中的链接保存到指定文件夹。
 
 ## 使用
@@ -31,7 +31,7 @@ Xray 是一个内容监测与阅读工具。你可以把账号分成关注列表
 1. 打开[站点](https://xray.hexly.ai)，使用获准的账号通过 Cloudflare Access 登录。
 2. 创建关注列表并添加成员，也可以先在 Groups 整理账号后复制进去。
 3. 在 Tokens 页创建 Watchlist / Channel Push token 供外部生产者通过 API 写入；完整 token 只在创建时显示。Channel 也支持在频道设置中管理推送密钥。
-4. 外部生产者可通过 `GET /api/v1/ingest/graph` 和 `POST /api/v1/ingest/push`（Watchlist）或 `POST /api/v1/ingest/articles`（Channel）写入数据；推送完成后，在对应页面阅读，并在 AI Settings / Integrations → zhe.to 配置翻译与保存。协议详情见[数据模型与接入](docs/03-data-model-and-ingest.md)。
+4. 外部生产者可通过 `GET /api/v1/ingest/graph` 和 `POST /api/v1/ingest/push`（Watchlist）或 `POST /api/v1/ingest/articles`（Channel）写入数据；推送完成后，在对应页面阅读，并在 Settings（云端提示词 + Local Magpie）/ Integrations → zhe.to 配置翻译与保存。协议详情见[数据模型与接入](docs/03-data-model-and-ingest.md)。
 
 ## 开发
 
@@ -126,6 +126,7 @@ On 2026-09-27, the full native L2 suite passed 41 tests across six files with cl
 - [功能说明](docs/04-features.md)
 - [Channels 说明](docs/11-channels.md)
 - [Query tokens](docs/16-query-tokens.md)
+- [Local Magpie translation](docs/17-local-magpie-translation.md)
 - [Local environments](docs/12-local-environments.md)
 - [Environment fixtures](docs/13-environment-fixtures.md)
 - [变更记录](CHANGELOG.md)

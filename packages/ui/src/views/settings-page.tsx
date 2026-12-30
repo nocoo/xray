@@ -2,7 +2,16 @@ import { Button, Field, Input, LayerCard } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { SectionRule } from "@nocoo/basalt/components/section-rule";
-import { Save, Settings2, UserRound } from "@nocoo/basalt/icons";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@nocoo/basalt/components/select";
+import { SensitiveInput } from "@nocoo/basalt/components/sensitive-input";
+import { Textarea } from "@nocoo/basalt/components/textarea";
+import { Bot, PlugZap, RefreshCw, Save, Settings2, UserRound } from "@nocoo/basalt/icons";
 import { useEffect, useMemo } from "react";
 
 import * as settingsApi from "@/api/settings";
@@ -10,18 +19,27 @@ import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { FormSkeleton } from "@/components/loading-skeletons";
 import { SectionLabel } from "@/components/section-label";
 import { useUnsavedDraft } from "@/hooks/use-unsaved-draft";
+import { cn } from "@/lib/utils";
+import { DEFAULT_MAGPIE_ORIGIN, DEFAULT_TRANSLATION_PROMPT } from "@/translator";
+import { createMagpieSettingsVm } from "@/viewmodels/magpie-settings-vm";
 import { createSettingsVm } from "@/viewmodels/settings-vm";
 import { useVm } from "@/viewmodels/use-vm";
 
 export function SettingsPage() {
 	usePageBreadcrumbs([{ label: "Settings" }]);
 	const accountVm = useMemo(() => createSettingsVm(settingsApi), []);
+	const magpieVm = useMemo(() => createMagpieSettingsVm({ storage: window.localStorage }), []);
 	const account = useVm(accountVm);
-	useUnsavedDraft(accountVm.isDirty());
+	const magpie = useVm(magpieVm);
+	useUnsavedDraft(accountVm.isDirty() || magpieVm.isDirty());
 
 	useEffect(() => {
 		void accountVm.load();
-	}, [accountVm]);
+		magpieVm.load();
+		return () => {
+			magpieVm.dispose();
+		};
+	}, [accountVm, magpieVm]);
 
 	return (
 		<div className="min-w-0 space-y-basalt-layout-lg">
@@ -31,16 +49,19 @@ export function SettingsPage() {
 						Settings
 					</SectionLabel>
 				}
-				description="Account preferences."
+				description="Account preferences, cloud translation prompts, and local Magpie gateway."
 			/>
 
-			<SectionRule id="account" title={<SectionLabel icon={UserRound}>Account</SectionLabel>}>
+			<SectionRule
+				id="account"
+				title={<SectionLabel icon={UserRound}>Account &amp; Prompts</SectionLabel>}
+			>
 				{account.error && <Banner tone="danger" size="sm" description={account.error} />}
 				{account.saved && <Banner tone="neutral" size="sm" description="Saved." />}
 				<LayerCard padding="none">
 					<LayerCard.Body className="space-y-basalt-layout">
 						{account.loading ? (
-							<FormSkeleton label="Loading account settings" fields={1} />
+							<FormSkeleton label="Loading account settings" fields={1} paragraphs={2} />
 						) : (
 							<>
 								{account.email && (
@@ -64,15 +85,151 @@ export function SettingsPage() {
 											onChange={(e) => accountVm.setWindowHours(Number(e.target.value))}
 										/>
 									</Field>
+									<Field
+										label="Translation prompt"
+										hint="Synced in cloud settings. Leave blank to use the default concise prompt."
+										className="sm:col-span-2"
+									>
+										<Textarea
+											rows={3}
+											value={account.translationPrompt}
+											onChange={(e) => accountVm.setTranslationPrompt(e.target.value)}
+											placeholder={DEFAULT_TRANSLATION_PROMPT}
+										/>
+									</Field>
+									<Field
+										label="Summary prompt (optional)"
+										hint="When provided, local translation also writes an AI Insight summary. Leave blank to disable."
+										className="sm:col-span-2"
+									>
+										<Textarea
+											rows={3}
+											value={account.summaryPrompt}
+											onChange={(e) => accountVm.setSummaryPrompt(e.target.value)}
+											placeholder="Optional. Leave blank to skip AI Insight summaries."
+										/>
+									</Field>
 									<div className="flex justify-end border-t border-basalt-border pt-4 sm:col-span-2">
 										<Button type="submit" size="sm" disabled={account.loading}>
 											<Save className="size-4" strokeWidth={1.5} aria-hidden="true" />
-											Save window
+											Save account &amp; prompts
 										</Button>
 									</div>
 								</form>
 							</>
 						)}
+					</LayerCard.Body>
+				</LayerCard>
+			</SectionRule>
+
+			<SectionRule
+				id="local-magpie"
+				title={
+					<SectionLabel icon={Bot} tone="green">
+						Local Magpie
+					</SectionLabel>
+				}
+			>
+				<LayerCard padding="none">
+					<LayerCard.Body className="space-y-basalt-layout">
+						<p className="text-xs text-basalt-muted-foreground">
+							Stored only in this browser&apos;s local storage and never sent to X-Ray cloud.
+							Translations run locally against your Magpie gateway and sync back to D1 in batches.
+						</p>
+						<form
+							className="grid min-w-0 gap-4 sm:grid-cols-2"
+							onSubmit={(ev) => {
+								ev.preventDefault();
+								magpieVm.save();
+							}}
+						>
+							<Field label="Magpie URL">
+								<Input
+									value={magpie.baseUrl}
+									onChange={(e) => magpieVm.patchForm({ baseUrl: e.target.value })}
+									placeholder={DEFAULT_MAGPIE_ORIGIN}
+								/>
+							</Field>
+							<Field label="Gateway key">
+								<SensitiveInput
+									value={magpie.apiKey}
+									onChange={(e) => magpieVm.patchForm({ apiKey: e.target.value })}
+									placeholder="Magpie gateway key"
+									autoComplete="off"
+									revealLabel="Show gateway key"
+									hideLabel="Hide gateway key"
+								/>
+							</Field>
+							<Field label="Model group" className="sm:col-span-2">
+								<div className="flex flex-wrap items-center gap-2">
+									<div className="min-w-52 flex-1">
+										<Select
+											value={magpie.group}
+											onValueChange={(value) => magpieVm.patchForm({ group: value })}
+										>
+											<SelectTrigger aria-label="Model group">
+												<SelectValue placeholder="Select model group" />
+											</SelectTrigger>
+											<SelectContent>
+												{magpie.groups.map((g) => (
+													<SelectItem key={g} value={g}>
+														{g}
+													</SelectItem>
+												))}
+											</SelectContent>
+										</Select>
+									</div>
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										disabled={magpie.refreshing || magpie.testing}
+										onClick={() => void magpieVm.refreshGroups()}
+									>
+										<RefreshCw
+											className={cn("size-4", magpie.refreshing && "animate-spin")}
+											strokeWidth={1.5}
+											aria-hidden="true"
+										/>
+										Refresh groups
+									</Button>
+								</div>
+							</Field>
+
+							{(magpie.testMsg || magpie.error || magpie.saved) && (
+								<div className="space-y-2 sm:col-span-2">
+									{magpie.testMsg && (
+										<Banner
+											tone={magpie.testOk === false ? "danger" : "neutral"}
+											size="sm"
+											description={magpie.testMsg}
+										/>
+									)}
+									{magpie.error && <Banner tone="danger" size="sm" description={magpie.error} />}
+									{magpie.saved && !magpie.error && (
+										<Banner tone="neutral" size="sm" description="Local Magpie settings saved." />
+									)}
+								</div>
+							)}
+
+							<div className="flex flex-wrap justify-end gap-2 border-t border-basalt-border pt-4 sm:col-span-2">
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									loading={magpie.testing}
+									disabled={magpie.testing || magpie.refreshing}
+									onClick={() => void magpieVm.testConnection()}
+								>
+									<PlugZap className="size-4" strokeWidth={1.5} aria-hidden="true" />
+									Test connection
+								</Button>
+								<Button type="submit" size="sm">
+									<Save className="size-4" strokeWidth={1.5} aria-hidden="true" />
+									Save local Magpie
+								</Button>
+							</div>
+						</form>
 					</LayerCard.Body>
 				</LayerCard>
 			</SectionRule>

@@ -21,6 +21,8 @@ test.describe("L3 tokens + settings + zheto shells", () => {
 			timeout: 15_000,
 		});
 		await expect(page.getByText(/Ingest window hours/i)).toBeVisible();
+		await expect(page.getByLabel("Translation prompt")).toBeVisible();
+		await expect(page.getByText("Local Magpie", { exact: true })).toBeVisible();
 
 		const tok = await request.post(`${WORKER}/api/push-tokens`, {
 			headers: browserApiHeaders,

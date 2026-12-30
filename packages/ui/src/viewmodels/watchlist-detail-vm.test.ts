@@ -1,13 +1,25 @@
-import { describe, expect, test, vi } from "bun:test";
+import { afterEach, describe, expect, test, vi } from "bun:test";
+
+import type { ItemTranslationWriteInput, ItemTranslationWriteResult } from "@xray/shared";
+import { MockLanguageModelV4 } from "ai/test";
 
 import type { Member, TimelineItem, Watchlist } from "@/api/watchlists";
+import {
+	DEFAULT_MAGPIE_GROUP,
+	DEFAULT_MAGPIE_ORIGIN,
+	MAGPIE_CONFIG_STORAGE_KEY,
+	type StorageLike,
+} from "@/translator";
+import { resetSharedFlusherRegistryForTest } from "@/translator/batch-flusher";
 
 import {
 	createWatchlistDetailVm,
 	filterMembers,
 	itemToTweet,
+	needsReferencedPostPreview,
 	sourceCounts,
 	timeRangeToDays,
+	toTranslatableItem,
 } from "./watchlist-detail-vm";
 
 const wl: Watchlist = {
@@ -1189,4 +1201,684 @@ test("itemToTweet unwraps retweets from includes and marks missing referenced tw
 		},
 	});
 	expect(editedX?.text).toBe("Authoritative edited body");
+});
+
+describe("watchlist-detail translation orchestration", () => {
+	afterEach(() => {
+		resetSharedFlusherRegistryForTest();
+	});
+
+	function makeMemoryStorage(configured = true): StorageLike {
+		const map = new Map<string, string>();
+		if (configured) {
+			map.set(
+				MAGPIE_CONFIG_STORAGE_KEY,
+				JSON.stringify({
+					baseUrl: DEFAULT_MAGPIE_ORIGIN,
+					apiKey: "mgp_test_key",
+					group: DEFAULT_MAGPIE_GROUP,
+				}),
+			);
+		}
+		return {
+			getItem: (k) => map.get(k) ?? null,
+			setItem: (k, v) => {
+				map.set(k, v);
+			},
+			removeItem: (k) => {
+				map.delete(k);
+			},
+			get length() {
+				return map.size;
+			},
+			key: (i) => [...map.keys()][i] ?? null,
+		};
+	}
+
+	type GenerateResult = Awaited<ReturnType<MockLanguageModelV4["doGenerate"]>>;
+	const usage: GenerateResult["usage"] = {
+		inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+		outputTokens: { total: 10, text: 5, reasoning: 5 },
+	};
+
+	function toolCallStep(toolCallId: string, toolName: string, args: unknown): GenerateResult {
+		return {
+			content: [
+				{
+					type: "tool-call",
+					toolCallId,
+					toolName,
+					input: JSON.stringify(args),
+				},
+			],
+			finishReason: { unified: "tool-calls", raw: "tool_calls" },
+			usage,
+			warnings: [],
+		};
+	}
+
+	function textDoneStep(): GenerateResult {
+		return {
+			content: [{ type: "text", text: "done" }],
+			finishReason: { unified: "stop", raw: "stop" },
+			usage,
+			warnings: [],
+		};
+	}
+
+	function extractListedPosts(call: {
+		prompt: ReadonlyArray<{ role: string; content: unknown }>;
+	}): Array<{ lease_id: string; id: number; text?: string; quoted_text?: string; mode: string }> {
+		for (let i = call.prompt.length - 1; i >= 0; i--) {
+			const msg = call.prompt[i];
+			if (msg?.role !== "tool" || !Array.isArray(msg.content)) continue;
+			for (const part of msg.content) {
+				if (
+					part &&
+					typeof part === "object" &&
+					"toolName" in part &&
+					(part as { toolName?: string }).toolName === "list_pending_posts"
+				) {
+					const output = (part as { output?: { value?: { posts?: unknown[] } } }).output;
+					const posts = output?.value?.posts;
+					if (Array.isArray(posts)) {
+						return posts as Array<{
+							lease_id: string;
+							id: number;
+							text?: string;
+							quoted_text?: string;
+							mode: string;
+						}>;
+					}
+				}
+			}
+		}
+		return [];
+	}
+
+	function makeAutoTranslatingModel(opts?: {
+		prefix?: string;
+		summary?: string | null;
+		onList?: (posts: Array<{ id: number; quoted_text?: string; mode: string }>) => void;
+	}) {
+		const prefix = opts?.prefix ?? "ZH:";
+		let seq = 0;
+		return new MockLanguageModelV4({
+			doGenerate: async (call) => {
+				const last = call.prompt[call.prompt.length - 1];
+				if (last?.role === "tool") {
+					const posts = extractListedPosts(call);
+					if (posts.length > 0) {
+						opts?.onList?.(posts);
+						return toolCallStep(`tc-${++seq}`, "write_translations", {
+							items: posts.map((p) => ({
+								lease_id: p.lease_id,
+								id: p.id,
+								...(p.mode === "quote_only"
+									? { quoted_translated_text: `${prefix}Q:${p.quoted_text ?? ""}` }
+									: {
+											translated_text: `${prefix}${p.text ?? ""}`,
+											...(p.quoted_text
+												? { quoted_translated_text: `${prefix}Q:${p.quoted_text}` }
+												: {}),
+											...(opts?.summary !== undefined ? { summary_text: opts.summary } : {}),
+										}),
+							})),
+						});
+					}
+					return textDoneStep();
+				}
+				return toolCallStep(`tc-${++seq}`, "list_pending_posts", { limit: 8 });
+			},
+		});
+	}
+
+	test("toTranslatableItem and needsReferencedPostPreview cover X status URLs, quotes, and custom items", () => {
+		const xWithStatusUrl: TimelineItem = {
+			...item,
+			id: 11,
+			payload: {
+				body: {
+					tweet: {
+						id: "100",
+						text: "Look at https://t.co/ref",
+						entities: {
+							urls: [{ url: "https://t.co/ref", expanded_url: "https://x.com/bob/status/200" }],
+						},
+					},
+				},
+			},
+		};
+		expect(needsReferencedPostPreview(xWithStatusUrl)).toBe(true);
+		expect(
+			needsReferencedPostPreview({
+				...xWithStatusUrl,
+				preview: {
+					kind: "link",
+					url: "u",
+					title: null,
+					description: null,
+					imageUrl: null,
+					siteName: null,
+				},
+			}),
+		).toBe(false);
+
+		const xWithPreviewPost: TimelineItem = {
+			...item,
+			id: 12,
+			preview: {
+				kind: "x_post",
+				url: "https://x.com/bob/status/200",
+				title: "Bob",
+				description: "Quoted via fx",
+				imageUrl: null,
+				siteName: "X",
+				post: {
+					id: "200",
+					url: "https://x.com/bob/status/200",
+					text: "Quoted via fx",
+					authorName: "Bob",
+					authorHandle: "bob",
+					relation: "quoted",
+				},
+			},
+		};
+		expect(toTranslatableItem(xWithPreviewPost)).toMatchObject({
+			id: 12,
+			text: "hello world",
+			quotedText: "Quoted via fx",
+			quoteKey: "200",
+			hasTranslation: false,
+		});
+
+		const customItem: TimelineItem = {
+			...item,
+			id: 13,
+			sourceType: "custom",
+			title: "Custom Title",
+			text: "Custom Body",
+		};
+		expect(needsReferencedPostPreview(customItem)).toBe(false);
+		expect(toTranslatableItem(customItem)).toMatchObject({
+			id: 13,
+			text: "Custom Body",
+			quotedText: null,
+		});
+	});
+
+	test("auto-translates on load() and loadMore(), updates UI live, and confirms translationVersion", async () => {
+		const item2: TimelineItem = {
+			...item,
+			id: 100,
+			externalId: "t2",
+			text: "second post",
+			payload: { body: { tweet: { id: "t2", text: "second post" } } },
+		};
+		const putCalls: ItemTranslationWriteInput[][] = [];
+		const putTranslations = vi.fn(
+			async (
+				_wlId: number,
+				batch: ItemTranslationWriteInput[],
+			): Promise<ItemTranslationWriteResult> => {
+				putCalls.push(batch);
+				return {
+					updated: batch.map((b) => ({
+						id: b.id,
+						translationVersion: b.baseTranslationVersion + 1,
+					})),
+					skipped: [],
+					rejected: [],
+				};
+			},
+		);
+
+		const api = {
+			fetchWatchlist: vi.fn().mockResolvedValue({ ...wl, translateEnabled: true }),
+			fetchMembers: vi.fn().mockResolvedValue([member]),
+			fetchItems: vi
+				.fn()
+				.mockResolvedValueOnce({ items: [item], next_cursor: "c2" })
+				.mockResolvedValueOnce({ items: [item2], next_cursor: null }),
+			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
+			deleteMember: vi.fn(),
+			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
+			deleteWatchlist: vi.fn(),
+			updateWatchlist: vi.fn(),
+		};
+
+		const vm = createWatchlistDetailVm(api, 3, {
+			storage: makeMemoryStorage(true),
+			dbScope: "e2e:test-1",
+			userId: "u1",
+			fetchSettings: vi.fn().mockResolvedValue({
+				email: "a@b.c",
+				name: null,
+				image: null,
+				ingest: { windowHours: 24 },
+				ai: { translationPrompt: null, summaryPrompt: "Summarize" },
+			}),
+			putTranslations,
+			createModel: () => makeAutoTranslatingModel({ summary: "Insight!" }),
+			flusherOptions: { debounceMs: 5, maxWaitMs: 20 },
+		});
+
+		vm.mount();
+		await vm.load();
+		await vi.waitFor(() => expect(vm.getState().items[0]?.translationVersion).toBe(1));
+		expect(vm.getState().items[0]).toMatchObject({
+			translatedText: "ZH:hello world",
+			summaryText: "Insight!",
+			translationVersion: 1,
+		});
+
+		// Infinite scroll loadMore auto-translates newly loaded page too.
+		await vm.loadMore();
+		await vi.waitFor(() => expect(vm.getState().items[1]?.translationVersion).toBe(1));
+		expect(vm.getState().items[1]?.translatedText).toBe("ZH:second post");
+		expect(putCalls.flat().map((c) => c.id)).toEqual([99, 100]);
+		vm.unmount();
+	});
+
+	test("silently skips auto-translate without Magpie key, but manual translate surfaces guidance", async () => {
+		const api = {
+			fetchWatchlist: vi.fn().mockResolvedValue({ ...wl, translateEnabled: true }),
+			fetchMembers: vi.fn().mockResolvedValue([]),
+			fetchItems: vi.fn().mockResolvedValue({ items: [item], next_cursor: null }),
+			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
+			deleteMember: vi.fn(),
+			deleteItem: vi.fn(),
+			deleteWatchlist: vi.fn(),
+			updateWatchlist: vi.fn(),
+		};
+		const putTranslations = vi.fn();
+		const vm = createWatchlistDetailVm(api, 3, {
+			storage: makeMemoryStorage(false),
+			dbScope: "e2e:nokey",
+			userId: "u1",
+			fetchSettings: vi.fn().mockResolvedValue({
+				email: "a@b.c",
+				name: null,
+				image: null,
+				ingest: { windowHours: 24 },
+				ai: { translationPrompt: null, summaryPrompt: null },
+			}),
+			putTranslations,
+		});
+
+		vm.mount();
+		await vm.load();
+		expect(vm.getState().translating).toBe(false);
+		expect(vm.getState().translateError).toBeNull();
+
+		await vm.translateAll();
+		expect(vm.getState().translateError).toMatch(/Settings/i);
+
+		await vm.translateItem(item.id);
+		expect(vm.getState().itemTranslateErrors.get(item.id)).toMatch(/Settings/i);
+		expect(putTranslations).not.toHaveBeenCalled();
+		vm.unmount();
+	});
+
+	test("prompts unavailable blocks auto-translate and manual translate retries once before erroring", async () => {
+		const fetchSettings = vi
+			.fn()
+			.mockRejectedValueOnce(new Error("settings 500"))
+			.mockRejectedValueOnce(new Error("settings still down"))
+			.mockResolvedValueOnce({
+				email: "a@b.c",
+				name: null,
+				image: null,
+				ingest: { windowHours: 24 },
+				ai: { translationPrompt: null, summaryPrompt: null },
+			});
+		const api = {
+			fetchWatchlist: vi.fn().mockResolvedValue({ ...wl, translateEnabled: true }),
+			fetchMembers: vi.fn().mockResolvedValue([]),
+			fetchItems: vi.fn().mockResolvedValue({ items: [item], next_cursor: null }),
+			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
+			deleteMember: vi.fn(),
+			deleteItem: vi.fn(),
+			deleteWatchlist: vi.fn(),
+			updateWatchlist: vi.fn(),
+		};
+		const vm = createWatchlistDetailVm(api, 3, {
+			storage: makeMemoryStorage(true),
+			dbScope: "e2e:prompts",
+			userId: "u1",
+			fetchSettings,
+			putTranslations: vi.fn(async (_wlId, batch) => ({
+				updated: batch.map((b) => ({ id: b.id, translationVersion: b.baseTranslationVersion + 1 })),
+				skipped: [],
+				rejected: [],
+			})),
+			createModel: () => makeAutoTranslatingModel(),
+			flusherOptions: { debounceMs: 5, maxWaitMs: 20 },
+		});
+
+		vm.mount();
+		await vm.load();
+		await vi.waitFor(() => expect(vm.getState().promptsStatus).toBe("unavailable"));
+		// Posts still loaded immediately even though settings failed.
+		expect(vm.getState().items).toHaveLength(1);
+		expect(vm.getState().error).toBeNull();
+		expect(vm.getState().translating).toBe(false);
+
+		// Manual translate retries fetchSettings once -> still fails -> explicit error.
+		await vm.translateAll();
+		expect(vm.getState().translateError).toMatch(/prompts/i);
+
+		// Next manual retry succeeds after settings recovers.
+		await vm.translateAll();
+		await vi.waitFor(() => expect(vm.getState().items[0]?.translationVersion).toBe(1));
+		expect(vm.getState().translateError).toBeNull();
+		vm.unmount();
+	});
+
+	test("high-water version merge prevents stale GET rollback and drops stale state on contentVersion bump", async () => {
+		const api = {
+			fetchWatchlist: vi.fn().mockResolvedValue({ ...wl, translateEnabled: false }),
+			fetchMembers: vi.fn().mockResolvedValue([]),
+			fetchItems: vi
+				.fn()
+				.mockResolvedValueOnce({ items: [item], next_cursor: null })
+				// Stale GET with translationVersion 0 after confirmation of v1
+				.mockResolvedValueOnce({
+					items: [{ ...item, translationVersion: 0, translatedText: null }],
+					next_cursor: null,
+				})
+				// Edited item with contentVersion 2
+				.mockResolvedValueOnce({
+					items: [
+						{
+							...item,
+							contentVersion: 2,
+							text: "Edited text",
+							translationVersion: 0,
+							translatedText: null,
+						},
+					],
+					next_cursor: null,
+				}),
+			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
+			deleteMember: vi.fn(),
+			deleteItem: vi.fn(),
+			deleteWatchlist: vi.fn(),
+			updateWatchlist: vi.fn(),
+		};
+
+		const vm = createWatchlistDetailVm(api, 3, {
+			storage: makeMemoryStorage(true),
+			dbScope: "e2e:hwm",
+			userId: "u1",
+			fetchSettings: vi.fn().mockResolvedValue({
+				email: "a@b.c",
+				name: null,
+				image: null,
+				ingest: { windowHours: 24 },
+				ai: { translationPrompt: null, summaryPrompt: null },
+			}),
+			putTranslations: vi.fn(async (_wlId, batch) => ({
+				updated: batch.map((b) => ({ id: b.id, translationVersion: 1 })),
+				skipped: [],
+				rejected: [],
+			})),
+			createModel: () => makeAutoTranslatingModel(),
+			flusherOptions: { debounceMs: 5, maxWaitMs: 20 },
+		});
+
+		vm.mount();
+		await vm.load();
+		await vi.waitFor(() => expect(vm.getState().promptsStatus).toBe("loaded"));
+		await vm.translateItem(item.id);
+		await vi.waitFor(() => expect(vm.getState().items[0]?.translationVersion).toBe(1));
+
+		// Stale GET must not roll back confirmed v1 translation.
+		await vm.load({ silent: true });
+		expect(vm.getState().items[0]).toMatchObject({
+			translatedText: "ZH:hello world",
+			translationVersion: 1,
+		});
+
+		// Edited post (contentVersion 2) discards stale confirmed translation cleanly.
+		await vm.load({ silent: true });
+		expect(vm.getState().items[0]).toMatchObject({
+			contentVersion: 2,
+			text: "Edited text",
+			translatedText: null,
+			translationVersion: 0,
+		});
+		vm.unmount();
+	});
+
+	test("StrictMode double mount receives in-flight shared flusher confirmation", async () => {
+		let resolvePut!: (v: ItemTranslationWriteResult) => void;
+		const putTranslations = vi.fn(
+			() =>
+				new Promise<ItemTranslationWriteResult>((resolve) => {
+					resolvePut = resolve;
+				}),
+		);
+		const api = {
+			fetchWatchlist: vi.fn().mockResolvedValue({ ...wl, translateEnabled: false }),
+			fetchMembers: vi.fn().mockResolvedValue([]),
+			fetchItems: vi.fn().mockResolvedValue({ items: [item], next_cursor: null }),
+			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
+			deleteMember: vi.fn(),
+			deleteItem: vi.fn(),
+			deleteWatchlist: vi.fn(),
+			updateWatchlist: vi.fn(),
+		};
+
+		const vm = createWatchlistDetailVm(api, 3, {
+			storage: makeMemoryStorage(true),
+			dbScope: "e2e:strict",
+			userId: "u1",
+			fetchSettings: vi.fn().mockResolvedValue({
+				email: "a@b.c",
+				name: null,
+				image: null,
+				ingest: { windowHours: 24 },
+				ai: { translationPrompt: null, summaryPrompt: null },
+			}),
+			putTranslations,
+			createModel: () => makeAutoTranslatingModel(),
+			flusherOptions: { debounceMs: 5, maxWaitMs: 20 },
+		});
+
+		vm.mount();
+		await vm.load();
+		await vi.waitFor(() => expect(vm.getState().promptsStatus).toBe("loaded"));
+		await vm.translateItem(item.id);
+		await vi.waitFor(() => expect(putTranslations).toHaveBeenCalledTimes(1));
+
+		// Simulate React StrictMode unmount -> remount while PUT is still in flight.
+		vm.unmount();
+		vm.mount();
+
+		resolvePut({ updated: [{ id: item.id, translationVersion: 1 }], skipped: [], rejected: [] });
+		await vi.waitFor(() => expect(vm.getState().items[0]?.translationVersion).toBe(1));
+		vm.unmount();
+	});
+
+	test("retranslateItem overwrites translation, clears stale summary, and setTranslateEnabled rolls back on error", async () => {
+		const translatedItem: TimelineItem = {
+			...item,
+			translatedText: "Old ZH",
+			summaryText: "Stale summary",
+			translationVersion: 1,
+		};
+		const updateWatchlist = vi
+			.fn()
+			.mockRejectedValueOnce(new Error("toggle failed"))
+			.mockResolvedValueOnce({ ...wl, translateEnabled: false });
+
+		const api = {
+			fetchWatchlist: vi.fn().mockResolvedValue({ ...wl, translateEnabled: true }),
+			fetchMembers: vi.fn().mockResolvedValue([]),
+			fetchItems: vi.fn().mockResolvedValue({ items: [translatedItem], next_cursor: null }),
+			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
+			deleteMember: vi.fn(),
+			deleteItem: vi.fn(),
+			deleteWatchlist: vi.fn(),
+			updateWatchlist,
+		};
+
+		const vm = createWatchlistDetailVm(api, 3, {
+			storage: makeMemoryStorage(true),
+			dbScope: "e2e:retranslate",
+			userId: "u1",
+			fetchSettings: vi.fn().mockResolvedValue({
+				email: "a@b.c",
+				name: null,
+				image: null,
+				ingest: { windowHours: 24 },
+				ai: { translationPrompt: null, summaryPrompt: null },
+			}),
+			putTranslations: vi.fn(async (_wlId, batch) => ({
+				updated: batch.map((b) => ({ id: b.id, translationVersion: b.baseTranslationVersion + 1 })),
+				skipped: [],
+				rejected: [],
+			})),
+			createModel: () =>
+				makeAutoTranslatingModel({ prefix: "NEW:", summary: "Should be stripped" }),
+			flusherOptions: { debounceMs: 5, maxWaitMs: 20 },
+		});
+
+		vm.mount();
+		await vm.load();
+		await vi.waitFor(() => expect(vm.getState().promptsStatus).toBe("loaded"));
+
+		// Failed toggle rolls back translateEnabled optimistically.
+		expect(await vm.setTranslateEnabled(false)).toBe(false);
+		expect(vm.getState().wl?.translateEnabled).toBe(true);
+		expect(vm.getState().settingsError).toBe("toggle failed");
+
+		expect(await vm.setTranslateEnabled(false)).toBe(true);
+		expect(vm.getState().wl?.translateEnabled).toBe(false);
+
+		// Explicit retranslate overwrites and clears stale summary because summaryPrompt is null.
+		await vm.retranslateItem(translatedItem.id);
+		await vi.waitFor(() => expect(vm.getState().items[0]?.translationVersion).toBe(2));
+		expect(vm.getState().items[0]).toMatchObject({
+			translatedText: "NEW:hello world",
+			summaryText: null,
+			translationVersion: 2,
+		});
+		vm.unmount();
+	});
+
+	test("pre-resolves quote preview before auto-translate and handles late quote_only supplement", async () => {
+		const quoteItem: TimelineItem = {
+			...item,
+			id: 50,
+			payload: {
+				body: {
+					tweet: {
+						id: "q-outer",
+						text: "Great point!",
+						referenced_tweets: [{ type: "quoted", id: "q-inner" }],
+					},
+				},
+			},
+		};
+		const alreadyTranslated: TimelineItem = {
+			...item,
+			id: 51,
+			translatedText: "Main ZH",
+			quotedTranslatedText: null,
+			translationVersion: 1,
+		};
+		const listedSeen: Array<{ id: number; quoted_text?: string; mode: string }> = [];
+		const requestPreview = vi.fn().mockResolvedValue({
+			kind: "x_post" as const,
+			url: "https://x.com/bob/status/q-inner",
+			title: "Bob",
+			description: "Original quote body",
+			imageUrl: null,
+			siteName: "X",
+			post: {
+				id: "q-inner",
+				url: "https://x.com/bob/status/q-inner",
+				text: "Original quote body",
+				authorName: "Bob",
+				authorHandle: "bob",
+				relation: "quoted" as const,
+			},
+		});
+
+		const api = {
+			fetchWatchlist: vi.fn().mockResolvedValue({ ...wl, translateEnabled: true }),
+			fetchMembers: vi.fn().mockResolvedValue([]),
+			fetchItems: vi
+				.fn()
+				.mockResolvedValue({ items: [quoteItem, alreadyTranslated], next_cursor: null }),
+			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
+			deleteMember: vi.fn(),
+			deleteItem: vi.fn(),
+			deleteWatchlist: vi.fn(),
+			updateWatchlist: vi.fn(),
+		};
+
+		const vm = createWatchlistDetailVm(api, 3, {
+			storage: makeMemoryStorage(true),
+			dbScope: "e2e:quote",
+			userId: "u1",
+			fetchSettings: vi.fn().mockResolvedValue({
+				email: "a@b.c",
+				name: null,
+				image: null,
+				ingest: { windowHours: 24 },
+				ai: { translationPrompt: null, summaryPrompt: null },
+			}),
+			putTranslations: vi.fn(async (_wlId, batch) => ({
+				updated: batch.map((b) => ({ id: b.id, translationVersion: b.baseTranslationVersion + 1 })),
+				skipped: [],
+				rejected: [],
+			})),
+			requestPreview,
+			createModel: () =>
+				makeAutoTranslatingModel({
+					onList: (posts) => listedSeen.push(...posts),
+				}),
+			flusherOptions: { debounceMs: 5, maxWaitMs: 20 },
+		});
+
+		vm.mount();
+		await vm.load();
+		await vi.waitFor(() => expect(vm.getState().items[0]?.translationVersion).toBe(1));
+		expect(requestPreview).toHaveBeenCalledWith(3, 50);
+		expect(vm.getState().items[0]).toMatchObject({
+			translatedText: "ZH:Great point!",
+			quotedTranslatedText: "ZH:Q:Original quote body",
+		});
+
+		// Late fxtwitter preview on an already-translated item triggers bounded quote_only supplement.
+		vm.onItemPreview(51, {
+			kind: "x_post",
+			url: "https://x.com/carol/status/q-late",
+			title: "Carol",
+			description: "Late quote",
+			imageUrl: null,
+			siteName: "X",
+			post: {
+				id: "q-late",
+				url: "https://x.com/carol/status/q-late",
+				text: "Late quote",
+				authorName: "Carol",
+				authorHandle: "carol",
+				relation: "quoted",
+			},
+		});
+		await vi.waitFor(() => expect(vm.getState().items[1]?.translationVersion).toBe(2));
+		expect(vm.getState().items[1]).toMatchObject({
+			translatedText: "Main ZH",
+			quotedTranslatedText: "ZH:Q:Late quote",
+			translationVersion: 2,
+		});
+		expect(listedSeen.some((p) => p.id === 51 && p.mode === "quote_only")).toBe(true);
+		vm.flushKeepalive();
+		await vm.stopTranslate();
+		vm.unmount();
+	});
 });

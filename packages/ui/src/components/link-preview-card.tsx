@@ -1,5 +1,5 @@
 import { ArrowUpRight, FileText, Link2 } from "@nocoo/basalt/icons";
-import type { ItemPreviewKind, LinkPreview } from "@xray/shared";
+import type { ItemPreview, ItemPreviewKind, LinkPreview } from "@xray/shared";
 import { useState } from "react";
 
 import { proxyMediaUrl } from "@/api/media";
@@ -27,6 +27,12 @@ function displayHostname(url: string): string {
 
 export function hasRichPreview(preview: LinkPreview | null | undefined): boolean {
 	return Boolean(preview && (preview.title || preview.description || preview.imageUrl));
+}
+
+export function hasItemPreviewData(preview: ItemPreview | LinkPreview | null | undefined): boolean {
+	if (!preview) return false;
+	if (hasRichPreview(preview)) return true;
+	return Boolean("post" in preview && preview.post);
 }
 
 export function LinkPreviewCard({

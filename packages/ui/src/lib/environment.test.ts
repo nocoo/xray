@@ -261,6 +261,8 @@ test.each([
 	{ ...ready, locked: true },
 	{ ...ready, instanceId: null },
 	{ ...ready, instanceId: "../prod" },
+	{ ...ready, ownerId: "../demo" },
+	{ ...ready, ownerId: 123 },
 	{ ...ready, ingestBase: null },
 ])("malformed descriptor fails closed: %j", async (value) => {
 	responses(value);
@@ -284,4 +286,42 @@ test("reader caches isolate identity and each instance, even repeated Demo sessi
 	const newReader = await import("./channel-reader");
 	expect(newReader.readerStorageKey("owner")).not.toBe(oldKey);
 	expect(newReader.readPosition(sessionStorage, newReader.readerStorageKey("owner"))).toBe(0);
+});
+
+test("translationDbScope isolates hosted, local-prod, demo ownerId and e2e instanceId", async () => {
+	window.__XRAY_LOCAL__ = false;
+	const hosted = await import("./environment");
+	await hosted.initializeEnvironment();
+	expect(hosted.translationDbScope()).toBe("hosted");
+
+	vi.resetModules();
+	window.__XRAY_LOCAL__ = true;
+	responses({ ...ready, mode: "demo", instanceId: "run-1", ownerId: "demo-owner-a" });
+	const demo1 = await import("./environment");
+	await demo1.initializeEnvironment();
+	expect(demo1.translationDbScope()).toBe("demo:demo-owner-a");
+
+	vi.resetModules();
+	responses({ ...ready, mode: "demo", instanceId: "run-2", ownerId: "demo-owner-a" });
+	const demo2 = await import("./environment");
+	await demo2.initializeEnvironment();
+	expect(demo2.translationDbScope()).toBe("demo:demo-owner-a");
+
+	vi.resetModules();
+	responses({ ...ready, mode: "demo", instanceId: "run-3", ownerId: "demo-owner-b" });
+	const demoReset = await import("./environment");
+	await demoReset.initializeEnvironment();
+	expect(demoReset.translationDbScope()).toBe("demo:demo-owner-b");
+
+	vi.resetModules();
+	responses({ ...ready, mode: "e2e", instanceId: "e2e-99", ownerId: "ignored" });
+	const e2e = await import("./environment");
+	await e2e.initializeEnvironment();
+	expect(e2e.translationDbScope()).toBe("e2e:e2e-99");
+
+	vi.resetModules();
+	responses({ ...ready, mode: "prod", instanceId: "prod-1", ownerId: null });
+	const localProd = await import("./environment");
+	await localProd.initializeEnvironment();
+	expect(localProd.translationDbScope()).toBe("local-prod");
 });

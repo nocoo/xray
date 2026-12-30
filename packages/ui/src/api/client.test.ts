@@ -84,10 +84,14 @@ describe("api client", () => {
 		await apiPost("/api/x");
 		await apiPatch("/api/x", { a: 2 });
 		await apiPut("/api/x", { a: 3 });
+		const ac = new AbortController();
+		await apiPut("/api/x", { a: 4 }, { keepalive: true, signal: ac.signal });
 		await apiDelete("/api/x");
-		expect(fetchMock).toHaveBeenCalledTimes(5);
+		expect(fetchMock).toHaveBeenCalledTimes(6);
 		expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("POST");
-		expect(fetchMock.mock.calls[4]?.[1]?.method).toBe("DELETE");
+		expect(fetchMock.mock.calls[4]?.[1]?.keepalive).toBe(true);
+		expect(fetchMock.mock.calls[4]?.[1]?.signal).toBe(ac.signal);
+		expect(fetchMock.mock.calls[5]?.[1]?.method).toBe("DELETE");
 	});
 
 	test("503 message and empty error fallback", async () => {

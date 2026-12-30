@@ -1,11 +1,50 @@
-import type { ItemPreview, SourceType, XMedia, XTweet, XUser } from "@xray/shared";
+import type {
+	ItemPreview,
+	ItemTranslationWriteInput,
+	ItemTranslationWriteResult,
+	SettingsAiPrompts,
+	SettingsDto,
+	SourceType,
+	TranslationWriteMode,
+	XMedia,
+	XTweet,
+	XUser,
+} from "@xray/shared";
+import type { LanguageModel } from "ai";
 
 import type { IngestLog, Member, TimelineItem, Watchlist } from "@/api/watchlists";
+import { getTweetPresentation, referencedPostToTweet } from "@/lib/tweet-presentation";
 import type { Tweet, TweetEntities, TweetMedia } from "@/lib/tweet-types";
+import {
+	acquireSharedFlusher,
+	type CoordinatorOptions,
+	type CoordinatorState,
+	createMagpieModel,
+	createTranslationCoordinator,
+	createTranslationFlusher,
+	type FetchLike,
+	type FlusherEvent,
+	type FlusherOptions,
+	flusherScopeKey,
+	type FlusherSnapshot,
+	isMagpieConfigured,
+	type LiveTranslationSnapshot,
+	loadMagpieConfig,
+	type MagpieConfig,
+	type PromptsStatus,
+	type StorageLike,
+	type TranslatableItem,
+	type TranslationCoordinator,
+	type TranslationFlusher,
+} from "@/translator";
 
 import { createStore, errMsg } from "./store";
 
 export const ITEMS_PAGE_LIMIT = 50;
+const PREVIEW_PREFETCH_CONCURRENCY = 3;
+const DEFAULT_PREVIEW_TIMEOUT_MS = 4_000;
+const X_MEDIA_PATH_RE = /\/(?:photo|video)\/\d+\/?$/i;
+const X_STATUS_PATH_RE = /^\/([A-Za-z0-9_]{1,15}|i\/web)\/status\/(\d{1,30})\/?$/i;
 
 export type SourceFilterValue = "all" | SourceType;
 export type TimeRangeValue = "all" | "1d" | "7d" | "30d";
@@ -57,6 +96,41 @@ export type WatchlistDetailApi = {
 	) => Promise<Watchlist>;
 };
 
+export type WatchlistTranslationDeps = {
+	storage?: StorageLike | null;
+	fetchImpl?: FetchLike;
+	dbScope?: string;
+	userId?: string;
+	fetchSettings?: () => Promise<SettingsDto>;
+	putTranslations?: (
+		watchlistId: number,
+		items: ItemTranslationWriteInput[],
+		opts?: { keepalive?: boolean; signal?: AbortSignal },
+	) => Promise<ItemTranslationWriteResult>;
+	requestPreview?: (watchlistId: number, itemId: number) => Promise<ItemPreview | null>;
+	createModel?: (cfg: MagpieConfig) => LanguageModel;
+	flusherOptions?: Partial<
+		Pick<
+			FlusherOptions,
+			"batchSize" | "debounceMs" | "maxWaitMs" | "maxRetries" | "backoffMs" | "now"
+		>
+	>;
+	coordinatorOptions?: Partial<
+		Pick<
+			CoordinatorOptions,
+			| "runTimeoutMs"
+			| "maxStepsPerRun"
+			| "maxBatchItems"
+			| "maxBatchChars"
+			| "maxConcurrentLeased"
+			| "maxRunInputChars"
+			| "maxContinuations"
+			| "maxNoProgressRuns"
+		>
+	>;
+	previewTimeoutMs?: number;
+};
+
 export type WatchlistDetailState = {
 	watchlistId: number;
 	activeTab: "members" | "posts";
@@ -74,6 +148,14 @@ export type WatchlistDetailState = {
 	error: string | null;
 	settingsSaving: boolean;
 	settingsError: string | null;
+	promptsStatus: PromptsStatus;
+	translating: boolean;
+	translatingIds: ReadonlySet<number>;
+	translationCompleted: number;
+	translationTotal: number;
+	flushingCount: number;
+	translateError: string | null;
+	itemTranslateErrors: ReadonlyMap<number, string>;
 };
 
 type PayloadTweet = Partial<XTweet> & { note_tweet?: { text?: unknown } };
@@ -340,6 +422,66 @@ export function itemToTweet(item: TimelineItem): Tweet | null {
 	};
 }
 
+function hasPreviewContent(preview: ItemPreview | null | undefined): boolean {
+	return Boolean(
+		preview && (preview.title || preview.description || preview.imageUrl || preview.post),
+	);
+}
+
+/** Detect X posts referencing another tweet whose body is not yet embedded or previewed. */
+export function needsReferencedPostPreview(item: TimelineItem): boolean {
+	if (item.sourceType !== "x.com" || item.preview != null) return false;
+	const tweet = itemToTweet(item);
+	if (!tweet || tweet.quoted_tweet) return false;
+	if (tweet.referenced_id) return true;
+	const presentation = getTweetPresentation(tweet);
+	for (const link of presentation.links) {
+		try {
+			const parsed = new URL(link.url);
+			const host = parsed.hostname.replace(/^(www|mobile)\./i, "").toLowerCase();
+			if (host !== "x.com" && host !== "twitter.com") continue;
+			if (X_MEDIA_PATH_RE.test(parsed.pathname)) continue;
+			const match = X_STATUS_PATH_RE.exec(parsed.pathname);
+			const statusId = match?.[2];
+			if (statusId && statusId !== tweet.id) return true;
+		} catch {
+			// Ignore invalid link URLs.
+		}
+	}
+	return false;
+}
+
+/** Extract translatable content matching card presentation parity (including contentVersion > 1). */
+export function toTranslatableItem(item: TimelineItem): TranslatableItem {
+	const hasTranslation = Boolean(item.translatedText?.trim());
+	if (item.sourceType === "x.com") {
+		const tweet = itemToTweet(item);
+		const quoted =
+			tweet?.quoted_tweet ??
+			(item.preview?.post ? referencedPostToTweet(item.preview.post) : undefined);
+		const quotedText = quoted?.text?.trim() || null;
+		const quoteKey = quoted?.id || item.preview?.post?.id || null;
+		return {
+			id: item.id,
+			text: tweet?.text ?? item.text,
+			quotedText,
+			quoteKey,
+			hasTranslation,
+			contentVersion: item.contentVersion,
+			translationVersion: item.translationVersion,
+		};
+	}
+	return {
+		id: item.id,
+		text: item.text || item.title || "",
+		quotedText: null,
+		quoteKey: null,
+		hasTranslation,
+		contentVersion: item.contentVersion,
+		translationVersion: item.translationVersion,
+	};
+}
+
 export function filterMembers(
 	members: Member[],
 	sourceFilter: SourceFilterValue,
@@ -363,7 +505,46 @@ export function sourceCounts(items: ReadonlyArray<{ sourceType: SourceType }>) {
 	return { all, "x.com": x, custom } as const;
 }
 
-export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: number) {
+type PendingOverlay = {
+	mutationId: string;
+	mode: TranslationWriteMode;
+	contentVersion: number;
+	translatedText: string | null;
+	quotedTranslatedText: string | null;
+	summaryText: string | null;
+};
+
+type ConfirmedHighWater = {
+	contentVersion: number;
+	translationVersion: number;
+	quoteOnly: boolean;
+	translatedText: string | null;
+	quotedTranslatedText: string | null;
+	summaryText: string | null;
+};
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | null> {
+	if (timeoutMs <= 0) return promise;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		return await Promise.race([
+			promise,
+			new Promise<null>((resolve) => {
+				timer = setTimeout(() => resolve(null), timeoutMs);
+			}),
+		]);
+	} catch {
+		return null;
+	} finally {
+		if (timer !== undefined) clearTimeout(timer);
+	}
+}
+
+export function createWatchlistDetailVm(
+	api: WatchlistDetailApi,
+	watchlistId: number,
+	deps?: WatchlistTranslationDeps,
+) {
 	const store = createStore<WatchlistDetailState>({
 		watchlistId,
 		activeTab: "posts",
@@ -381,32 +562,550 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 		error: null,
 		settingsSaving: false,
 		settingsError: null,
+		promptsStatus: deps?.fetchSettings ? "loading" : "loaded",
+		translating: false,
+		translatingIds: new Set<number>(),
+		translationCompleted: 0,
+		translationTotal: 0,
+		flushingCount: 0,
+		translateError: null,
+		itemTranslateErrors: new Map<number, string>(),
 	});
 
-	/** Monotonic token so late loadLogs responses cannot clobber fresher results. */
 	let logsLoadSeq = 0;
 	let loadSeq = 0;
+	let settingsMutationSeq = 0;
+	let promptsLoadSeq = 0;
+
+	let mounted = false;
+	let promptsStatus: PromptsStatus = deps?.fetchSettings ? "loading" : "loaded";
+	let prompts: SettingsAiPrompts = { translationPrompt: null, summaryPrompt: null };
+
+	let flusherHandle: { flusher: TranslationFlusher; release: () => void } | null = null;
+	let unsubFlusher: (() => void) | null = null;
+	let coordinator: TranslationCoordinator | null = null;
+	let unsubCoordinator: (() => void) | null = null;
+
+	const pendingOverlays = new Map<number, PendingOverlay>();
+	const confirmedHighWater = new Map<number, ConfirmedHighWater>();
+
+	let manualError: string | null = null;
+	let flusherError: string | null = null;
+	let coordinatorState: CoordinatorState = {
+		running: false,
+		activeIds: new Set<number>(),
+		queuedCount: 0,
+		completedCount: 0,
+		totalCount: 0,
+		flushingCount: 0,
+		error: null,
+		itemErrors: new Map<number, string>(),
+	};
+	const manualItemErrors = new Map<number, string>();
+	const flusherItemErrors = new Map<number, string>();
+
+	const previewTimeoutMs = deps?.previewTimeoutMs ?? DEFAULT_PREVIEW_TIMEOUT_MS;
+	const fetchImpl: FetchLike = deps?.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+
+	function syncTranslationState(flusherSnap?: FlusherSnapshot) {
+		const mergedItemErrors = new Map<number, string>();
+		for (const [id, msg] of flusherItemErrors) mergedItemErrors.set(id, msg);
+		for (const [id, msg] of coordinatorState.itemErrors) mergedItemErrors.set(id, msg);
+		for (const [id, msg] of manualItemErrors) mergedItemErrors.set(id, msg);
+
+		store.setState({
+			promptsStatus,
+			translating: coordinatorState.running,
+			translatingIds: coordinatorState.activeIds,
+			translationCompleted: coordinatorState.completedCount,
+			translationTotal: coordinatorState.totalCount,
+			flushingCount:
+				flusherSnap?.pendingCount ??
+				flusherHandle?.flusher.getSnapshot().pendingCount ??
+				coordinatorState.flushingCount,
+			translateError: manualError ?? coordinatorState.error ?? flusherError,
+			itemTranslateErrors: mergedItemErrors,
+		});
+	}
+
+	function mergeIncomingItem(incoming: TimelineItem): TimelineItem {
+		const pending = pendingOverlays.get(incoming.id);
+		if (pending) {
+			if (incoming.contentVersion > pending.contentVersion) {
+				pendingOverlays.delete(incoming.id);
+				const confirmed = confirmedHighWater.get(incoming.id);
+				if (confirmed && incoming.contentVersion > confirmed.contentVersion) {
+					confirmedHighWater.delete(incoming.id);
+				}
+			} else {
+				const confirmed = confirmedHighWater.get(incoming.id);
+				const effectiveVersion =
+					confirmed && confirmed.contentVersion === incoming.contentVersion
+						? Math.max(incoming.translationVersion, confirmed.translationVersion)
+						: incoming.translationVersion;
+				if (pending.mode === "quote_only") {
+					return {
+						...incoming,
+						translationVersion: effectiveVersion,
+						quotedTranslatedText: pending.quotedTranslatedText,
+						aiStatus: "succeeded",
+						translationError: null,
+					};
+				}
+				return {
+					...incoming,
+					translationVersion: effectiveVersion,
+					translatedText: pending.translatedText,
+					quotedTranslatedText: pending.quotedTranslatedText,
+					summaryText: pending.summaryText,
+					aiStatus: "succeeded",
+					translationError: null,
+				};
+			}
+		}
+
+		const confirmed = confirmedHighWater.get(incoming.id);
+		if (confirmed) {
+			if (incoming.contentVersion > confirmed.contentVersion) {
+				confirmedHighWater.delete(incoming.id);
+				return incoming;
+			}
+			if (incoming.translationVersion < confirmed.translationVersion) {
+				if (confirmed.quoteOnly) {
+					return {
+						...incoming,
+						translationVersion: confirmed.translationVersion,
+						quotedTranslatedText: confirmed.quotedTranslatedText,
+						aiStatus: "succeeded",
+						translationError: null,
+					};
+				}
+				return {
+					...incoming,
+					translationVersion: confirmed.translationVersion,
+					translatedText: confirmed.translatedText,
+					quotedTranslatedText: confirmed.quotedTranslatedText,
+					summaryText: confirmed.summaryText,
+					aiStatus: "succeeded",
+					translationError: null,
+				};
+			}
+			// Server caught up to confirmed high-water version.
+			confirmedHighWater.delete(incoming.id);
+		}
+		return incoming;
+	}
+
+	function handleLiveTranslated(snapshot: LiveTranslationSnapshot) {
+		const curItems = store.getState().items;
+		const existing = curItems.find((it) => it.id === snapshot.itemId);
+		const prevOverlay = pendingOverlays.get(snapshot.itemId);
+		const prevConfirmed = confirmedHighWater.get(snapshot.itemId);
+
+		const isQuoteOnly = snapshot.mode === "quote_only";
+		const resolvedTranslated = isQuoteOnly
+			? (existing?.translatedText ??
+				prevOverlay?.translatedText ??
+				prevConfirmed?.translatedText ??
+				null)
+			: snapshot.translatedText;
+		const resolvedSummary = isQuoteOnly
+			? (existing?.summaryText ?? prevOverlay?.summaryText ?? prevConfirmed?.summaryText ?? null)
+			: snapshot.summaryText;
+
+		pendingOverlays.set(snapshot.itemId, {
+			mutationId: snapshot.mutationId,
+			mode: snapshot.mode,
+			contentVersion: snapshot.contentVersion,
+			translatedText: resolvedTranslated,
+			quotedTranslatedText: snapshot.quotedTranslatedText,
+			summaryText: resolvedSummary,
+		});
+
+		flusherItemErrors.delete(snapshot.itemId);
+		manualItemErrors.delete(snapshot.itemId);
+
+		if (existing && existing.contentVersion === snapshot.contentVersion) {
+			store.setState({
+				items: curItems.map((it) => {
+					if (it.id !== snapshot.itemId) return it;
+					if (isQuoteOnly) {
+						return {
+							...it,
+							quotedTranslatedText: snapshot.quotedTranslatedText,
+							aiStatus: "succeeded",
+							translationError: null,
+						};
+					}
+					return {
+						...it,
+						translatedText: snapshot.translatedText,
+						quotedTranslatedText: snapshot.quotedTranslatedText,
+						summaryText: snapshot.summaryText,
+						aiStatus: "succeeded",
+						translationError: null,
+					};
+				}),
+			});
+		}
+		syncTranslationState();
+	}
+
+	function handleFlusherEvent(event: FlusherEvent, snap: FlusherSnapshot) {
+		if (event.type === "confirmed") {
+			const { itemId, mutationId, translationVersion, record } = event;
+			const curItems = store.getState().items;
+			const existingItem = curItems.find((it) => it.id === itemId);
+			const activeOverlay = pendingOverlays.get(itemId);
+			const prevConfirmed = confirmedHighWater.get(itemId);
+
+			const isQuoteOnly = record.mode === "quote_only";
+			const confirmedTranslated = isQuoteOnly
+				? (existingItem?.translatedText ?? prevConfirmed?.translatedText ?? null)
+				: record.translatedText;
+			const confirmedSummary = isQuoteOnly
+				? (existingItem?.summaryText ?? prevConfirmed?.summaryText ?? null)
+				: record.summaryText;
+
+			if (!prevConfirmed || translationVersion >= prevConfirmed.translationVersion) {
+				confirmedHighWater.set(itemId, {
+					contentVersion: record.contentVersion,
+					translationVersion,
+					quoteOnly: isQuoteOnly && confirmedTranslated === null,
+					translatedText: confirmedTranslated,
+					quotedTranslatedText: record.quotedTranslatedText,
+					summaryText: confirmedSummary,
+				});
+			}
+
+			const overlayMatches = !activeOverlay || activeOverlay.mutationId === mutationId;
+			if (activeOverlay?.mutationId === mutationId) {
+				pendingOverlays.delete(itemId);
+			}
+			flusherItemErrors.delete(itemId);
+			if (flusherItemErrors.size === 0) flusherError = null;
+
+			if (existingItem && existingItem.contentVersion === record.contentVersion) {
+				store.setState({
+					items: curItems.map((it) => {
+						if (it.id !== itemId) return it;
+						const nextVersion = Math.max(it.translationVersion, translationVersion);
+						// Preserve a newer optimistic overlay (e.g. re-translate B finished before A ACKed).
+						if (!overlayMatches) {
+							return { ...it, translationVersion: nextVersion };
+						}
+						if (isQuoteOnly) {
+							return {
+								...it,
+								translationVersion: nextVersion,
+								quotedTranslatedText: record.quotedTranslatedText,
+								aiStatus: "succeeded",
+								translationError: null,
+							};
+						}
+						return {
+							...it,
+							translationVersion: nextVersion,
+							translatedText: record.translatedText,
+							quotedTranslatedText: record.quotedTranslatedText,
+							summaryText: record.summaryText,
+							aiStatus: "succeeded",
+							translationError: null,
+						};
+					}),
+				});
+			}
+			syncTranslationState(snap);
+			return;
+		}
+
+		if (event.type === "rejected") {
+			const activeOverlay = pendingOverlays.get(event.itemId);
+			if (activeOverlay?.mutationId === event.mutationId) {
+				pendingOverlays.delete(event.itemId);
+			}
+			if (event.reason === "conflict") {
+				flusherItemErrors.set(
+					event.itemId,
+					"Post changed in another session — refreshed latest state",
+				);
+				syncTranslationState(snap);
+				if (mounted) void vm.load({ silent: true });
+				return;
+			}
+			flusherItemErrors.set(
+				event.itemId,
+				event.reason === "parent_failed"
+					? "Previous translation failed to save"
+					: "Server rejected translation write",
+			);
+			syncTranslationState(snap);
+			return;
+		}
+
+		if (event.type === "error") {
+			if (event.permanent) {
+				flusherError = event.message;
+				for (const id of event.itemIds) {
+					flusherItemErrors.set(id, event.message);
+				}
+			}
+			syncTranslationState(snap);
+		}
+	}
+
+	async function loadPrompts(): Promise<PromptsStatus> {
+		if (!deps?.fetchSettings) {
+			promptsStatus = "loaded";
+			prompts = { translationPrompt: null, summaryPrompt: null };
+			syncTranslationState();
+			return promptsStatus;
+		}
+		const seq = ++promptsLoadSeq;
+		const capturedStopEpoch = coordinator?.getStopEpoch() ?? 0;
+		promptsStatus = "loading";
+		syncTranslationState();
+		try {
+			const s = await deps.fetchSettings();
+			if (seq !== promptsLoadSeq) return promptsStatus;
+			prompts = {
+				translationPrompt: s.ai.translationPrompt ?? null,
+				summaryPrompt: s.ai.summaryPrompt ?? null,
+			};
+			promptsStatus = "loaded";
+			syncTranslationState();
+			if (mounted && store.getState().wl?.translateEnabled) {
+				void maybeAutoTranslate(store.getState().items, capturedStopEpoch);
+			}
+			return promptsStatus;
+		} catch {
+			if (seq !== promptsLoadSeq) return promptsStatus;
+			promptsStatus = "unavailable";
+			syncTranslationState();
+			return promptsStatus;
+		}
+	}
+
+	async function preResolvePreviewsAndEnqueue(
+		candidates: TimelineItem[],
+		opts: { origin: "auto" | "manual"; priority: boolean; force: boolean; stopEpoch: number },
+	) {
+		const coord = coordinator;
+		if (!coord || candidates.length === 0) return;
+
+		const requestPreview = deps?.requestPreview;
+		if (!requestPreview) {
+			if (coord.getStopEpoch() !== opts.stopEpoch) return;
+			coord.enqueue(candidates.map(toTranslatableItem), {
+				origin: opts.origin,
+				priority: opts.priority,
+				force: opts.force,
+			});
+			return;
+		}
+
+		const queue = [...candidates];
+		const workerCount = Math.min(PREVIEW_PREFETCH_CONCURRENCY, queue.length);
+		await Promise.all(
+			Array.from({ length: workerCount }, async () => {
+				while (queue.length > 0) {
+					const candidate = queue.shift();
+					if (!candidate) break;
+					if (!mounted || coordinator !== coord || coord.getStopEpoch() !== opts.stopEpoch) {
+						return;
+					}
+					if (opts.origin === "auto" && !store.getState().wl?.translateEnabled) {
+						return;
+					}
+
+					const preview = await withTimeout(
+						requestPreview(watchlistId, candidate.id),
+						previewTimeoutMs,
+					);
+
+					if (!mounted || coordinator !== coord || coord.getStopEpoch() !== opts.stopEpoch) {
+						return;
+					}
+					if (opts.origin === "auto" && !store.getState().wl?.translateEnabled) {
+						return;
+					}
+
+					if (preview && hasPreviewContent(preview)) {
+						const cur = store.getState().items;
+						if (cur.some((it) => it.id === candidate.id)) {
+							store.setState({
+								items: cur.map((it) => (it.id === candidate.id ? { ...it, preview } : it)),
+							});
+						}
+					}
+
+					const latest = store.getState().items.find((it) => it.id === candidate.id);
+					if (!latest) continue;
+					if (!opts.force && latest.translatedText?.trim()) continue;
+					coord.enqueue([toTranslatableItem(latest)], {
+						origin: opts.origin,
+						priority: opts.priority,
+						force: opts.force,
+					});
+				}
+			}),
+		);
+	}
+
+	function maybeAutoTranslate(items: TimelineItem[], capturedStopEpoch: number) {
+		if (!mounted || !coordinator) return;
+		if (!store.getState().wl?.translateEnabled) return;
+		if (promptsStatus !== "loaded") return;
+		if (coordinator.getStopEpoch() !== capturedStopEpoch) return;
+		const cfg = loadMagpieConfig(deps?.storage);
+		if (!isMagpieConfigured(cfg)) return;
+
+		const untranslated = items.filter((it) => !it.translatedText?.trim());
+		if (untranslated.length === 0) return;
+
+		const readyNow: TimelineItem[] = [];
+		const needPreview: TimelineItem[] = [];
+		for (const it of untranslated) {
+			if (needsReferencedPostPreview(it)) needPreview.push(it);
+			else readyNow.push(it);
+		}
+
+		if (readyNow.length > 0) {
+			coordinator.enqueue(readyNow.map(toTranslatableItem), {
+				origin: "auto",
+				priority: false,
+				force: false,
+			});
+		}
+		if (needPreview.length > 0) {
+			void preResolvePreviewsAndEnqueue(needPreview, {
+				origin: "auto",
+				priority: false,
+				force: false,
+				stopEpoch: capturedStopEpoch,
+			});
+		}
+	}
+
+	async function ensureManualReady(targetItemId?: number): Promise<boolean> {
+		if (!coordinator) return false;
+		const cfg = loadMagpieConfig(deps?.storage);
+		if (!isMagpieConfigured(cfg)) {
+			const msg = "Configure your local Magpie gateway key in Settings to translate posts.";
+			if (targetItemId != null) manualItemErrors.set(targetItemId, msg);
+			manualError = msg;
+			syncTranslationState();
+			return false;
+		}
+		if (promptsStatus !== "loaded") {
+			const nextStatus = await loadPrompts();
+			if (nextStatus !== "loaded") {
+				const msg = "Failed to load translation prompts from Settings. Please retry.";
+				if (targetItemId != null) manualItemErrors.set(targetItemId, msg);
+				manualError = msg;
+				syncTranslationState();
+				return false;
+			}
+		}
+		manualError = null;
+		flusherError = null;
+		if (targetItemId != null) {
+			manualItemErrors.delete(targetItemId);
+			flusherItemErrors.delete(targetItemId);
+		}
+		syncTranslationState();
+		return true;
+	}
 
 	const vm = {
 		...store,
+		mount() {
+			const putTranslations = deps?.putTranslations;
+			if (mounted || !putTranslations || !Number.isInteger(watchlistId) || watchlistId <= 0) {
+				return;
+			}
+			mounted = true;
+			const dbScope = deps.dbScope ?? "hosted";
+			const userId = deps.userId ?? "anonymous";
+			const scopeKey = flusherScopeKey(dbScope, userId, watchlistId);
+			flusherHandle = acquireSharedFlusher(scopeKey, () =>
+				createTranslationFlusher({
+					putBatch: (items, opts) => putTranslations(watchlistId, items, opts),
+					storage: deps.storage,
+					dbScope,
+					userId,
+					watchlistId,
+					onStorageError: (msg) => {
+						flusherError = msg;
+						syncTranslationState();
+					},
+					...deps.flusherOptions,
+				}),
+			);
+			unsubFlusher = flusherHandle.flusher.subscribe(handleFlusherEvent);
+
+			coordinator = createTranslationCoordinator({
+				flusher: flusherHandle.flusher,
+				createModel: () => {
+					const cfg = loadMagpieConfig(deps.storage);
+					if (!isMagpieConfigured(cfg)) {
+						throw new Error(
+							"Configure your local Magpie gateway key in Settings to translate posts.",
+						);
+					}
+					return deps.createModel ? deps.createModel(cfg) : createMagpieModel(cfg, { fetchImpl });
+				},
+				getPrompts: () => ({ status: promptsStatus, prompts }),
+				onTranslated: handleLiveTranslated,
+				...deps.coordinatorOptions,
+			});
+			unsubCoordinator = coordinator.subscribe((state) => {
+				coordinatorState = state;
+				syncTranslationState();
+			});
+			coordinatorState = coordinator.getState();
+
+			flusherHandle.flusher.recoverPendingOnce();
+			syncTranslationState(flusherHandle.flusher.getSnapshot());
+			void loadPrompts();
+		},
+		unmount() {
+			if (!mounted) return;
+			mounted = false;
+			unsubCoordinator?.();
+			unsubCoordinator = null;
+			coordinator?.dispose();
+			coordinator = null;
+			unsubFlusher?.();
+			unsubFlusher = null;
+			flusherHandle?.release();
+			flusherHandle = null;
+		},
+		flushKeepalive() {
+			flusherHandle?.flusher.flushKeepalive();
+		},
 		setActiveTab(tab: "members" | "posts") {
 			store.setState({ activeTab: tab });
 		},
 		setSourceFilter(filter: SourceFilterValue) {
+			void coordinator?.cancel({ flushMode: "normal" });
 			store.setState({ sourceFilter: filter, items: [], nextCursor: null });
 			// Reload items when filter changes (View stays free of orchestration).
 			void vm.load();
 		},
 		setTimeRange(range: TimeRangeValue) {
+			void coordinator?.cancel({ flushMode: "normal" });
 			store.setState({ timeRange: range, items: [], nextCursor: null });
 			void vm.load();
 		},
 		resetFilters() {
+			void coordinator?.cancel({ flushMode: "normal" });
 			store.setState({ sourceFilter: "all", timeRange: "all", items: [], nextCursor: null });
 			void vm.load();
 		},
 		async load(opts?: { silent?: boolean }) {
 			const seq = ++loadSeq;
+			const capturedStopEpoch = coordinator?.getStopEpoch() ?? 0;
 			const id = store.getState().watchlistId;
 			if (!Number.isInteger(id) || id <= 0) {
 				store.setState({ error: "invalid watchlist", loading: false });
@@ -425,14 +1124,16 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 					api.fetchItems(id, itemOpts),
 				]);
 				if (seq !== loadSeq) return;
+				const merged = it.items.map(mergeIncomingItem);
 				store.setState({
 					wl: w,
 					members: m,
-					items: it.items,
+					items: merged,
 					nextCursor: it.next_cursor,
 					loading: false,
 				});
 				void vm.loadLogs();
+				maybeAutoTranslate(merged, capturedStopEpoch);
 			} catch (e) {
 				if (seq !== loadSeq) return;
 				store.setState({ error: errMsg(e), loading: false });
@@ -465,6 +1166,39 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 				return false;
 			}
 		},
+		async setTranslateEnabled(enabled: boolean) {
+			const curWl = store.getState().wl;
+			if (!curWl) return false;
+			const id = store.getState().watchlistId;
+			const seq = ++settingsMutationSeq;
+			const prev = curWl.translateEnabled;
+			store.setState({
+				wl: { ...curWl, translateEnabled: enabled },
+				settingsSaving: true,
+				settingsError: null,
+			});
+			if (!enabled) {
+				coordinator?.cancelAutoItems();
+			}
+			try {
+				const updated = await api.updateWatchlist(id, { translateEnabled: enabled });
+				if (seq !== settingsMutationSeq) return false;
+				store.setState({ wl: updated, settingsSaving: false, settingsError: null });
+				if (enabled) {
+					maybeAutoTranslate(store.getState().items, coordinator?.getStopEpoch() ?? 0);
+				}
+				return true;
+			} catch (e) {
+				if (seq !== settingsMutationSeq) return false;
+				const latestWl = store.getState().wl;
+				store.setState({
+					wl: latestWl ? { ...latestWl, translateEnabled: prev } : null,
+					settingsSaving: false,
+					settingsError: errMsg(e),
+				});
+				return false;
+			}
+		},
 		async deleteCurrentWatchlist() {
 			const id = store.getState().watchlistId;
 			store.setState({ settingsSaving: true, settingsError: null });
@@ -478,9 +1212,113 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 			}
 		},
 		onItemPreview(itemId: number, preview: ItemPreview) {
-			const { items } = store.getState();
-			store.setState({
-				items: items.map((it) => (it.id === itemId ? { ...it, preview } : it)),
+			const { items, wl } = store.getState();
+			let updatedItem: TimelineItem | undefined;
+			const nextItems = items.map((it) => {
+				if (it.id !== itemId) return it;
+				updatedItem = { ...it, preview };
+				return updatedItem;
+			});
+			store.setState({ items: nextItems });
+
+			const quotedText = preview.post?.text?.trim();
+			if (!updatedItem || !quotedText || !coordinator) return;
+			const quoteKey = preview.post?.id || preview.url || "ref";
+
+			if (coordinator.getState().activeIds.has(itemId)) {
+				coordinator.updateItemQuote(itemId, quotedText, quoteKey);
+				return;
+			}
+
+			if (
+				updatedItem.translatedText?.trim() &&
+				!updatedItem.quotedTranslatedText?.trim() &&
+				wl?.translateEnabled &&
+				promptsStatus === "loaded" &&
+				isMagpieConfigured(loadMagpieConfig(deps?.storage))
+			) {
+				coordinator.enqueueQuoteSupplement({
+					item: toTranslatableItem(updatedItem),
+					quoteKey,
+					quotedText,
+				});
+			}
+		},
+		async translateAll() {
+			if (!(await ensureManualReady())) return;
+			const coord = coordinator;
+			if (!coord) return;
+			const capturedStopEpoch = coord.getStopEpoch();
+			const untranslated = store.getState().items.filter((it) => !it.translatedText?.trim());
+			if (untranslated.length === 0) return;
+
+			const readyNow: TimelineItem[] = [];
+			const needPreview: TimelineItem[] = [];
+			for (const it of untranslated) {
+				if (needsReferencedPostPreview(it)) needPreview.push(it);
+				else readyNow.push(it);
+			}
+			if (readyNow.length > 0) {
+				coord.enqueue(readyNow.map(toTranslatableItem), {
+					origin: "manual",
+					priority: true,
+					force: false,
+				});
+			}
+			if (needPreview.length > 0) {
+				void preResolvePreviewsAndEnqueue(needPreview, {
+					origin: "manual",
+					priority: true,
+					force: false,
+					stopEpoch: capturedStopEpoch,
+				});
+			}
+		},
+		async stopTranslate() {
+			await coordinator?.cancel({ flushMode: "normal" });
+		},
+		async translateItem(itemId: number) {
+			if (!(await ensureManualReady(itemId))) return;
+			const coord = coordinator;
+			if (!coord) return;
+			const target = store.getState().items.find((it) => it.id === itemId);
+			if (!target) return;
+			const capturedStopEpoch = coord.getStopEpoch();
+			if (needsReferencedPostPreview(target)) {
+				await preResolvePreviewsAndEnqueue([target], {
+					origin: "manual",
+					priority: true,
+					force: false,
+					stopEpoch: capturedStopEpoch,
+				});
+				return;
+			}
+			coord.enqueue([toTranslatableItem(target)], {
+				origin: "manual",
+				priority: true,
+				force: false,
+			});
+		},
+		async retranslateItem(itemId: number) {
+			if (!(await ensureManualReady(itemId))) return;
+			const coord = coordinator;
+			if (!coord) return;
+			const target = store.getState().items.find((it) => it.id === itemId);
+			if (!target) return;
+			const capturedStopEpoch = coord.getStopEpoch();
+			if (needsReferencedPostPreview(target)) {
+				await preResolvePreviewsAndEnqueue([target], {
+					origin: "manual",
+					priority: true,
+					force: true,
+					stopEpoch: capturedStopEpoch,
+				});
+				return;
+			}
+			coord.enqueue([toTranslatableItem(target)], {
+				origin: "manual",
+				priority: true,
+				force: true,
 			});
 		},
 		async loadMore() {
@@ -494,16 +1332,21 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 			} = store.getState();
 			if (!nextCursor || loadingMore || loading) return;
 			const seq = loadSeq;
+			const capturedStopEpoch = coordinator?.getStopEpoch() ?? 0;
 			store.setState({ loadingMore: true, error: null });
 			try {
 				const itemOpts = buildItemOpts(sourceFilter, timeRange, nextCursor);
 				const it = await api.fetchItems(id, itemOpts);
 				if (seq !== loadSeq) return;
+				const mergedNew = it.items.map(mergeIncomingItem);
+				const existingIds = new Set(store.getState().items.map((row) => row.id));
+				const uniqueNew = mergedNew.filter((row) => !existingIds.has(row.id));
 				store.setState({
-					items: [...store.getState().items, ...it.items],
+					items: [...store.getState().items, ...uniqueNew],
 					nextCursor: it.next_cursor,
 					loadingMore: false,
 				});
+				maybeAutoTranslate(uniqueNew, capturedStopEpoch);
 			} catch (e) {
 				if (seq !== loadSeq) return;
 				store.setState({ error: errMsg(e), loadingMore: false });
@@ -521,10 +1364,16 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 		async removeItem(itemId: number, onBeforeRemove?: () => Promise<void> | void) {
 			try {
 				await api.deleteItem(itemId);
+				coordinator?.removeItem(itemId);
+				pendingOverlays.delete(itemId);
+				confirmedHighWater.delete(itemId);
+				flusherItemErrors.delete(itemId);
+				manualItemErrors.delete(itemId);
 				await onBeforeRemove?.();
 				store.setState({
 					items: store.getState().items.filter((it) => it.id !== itemId),
 				});
+				syncTranslationState();
 				return true;
 			} catch (e) {
 				store.setState({ error: errMsg(e) });

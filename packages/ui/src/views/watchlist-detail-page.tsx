@@ -4,6 +4,7 @@ import {
 	Field,
 	Input,
 	LayerCard,
+	Switch,
 	Tabs,
 	TabsContent,
 	TabsList,
@@ -28,11 +29,13 @@ import { Skeleton } from "@nocoo/basalt/components/skeleton";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import {
 	Eye,
+	Languages,
 	Plus,
 	RefreshCw,
 	ScrollText,
 	Search,
 	Settings,
+	Square,
 	Trash2,
 	Users,
 	X,
@@ -40,6 +43,9 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
+import { requestItemPreview } from "@/api/item-preview";
+import * as settingsApi from "@/api/settings";
+import * as translationsApi from "@/api/translations";
 import type { Member, TimelineItem } from "@/api/watchlists";
 import * as watchlistsApi from "@/api/watchlists";
 import { ActionTooltip } from "@/components/action-tooltip";
@@ -56,8 +62,10 @@ import { SectionLabel } from "@/components/section-label";
 import { SourceFilter } from "@/components/source-filter";
 import { TimeRangeFilter } from "@/components/time-range-filter";
 import { WatchlistIconPicker } from "@/components/watchlist-icon-picker";
+import { useAuthUserOptional } from "@/hooks/me-context";
 import { useRestoreDialogFocus } from "@/hooks/restore-dialog-focus";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { translationDbScope } from "@/lib/environment";
 import { destroyCard, staggerStyle } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { resolveIcon } from "@/lib/watchlist-icons";
@@ -73,6 +81,9 @@ export function WatchlistDetailPage() {
 	const { id } = useParams();
 	const watchlistId = Number(id);
 	const navigate = useNavigate();
+	const authUser = useAuthUserOptional();
+	const userId = authUser?.id ?? "anonymous";
+	const dbScope = translationDbScope();
 	const { openAddMember, notifyListsChanged } = useCreateDialogs();
 	const [editMember, setEditMember] = useState<Member | null>(null);
 	const [memberQuery, setMemberQuery] = useState("");
@@ -111,8 +122,17 @@ export function WatchlistDetailPage() {
 					updateWatchlist: watchlistsApi.updateWatchlist,
 				},
 				watchlistId,
+				{
+					storage: window.localStorage,
+					fetchImpl: (input, init) => window.fetch(input, init),
+					dbScope,
+					userId,
+					fetchSettings: settingsApi.fetchSettings,
+					putTranslations: translationsApi.putWatchlistTranslations,
+					requestPreview: requestItemPreview,
+				},
 			),
-		[watchlistId],
+		[watchlistId, dbScope, userId],
 	);
 	const s = useVm(vm);
 
@@ -187,7 +207,19 @@ export function WatchlistDetailPage() {
 	}, [deleteTarget, deletingItem, vm]);
 
 	useEffect(() => {
+		vm.mount();
 		void vm.load();
+		const onVisibility = () => {
+			if (document.visibilityState === "hidden") vm.flushKeepalive();
+		};
+		const onPageHide = () => vm.flushKeepalive();
+		document.addEventListener("visibilitychange", onVisibility);
+		window.addEventListener("pagehide", onPageHide);
+		return () => {
+			document.removeEventListener("visibilitychange", onVisibility);
+			window.removeEventListener("pagehide", onPageHide);
+			vm.unmount();
+		};
 	}, [vm]);
 
 	usePageBreadcrumbs([
@@ -262,6 +294,10 @@ export function WatchlistDetailPage() {
 	const postsFeedActive = s.activeTab === "posts" && s.items.length > 0;
 	const title = s.wl?.name ?? "Watchlist";
 	const panelTitle = panel === "activity" ? "Activity" : "Settings";
+	const stopTooltip =
+		s.translationTotal > 0
+			? `Translating (${s.translationCompleted}/${s.translationTotal}) · Click to stop`
+			: "Translating… · Click to stop";
 
 	const dock = (
 		<Dock
@@ -321,6 +357,22 @@ export function WatchlistDetailPage() {
 								Save changes
 							</Button>
 						</form>
+						<div className="space-y-2 border-t border-basalt-border pt-4">
+							<p className="flex items-center gap-2 text-sm font-medium">
+								<Languages className="h-4 w-4 text-basalt-muted-foreground" aria-hidden="true" />
+								Auto translate
+							</p>
+							<p className="text-xs text-basalt-muted-foreground">
+								Translates untranslated posts locally via Magpie when opening or scrolling this
+								watchlist.
+							</p>
+							<Switch
+								aria-label="Auto translate"
+								checked={s.wl?.translateEnabled ?? false}
+								disabled={!s.wl || s.settingsSaving}
+								onCheckedChange={(next) => void vm.setTranslateEnabled(next === true)}
+							/>
+						</div>
 						<div className="space-y-2 border-t border-basalt-border pt-4">
 							<p className="text-sm font-medium text-basalt-danger">Danger zone</p>
 							<p className="text-xs text-basalt-muted-foreground">
@@ -456,6 +508,38 @@ export function WatchlistDetailPage() {
 										Add member
 									</Button>
 								)}
+								{s.activeTab === "posts" &&
+									(s.translating ? (
+										<ActionTooltip label={stopTooltip}>
+											<Button
+												variant="secondary"
+												size="sm"
+												type="button"
+												data-testid="stop-translate-btn"
+												onClick={() => void vm.stopTranslate()}
+												aria-label="Stop translation"
+												className="gap-1.5 tabular-nums"
+											>
+												<Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+												{s.translationTotal > 0
+													? `${s.translationCompleted}/${s.translationTotal}`
+													: "Stop"}
+											</Button>
+										</ActionTooltip>
+									) : (
+										<ActionTooltip label="Translate untranslated posts">
+											<Button
+												variant="ghost"
+												size="icon"
+												type="button"
+												data-testid="translate-all-btn"
+												onClick={() => void vm.translateAll()}
+												aria-label="Translate posts"
+											>
+												<Languages className="h-4 w-4" aria-hidden="true" />
+											</Button>
+										</ActionTooltip>
+									))}
 							</>
 						}
 						filters={
@@ -498,6 +582,14 @@ export function WatchlistDetailPage() {
 					/>
 
 					{s.error && <Banner tone="danger" size="sm" description={s.error} />}
+					{s.translateError && (
+						<Banner
+							data-testid="translate-error-banner"
+							tone="danger"
+							size="sm"
+							description={s.translateError}
+						/>
+					)}
 
 					<TabsContent value="members" className="mt-0">
 						{s.loading && !s.wl ? (
@@ -614,11 +706,22 @@ export function WatchlistDetailPage() {
 								>
 									{s.items.map((item, index) => {
 										const snap = isMobile ? "snap-start" : undefined;
+										const translationData = item.translatedText
+											? {
+													translatedText: item.translatedText,
+													quotedTranslatedText: item.quotedTranslatedText ?? null,
+													summaryText: item.summaryText ?? null,
+												}
+											: null;
+										const itemTranslating = s.translatingIds.has(item.id);
+										const itemError = s.itemTranslateErrors.get(item.id) ?? null;
+
 										if (item.sourceType === "custom") {
 											return (
 												<div
 													key={item.id}
 													data-source-type="custom"
+													data-item-id={item.id}
 													data-testid="posts-masonry-card"
 													className={cn("animate-fade-up", snap)}
 													style={staggerStyle(index)}
@@ -638,6 +741,11 @@ export function WatchlistDetailPage() {
 														itemId={item.id}
 														initialPreview={item.preview}
 														onPreviewLoaded={(preview) => vm.onItemPreview(item.id, preview)}
+														translation={translationData}
+														translating={itemTranslating}
+														translateError={itemError}
+														onTranslate={() => void vm.translateItem(item.id)}
+														onRetranslate={() => void vm.retranslateItem(item.id)}
 														onRemove={() => setDeleteTarget(item)}
 													/>
 												</div>
@@ -649,6 +757,7 @@ export function WatchlistDetailPage() {
 											<div
 												key={item.id}
 												data-source-type="x.com"
+												data-item-id={item.id}
 												data-testid="posts-masonry-card"
 												className={cn("animate-fade-up", snap)}
 												style={staggerStyle(index)}
@@ -665,6 +774,11 @@ export function WatchlistDetailPage() {
 													)}
 													initialPreview={item.preview}
 													onPreviewLoaded={(preview) => vm.onItemPreview(item.id, preview)}
+													translation={translationData}
+													translating={itemTranslating}
+													translateError={itemError}
+													onTranslate={() => void vm.translateItem(item.id)}
+													onRetranslate={() => void vm.retranslateItem(item.id)}
 													onOpenMedia={setLightboxMedia}
 													onRemove={() => setDeleteTarget(item)}
 												/>

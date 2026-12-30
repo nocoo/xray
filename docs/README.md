@@ -18,6 +18,7 @@ Rewrite design package (v2). Legacy vinext/Railway docs live under [`legacy/`](l
 | 14 | [Immersive mobile reading](14-immersive-mobile-reading.md) | Basalt layout boundary, mobile document reading, delivery and verification |
 | 15 | [UI polish and Basalt 3](15-ui-polish-basalt-3.md) | Lucide hierarchy, package migration and browser verification |
 | 16 | [Query tokens](16-query-tokens.md) | Read-only content API, source grants, pagination and agent guides |
+| 17 | [Local Magpie translation](17-local-magpie-translation.md) | Passive D1 prompt/translation storage + browser AI SDK `ToolLoopAgent` via local Magpie |
 
 ## Locked constraints
 
@@ -30,7 +31,7 @@ Rewrite design package (v2). Legacy vinext/Railway docs live under [`legacy/`](l
 7. **Product**: Dashboard, Watchlists (CRUD), Groups, zhe.to, AI Settings, Channels, per-channel push tokens and account-wide token management.
 8. **Delete**: Explore, My Account, Usage, Webhooks, TweAPI, auto-refresh.
 9. **Migrate**: WL/groups/members/tags only; **no** posts.
-10. **Secrets**: versioned AES-256-GCM (KEK); AI keys never plaintext at rest.
+10. **Secrets**: versioned AES-256-GCM (KEK) for zhe.to webhooks; local Magpie keys stay in browser `localStorage` only and never touch cloud storage.
 11. **MVVM + TDD + 6DQ**; work on **`main`**. Unified L1 owns unit coverage and strict static checks. Pre-commit remains working-tree based; pre-push enforces L2/G2; CI includes a configured managed L3 job. See [06](06-testing-6dq.md) for remaining evidence gaps.
 12. **By design (BD-1…BD-10)**: see [08](08-open-questions.md) — e.g. no posts migrate, no auto AI/refresh, insert-ignore dedupe, shared staging AUD, best-effort rate limit, token graph on ingest.
 

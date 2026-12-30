@@ -22,6 +22,7 @@ export type Descriptor = {
 	locked: boolean;
 	automated: boolean;
 	instanceId: string | null;
+	ownerId: string | null;
 	csrfToken: string;
 	ingestBase: string | null;
 };
@@ -93,6 +94,7 @@ export async function startLocalServer(options: Options = {}) {
 		locked,
 		automated: !!options.automated,
 		instanceId: target?.instanceId ?? null,
+		ownerId: target?.runtime?.state.owner.id ?? null,
 		csrfToken,
 		ingestBase: target
 			? target.mode === "prod"

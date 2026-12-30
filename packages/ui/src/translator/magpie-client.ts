@@ -120,6 +120,15 @@ export async function testMagpieConnection(
 	const started = now();
 	try {
 		const groups = await listMagpieGroups(cfg, opts);
+		if (opts.signal?.aborted) {
+			return {
+				ok: false,
+				groups,
+				groupFound: groups.includes(cfg.group.trim() || DEFAULT_MAGPIE_GROUP),
+				latencyMs: Math.max(0, now() - started),
+				error: "Magpie request aborted.",
+			};
+		}
 		const targetGroup = cfg.group.trim() || DEFAULT_MAGPIE_GROUP;
 		const groupFound = groups.includes(targetGroup);
 		const v1Base = magpieV1Base(cfg.baseUrl);

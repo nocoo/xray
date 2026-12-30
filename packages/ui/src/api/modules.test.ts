@@ -4,6 +4,7 @@ import * as dashboard from "./dashboard";
 import * as groups from "./groups";
 import * as me from "./me";
 import * as settings from "./settings";
+import * as translations from "./translations";
 import * as watchlists from "./watchlists";
 import * as zheto from "./zheto";
 
@@ -67,6 +68,22 @@ describe("api modules hit real client", () => {
 		});
 		await settings.fetchSettings();
 		await settings.patchSettings({ ingest: { windowHours: 12 } });
+
+		okData({ updated: [], skipped: [], rejected: [] });
+		await translations.putWatchlistTranslations(
+			1,
+			[
+				{
+					id: 5,
+					mutationId: "m1",
+					mode: "initial",
+					contentVersion: 1,
+					baseTranslationVersion: 0,
+					translatedText: "hi",
+				},
+			],
+			{ keepalive: true },
+		);
 
 		okData({
 			watchlistCount: 0,

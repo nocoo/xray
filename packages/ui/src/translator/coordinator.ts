@@ -7,7 +7,11 @@ import type { LanguageModel } from "ai";
 
 import { type AgentWorkspaceBridge, MAX_STEPS_PER_RUN, runTranslationAgent } from "./agent-runner";
 import type { TranslationFlusher } from "./batch-flusher";
-import { combineAbortSignals } from "./magpie-client";
+import {
+	classifyMagpieHttpError,
+	classifyMagpieNetworkError,
+	combineAbortSignals,
+} from "./magpie-client";
 import type {
 	CoordinatorState,
 	FlushResult,
@@ -548,12 +552,31 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 					notify();
 					return;
 				}
-				const msg =
-					e instanceof Error && (e.name === "TimeoutError" || /timed?\s*out/i.test(e.message))
-						? "Translation run timed out"
-						: e instanceof Error
-							? e.message
-							: String(e);
+				const statusCode =
+					e && typeof e === "object" && "statusCode" in e
+						? (e as { statusCode?: unknown }).statusCode
+						: undefined;
+				let msg: string;
+				if (typeof statusCode === "number" && Number.isFinite(statusCode)) {
+					const responseBody =
+						"responseBody" in (e as object) &&
+						typeof (e as { responseBody?: unknown }).responseBody === "string"
+							? (e as { responseBody: string }).responseBody
+							: "";
+					msg = classifyMagpieHttpError(statusCode, responseBody);
+				} else if (
+					e instanceof Error &&
+					(e.name === "TimeoutError" || /timed?\s*out/i.test(e.message))
+				) {
+					msg = "Translation run timed out";
+				} else if (
+					e instanceof TypeError ||
+					(e instanceof Error && /failed to fetch|network|load failed/i.test(e.message))
+				) {
+					msg = classifyMagpieNetworkError(e);
+				} else {
+					msg = e instanceof Error ? e.message : String(e);
+				}
 				failAllRemaining(msg);
 				notify();
 			});

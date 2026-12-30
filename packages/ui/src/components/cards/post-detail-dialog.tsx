@@ -6,15 +6,19 @@ import {
 	DialogDescription,
 	DialogTitle,
 } from "@nocoo/basalt";
+import { Banner } from "@nocoo/basalt/components/banner";
 import {
+	ArrowLeftRight,
 	Bookmark,
 	Check,
 	ExternalLink,
 	Eye,
 	Heart,
+	Languages,
 	LinkIcon,
 	MessageCircle,
 	Quote,
+	RefreshCw,
 	Repeat2,
 } from "@nocoo/basalt/icons";
 import type { ItemPreview } from "@xray/shared";
@@ -31,8 +35,10 @@ import { cn, formatCount, formatLocalDateTime } from "@/lib/utils";
 import type { ZhetoSaveState } from "@/lib/zheto-save";
 
 import type { LightboxSlide } from "./media-lightbox";
+import { AiInsightStrip } from "./post-card-shell";
 import { TweetMediaGrid } from "./tweet-media";
 import { PostLinkList, QuotedTweetBlock, RichPostText } from "./tweet-parts";
+import type { PostFooterTranslation } from "./watchlist-card-footer";
 
 type DetailSave = {
 	state: ZhetoSaveState;
@@ -46,9 +52,57 @@ const SAVE_LABELS: Record<ZhetoSaveState, string> = {
 	error: "Save failed — retry",
 };
 
-function DetailActionBar({ save, url }: { save?: DetailSave; url?: string | null }) {
+function DetailActionBar({
+	translation,
+	onRetranslate,
+	save,
+	url,
+}: {
+	translation?: PostFooterTranslation;
+	onRetranslate?: () => void;
+	save?: DetailSave;
+	url?: string | null;
+}) {
+	const showing = translation?.showing;
+	const translateLabel =
+		showing === "translated"
+			? "Show original"
+			: showing === "original"
+				? "Show translation"
+				: "Translate";
+	const TranslationIcon = showing ? ArrowLeftRight : Languages;
+
 	return (
 		<div className="flex shrink-0 items-center gap-1 pr-8">
+			{translation && (
+				<ActionTooltip label={translateLabel}>
+					<Button
+						variant={showing === "translated" ? "secondary" : "ghost"}
+						size="icon-sm"
+						aria-label={translateLabel}
+						aria-pressed={showing === "translated"}
+						loading={translation.loading}
+						icon={<TranslationIcon aria-hidden="true" />}
+						onClick={translation.onClick}
+					/>
+				</ActionTooltip>
+			)}
+			{onRetranslate && (
+				<ActionTooltip label="Re-translate">
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						aria-label="Re-translate"
+						disabled={translation?.loading}
+						onClick={onRetranslate}
+					>
+						<RefreshCw
+							className={cn("size-4", translation?.loading && "animate-spin")}
+							aria-hidden="true"
+						/>
+					</Button>
+				</ActionTooltip>
+			)}
 			{save && (
 				<ActionTooltip label={SAVE_LABELS[save.state]}>
 					<Button
@@ -97,6 +151,10 @@ export function TweetDetailDialog({
 	tweet,
 	preview,
 	nowMs,
+	insightText,
+	translateError,
+	translation,
+	onRetranslate,
 	save,
 	onOpenSlide,
 }: {
@@ -106,6 +164,10 @@ export function TweetDetailDialog({
 	tweet: Tweet;
 	preview?: ItemPreview | null;
 	nowMs: number;
+	insightText?: string | null;
+	translateError?: string | null;
+	translation?: PostFooterTranslation;
+	onRetranslate?: () => void;
 	save?: DetailSave;
 	onOpenSlide?: (items: LightboxSlide[], index: number, opener: HTMLElement) => void;
 }) {
@@ -116,6 +178,7 @@ export function TweetDetailDialog({
 	const fullDate = Number.isFinite(parsedDate.getTime())
 		? formatLocalDateTime(parsedDate)
 		: tweet.created_at;
+	const isTranslated = translation?.showing === "translated";
 
 	const metrics = [
 		{ icon: Heart, label: "Likes", count: tweet.metrics.like_count },
@@ -177,6 +240,11 @@ export function TweetDetailDialog({
 									{tweet.author.name}
 								</a>
 								{tweet.author.is_verified && <XVerified className="size-4" />}
+								{isTranslated && (
+									<span className="rounded-basalt-xs bg-basalt-muted px-2 py-1 text-basalt-xs font-medium leading-none text-basalt-muted-foreground">
+										Translated
+									</span>
+								)}
 							</div>
 							<div className="flex flex-wrap items-center gap-x-2 text-xs text-basalt-muted-foreground">
 								<span className="truncate">@{tweet.author.username}</span>
@@ -189,11 +257,25 @@ export function TweetDetailDialog({
 					</div>
 					<div className="flex shrink-0 items-center gap-2">
 						<SourceChip sourceType="x.com" variant="subtle" />
-						<DetailActionBar save={save} url={tweet.url} />
+						<DetailActionBar
+							translation={translation}
+							onRetranslate={onRetranslate}
+							save={save}
+							url={tweet.url}
+						/>
 					</div>
 				</div>
 
 				<div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+					{translateError && (
+						<Banner
+							data-testid="detail-translate-error"
+							tone="danger"
+							size="sm"
+							description={translateError}
+						/>
+					)}
+
 					{hasRichPreview(preview) && preview && (
 						<LinkPreviewCard
 							url={preview.url || presentation.links[0]?.url || tweet.url}
@@ -231,6 +313,8 @@ export function TweetDetailDialog({
 							onOpenSlide={onOpenSlide}
 						/>
 					)}
+
+					{isTranslated && insightText && <AiInsightStrip text={insightText} compact={false} />}
 
 					<section
 						aria-label="Post statistics"
@@ -278,6 +362,10 @@ export function CustomItemDetailDialog({
 	producer,
 	url,
 	preview,
+	insightText,
+	translateError,
+	translation,
+	onRetranslate,
 	save,
 }: {
 	open: boolean;
@@ -290,12 +378,17 @@ export function CustomItemDetailDialog({
 	producer?: string | null;
 	url?: string | null;
 	preview?: ItemPreview | null;
+	insightText?: string | null;
+	translateError?: string | null;
+	translation?: PostFooterTranslation;
+	onRetranslate?: () => void;
 	save?: DetailSave;
 }) {
 	const parsedDate = new Date(createdAt);
 	const fullDate = Number.isFinite(parsedDate.getTime())
 		? formatLocalDateTime(parsedDate)
 		: createdAt;
+	const isTranslated = translation?.showing === "translated";
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -315,6 +408,11 @@ export function CustomItemDetailDialog({
 						<div className="flex flex-wrap items-center gap-2">
 							<SourceChip sourceType="custom" variant="subtle" />
 							{producer && <Badge className="uppercase">{producer}</Badge>}
+							{isTranslated && (
+								<span className="rounded-basalt-xs bg-basalt-muted px-2 py-1 text-basalt-xs font-medium leading-none text-basalt-muted-foreground">
+									Translated
+								</span>
+							)}
 						</div>
 						<div className="flex flex-wrap items-center gap-x-2 text-xs text-basalt-muted-foreground">
 							{authorName && (
@@ -326,10 +424,23 @@ export function CustomItemDetailDialog({
 							</time>
 						</div>
 					</div>
-					<DetailActionBar save={save} url={url} />
+					<DetailActionBar
+						translation={translation}
+						onRetranslate={onRetranslate}
+						save={save}
+						url={url}
+					/>
 				</div>
 
 				<div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+					{translateError && (
+						<Banner
+							data-testid="detail-translate-error"
+							tone="danger"
+							size="sm"
+							description={translateError}
+						/>
+					)}
 					{title && <h2 className="text-base font-semibold leading-6">{title}</h2>}
 					<p className="break-words text-sm leading-6 whitespace-pre-wrap text-basalt-foreground/90">
 						<RichPostText text={normalizeDetailText(body)} />
@@ -337,6 +448,7 @@ export function CustomItemDetailDialog({
 					{url && hasRichPreview(preview) && preview && (
 						<LinkPreviewCard url={url} kind={preview.kind} preview={preview} variant="detail" />
 					)}
+					{isTranslated && insightText && <AiInsightStrip text={insightText} compact={false} />}
 				</div>
 			</DialogContent>
 		</Dialog>

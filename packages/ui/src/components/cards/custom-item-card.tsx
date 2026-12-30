@@ -4,7 +4,11 @@ import { type Ref, useCallback, useEffect, useMemo, useRef, useState } from "rea
 
 import { requestItemPreview } from "@/api/item-preview";
 import { ExpandableText } from "@/components/expandable-text";
-import { hasRichPreview, LinkPreviewCard } from "@/components/link-preview-card";
+import {
+	hasItemPreviewData,
+	hasRichPreview,
+	LinkPreviewCard,
+} from "@/components/link-preview-card";
 import { SourceChip } from "@/components/source-chip";
 import {
 	POST_TEXT_CLAMP_LINES,
@@ -13,7 +17,7 @@ import {
 } from "@/lib/expandable-text";
 import { compactPostText, isRedundantPreviewTitle } from "@/lib/tweet-presentation";
 
-import { PostCardShell, usePostCardActions } from "./post-card-shell";
+import { type CardTranslationData, PostCardShell, usePostCardActions } from "./post-card-shell";
 import { CustomItemDetailDialog } from "./post-detail-dialog";
 import { RichPostText } from "./tweet-parts";
 
@@ -28,6 +32,11 @@ export type CustomItemCardProps = {
 	producer?: string | null;
 	initialPreview?: ItemPreview | null;
 	onPreviewLoaded?: (preview: ItemPreview) => void;
+	translation?: CardTranslationData | null;
+	translating?: boolean;
+	translateError?: string | null;
+	onTranslate?: () => void;
+	onRetranslate?: () => void;
 	onRemove?: () => void;
 	watchlistId?: number;
 	itemId?: number;
@@ -45,6 +54,11 @@ export function CustomItemCard({
 	producer,
 	initialPreview,
 	onPreviewLoaded,
+	translation,
+	translating = false,
+	translateError = null,
+	onTranslate,
+	onRetranslate,
 	onRemove,
 	watchlistId,
 	itemId,
@@ -70,10 +84,15 @@ export function CustomItemCard({
 	);
 
 	const actions = usePostCardActions({
+		translation,
+		translating,
+		onTranslate,
+		onRetranslate,
 		saveUrl: url,
 		saveNote: title || body.slice(0, 200),
 	});
-	const compactBody = useMemo(() => compactPostText(body), [body]);
+	const displayBody = actions.isTranslated ? (translation?.translatedText ?? body) : body;
+	const compactBody = useMemo(() => compactPostText(displayBody), [displayBody]);
 
 	const needsPreviewFetch =
 		watchlistId != null && itemId != null && !loadedPreview && Boolean(url?.startsWith("https://"));
@@ -85,7 +104,7 @@ export function CustomItemCard({
 			void requestItemPreview(watchlistId, itemId).then((resolved) => {
 				if (cancelled || !resolved) return;
 				setLoadedPreview(resolved);
-				if (hasRichPreview(resolved)) onPreviewLoaded?.(resolved);
+				if (hasItemPreviewData(resolved)) onPreviewLoaded?.(resolved);
 			});
 		};
 		if (typeof IntersectionObserver === "undefined") {
@@ -127,11 +146,16 @@ export function CustomItemCard({
 				cardRef={bindRefs}
 				data-testid="custom-item-card"
 				sourceType={sourceType}
+				translateError={translateError}
+				showInsight={actions.isTranslated && Boolean(translation?.summaryText)}
+				insightText={translation?.summaryText ?? null}
 				url={url}
 				details={{
 					createdAt,
-					copyText: title ? `${title}\n\n${body}` : body,
+					copyText: title ? `${title}\n\n${displayBody}` : displayBody,
 				}}
+				translation={actions.translationControl}
+				onRetranslate={actions.retranslate}
 				save={saveControl}
 				onOpenDetail={openDetail}
 				onRemove={onRemove}
@@ -174,12 +198,16 @@ export function CustomItemCard({
 					onOpenChange={setDetailOpen}
 					returnFocusRef={detailOpenerRef}
 					title={title}
-					body={body}
+					body={displayBody}
 					createdAt={createdAt}
 					authorName={authorName}
 					producer={producer}
 					url={url}
 					preview={loadedPreview}
+					insightText={translation?.summaryText ?? null}
+					translateError={translateError}
+					translation={actions.translationControl}
+					onRetranslate={actions.retranslate}
 					save={saveControl}
 				/>
 			)}

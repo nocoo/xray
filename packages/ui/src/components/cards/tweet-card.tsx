@@ -6,7 +6,11 @@ import { memo, type Ref, useCallback, useEffect, useMemo, useRef, useState } fro
 import { requestItemPreview } from "@/api/item-preview";
 import { ExpandableText } from "@/components/expandable-text";
 import { XVerified } from "@/components/icons/x-verified";
-import { hasRichPreview, LinkPreviewCard } from "@/components/link-preview-card";
+import {
+	hasItemPreviewData,
+	hasRichPreview,
+	LinkPreviewCard,
+} from "@/components/link-preview-card";
 import { SourceChip } from "@/components/source-chip";
 import { XAvatar } from "@/components/x-avatar";
 import { useNow } from "@/hooks/use-now";
@@ -26,7 +30,7 @@ import {
 import type { Tweet } from "@/lib/tweet-types";
 
 import type { LightboxMediaItem, LightboxSlide } from "./media-lightbox";
-import { PostCardShell, usePostCardActions } from "./post-card-shell";
+import { type CardTranslationData, PostCardShell, usePostCardActions } from "./post-card-shell";
 import { TweetDetailDialog } from "./post-detail-dialog";
 import { TweetMediaGrid } from "./tweet-media";
 import { PostLinkList, QuotedTweetBlock, RichPostText } from "./tweet-parts";
@@ -40,6 +44,11 @@ export interface TweetCardProps {
 	truncated?: boolean;
 	initialPreview?: ItemPreview | null;
 	onPreviewLoaded?: (preview: ItemPreview) => void;
+	translation?: CardTranslationData | null;
+	translating?: boolean;
+	translateError?: string | null;
+	onTranslate?: () => void;
+	onRetranslate?: () => void;
 	renderBeforeActionBar?: React.ReactNode;
 	onRemove?: () => void;
 	watchlistId?: number;
@@ -56,6 +65,11 @@ export const TweetCard = memo(function TweetCard({
 	truncated = false,
 	initialPreview,
 	onPreviewLoaded,
+	translation,
+	translating = false,
+	translateError = null,
+	onTranslate,
+	onRetranslate,
 	renderBeforeActionBar,
 	onRemove,
 	watchlistId,
@@ -84,6 +98,10 @@ export const TweetCard = memo(function TweetCard({
 	);
 
 	const actions = usePostCardActions({
+		translation,
+		translating,
+		onTranslate,
+		onRetranslate,
 		saveUrl: tweet.url,
 		saveNote: `@${tweet.author.username}: ${tweet.text.slice(0, 200)}`,
 	});
@@ -100,24 +118,33 @@ export const TweetCard = memo(function TweetCard({
 		setDetailOpen(true);
 	}, []);
 
-	const resolvedQuotedTweet = useMemo(
+	const baseQuotedTweet = useMemo(
 		() =>
 			tweet.quoted_tweet ??
 			(loadedPreview?.post ? referencedPostToTweet(loadedPreview.post) : undefined),
 		[tweet.quoted_tweet, loadedPreview],
 	);
-	const resolvedTweet = useMemo(
-		() =>
-			resolvedQuotedTweet && !tweet.quoted_tweet
-				? { ...tweet, quoted_tweet: resolvedQuotedTweet }
-				: tweet,
-		[tweet, resolvedQuotedTweet],
-	);
-	const presentation = useMemo(() => getTweetPresentation(resolvedTweet), [resolvedTweet]);
-	const originalPresentation = useMemo(
-		() => (resolvedTweet === tweet ? presentation : getTweetPresentation(tweet)),
-		[resolvedTweet, tweet, presentation],
-	);
+	const resolvedQuotedTweet = useMemo(() => {
+		if (!baseQuotedTweet) return undefined;
+		if (actions.isTranslated && translation?.quotedTranslatedText) {
+			return { ...baseQuotedTweet, text: translation.quotedTranslatedText };
+		}
+		return baseQuotedTweet;
+	}, [baseQuotedTweet, actions.isTranslated, translation?.quotedTranslatedText]);
+
+	const displayTweet = useMemo(() => {
+		const withText =
+			actions.isTranslated && translation?.translatedText
+				? { ...tweet, text: translation.translatedText }
+				: tweet;
+		if (resolvedQuotedTweet && resolvedQuotedTweet !== withText.quoted_tweet) {
+			return { ...withText, quoted_tweet: resolvedQuotedTweet };
+		}
+		return withText;
+	}, [tweet, actions.isTranslated, translation?.translatedText, resolvedQuotedTweet]);
+
+	const presentation = useMemo(() => getTweetPresentation(displayTweet), [displayTweet]);
+	const originalPresentation = useMemo(() => getTweetPresentation(tweet), [tweet]);
 	const authorInitial = tweet.author.name[0]?.toUpperCase() ?? "X";
 	const hasMainMedia = Boolean(tweet.media && tweet.media.length > 0);
 	const fallbackArticle = useMemo(
@@ -140,7 +167,7 @@ export const TweetCard = memo(function TweetCard({
 			void requestItemPreview(watchlistId, itemId).then((resolved) => {
 				if (cancelled || !resolved) return;
 				setLoadedPreview(resolved);
-				if (hasRichPreview(resolved)) onPreviewLoaded?.(resolved);
+				if (hasItemPreviewData(resolved)) onPreviewLoaded?.(resolved);
 			});
 		};
 		if (typeof IntersectionObserver === "undefined") {
@@ -185,9 +212,12 @@ export const TweetCard = memo(function TweetCard({
 
 	const compactText = useMemo(() => compactPostText(presentation.text), [presentation.text]);
 	const hideBodyText = Boolean(
-		(effectivePreview?.kind === "x_article" &&
+		(!actions.isTranslated &&
+			effectivePreview?.kind === "x_article" &&
 			isArticleBodyDuplicate(presentation.text, effectivePreview.title)) ||
-		(loadedPreview?.post?.relation === "retweeted" && /^RT\s+@/i.test(presentation.text)),
+		(!actions.isTranslated &&
+			loadedPreview?.post?.relation === "retweeted" &&
+			/^RT\s+@/i.test(presentation.text)),
 	);
 	const hidePreviewTitle = Boolean(
 		effectivePreview &&
@@ -217,16 +247,21 @@ export const TweetCard = memo(function TweetCard({
 				sourceType={sourceType}
 				className={className}
 				beforeActionBar={renderBeforeActionBar}
+				translateError={translateError}
+				showInsight={actions.isTranslated && Boolean(translation?.summaryText)}
+				insightText={translation?.summaryText ?? null}
 				showFooter={showActionBar}
 				url={tweet.url}
 				metrics={tweet.metrics}
 				details={{
 					createdAt: tweet.created_at,
 					lang: tweet.lang,
-					copyText: presentation.text || tweet.text,
+					copyText: presentation.text || displayTweet.text,
 					authorHandle: tweet.author.username,
 					authorUrl: `https://x.com/${tweet.author.username}`,
 				}}
+				translation={actions.translationControl}
+				onRetranslate={actions.retranslate}
 				save={saveControl}
 				onOpenDetail={openDetail}
 				onRemove={onRemove}
@@ -405,9 +440,13 @@ export const TweetCard = memo(function TweetCard({
 					open={detailOpen}
 					onOpenChange={setDetailOpen}
 					returnFocusRef={detailOpenerRef}
-					tweet={resolvedTweet}
+					tweet={displayTweet}
 					preview={effectivePreview}
 					nowMs={nowMs}
+					insightText={translation?.summaryText ?? null}
+					translateError={translateError}
+					translation={actions.translationControl}
+					onRetranslate={actions.retranslate}
 					save={saveControl}
 					onOpenSlide={openSlide}
 				/>

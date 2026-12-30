@@ -1,3 +1,5 @@
+import { buildDbScope } from "@/translator/pending-store";
+
 import { allowDraftNavigation, hasUnsavedDrafts } from "./unsaved-drafts";
 
 export type EnvironmentMode = "demo" | "e2e" | "prod";
@@ -7,6 +9,7 @@ export type LocalEnvironment = Readonly<{
 	locked: boolean;
 	automated: boolean;
 	instanceId: string | null;
+	ownerId?: string | null;
 	csrfToken: string;
 	ingestBase: string | null;
 }>;
@@ -30,7 +33,10 @@ function descriptor(value: LocalEnvironment): LocalEnvironment {
 		(value.mode !== null && !isMode(value.mode)) ||
 		(value.locked && value.mode !== "e2e") ||
 		(value.mode !== null &&
-			(!value.instanceId || !/^[a-zA-Z0-9_-]+$/.test(value.instanceId) || !value.ingestBase))
+			(!value.instanceId || !/^[a-zA-Z0-9_-]+$/.test(value.instanceId) || !value.ingestBase)) ||
+		(value.ownerId !== undefined &&
+			value.ownerId !== null &&
+			(typeof value.ownerId !== "string" || !/^[a-zA-Z0-9_-]+$/.test(value.ownerId)))
 	) {
 		throw new Error("Invalid local environment descriptor");
 	}
@@ -98,6 +104,18 @@ export function apiPath(path: string): string {
 
 export function environmentScope(): string {
 	return environment ? `instance:${environment.instanceId}` : "hosted";
+}
+
+export function translationDbScope(): string {
+	if (!environment) return buildDbScope({ kind: "hosted" });
+	if (environment.mode === "prod") return buildDbScope({ kind: "local-prod" });
+	if (environment.mode === "demo") {
+		return buildDbScope({
+			kind: "demo",
+			ownerId: environment.ownerId ?? environment.instanceId ?? "demo",
+		});
+	}
+	return buildDbScope({ kind: "e2e", instanceId: environment.instanceId ?? "e2e" });
 }
 
 export function ingestBase(): string {

@@ -8,6 +8,7 @@ import {
 	DropdownMenuTrigger,
 } from "@nocoo/basalt/components/dropdown-menu";
 import {
+	ArrowLeftRight,
 	ArrowUpRight,
 	Bookmark,
 	BookOpen,
@@ -18,10 +19,12 @@ import {
 	ExternalLink,
 	Eye,
 	Heart,
+	Languages,
 	Link2,
 	LinkIcon,
 	MessageCircle,
 	Quote,
+	RefreshCw,
 	Repeat2,
 	Trash2,
 	UserRound,
@@ -40,6 +43,12 @@ export type PostFooterDetails = {
 	copyText?: string;
 	authorHandle?: string;
 	authorUrl?: string;
+};
+
+export type PostFooterTranslation = {
+	showing?: "original" | "translated";
+	loading: boolean;
+	onClick: () => void;
 };
 
 const detailMetrics = [
@@ -71,6 +80,8 @@ export function WatchlistCardFooter({
 	url,
 	metrics,
 	details,
+	translation,
+	onRetranslate,
 	save,
 	onOpenDetail,
 	onRemove,
@@ -78,6 +89,8 @@ export function WatchlistCardFooter({
 	url?: string | null;
 	metrics?: TweetMetrics;
 	details?: PostFooterDetails;
+	translation?: PostFooterTranslation;
+	onRetranslate?: () => void;
 	save?: { state: ZhetoSaveState; onClick: () => void };
 	onOpenDetail?: (opener: HTMLElement) => void;
 	onRemove?: () => void;
@@ -91,10 +104,19 @@ export function WatchlistCardFooter({
 	const formattedDate = fullTimestamp ? fullTimestamp.slice(0, 16) : null;
 	const hasMetaHeader = Boolean(formattedDate || details?.lang);
 	const hasTopPanel = Boolean(hasMetaHeader || metrics);
-	const hasCopyOrNav = Boolean(copyText || url || hasAuthorLink);
+	const hasCopyOrNav = Boolean(copyText || url || hasAuthorLink || onRetranslate);
 	const hasMore = Boolean(hasTopPanel || hasCopyOrNav || onRemove);
 
-	if (!url && !save && !onOpenDetail && !hasMore && !validDate) return null;
+	const showing = translation?.showing;
+	const translateLabel =
+		showing === "translated"
+			? "Show original"
+			: showing === "original"
+				? "Show translation"
+				: "Translate";
+	const TranslationIcon = showing ? ArrowLeftRight : Languages;
+
+	if (!url && !translation && !save && !onOpenDetail && !hasMore && !validDate) return null;
 
 	return (
 		<div
@@ -117,6 +139,23 @@ export function WatchlistCardFooter({
 				</ActionTooltip>
 			) : null}
 			<div className="ml-auto flex shrink-0 items-center gap-1">
+				{translation && (
+					<ActionTooltip label={translateLabel}>
+						<Button
+							variant={showing === "translated" ? "secondary" : "ghost"}
+							size="icon-sm"
+							className={cn(toolClass, showing === "translated" && "text-basalt-foreground")}
+							aria-label={translateLabel}
+							aria-pressed={showing === "translated"}
+							loading={translation.loading}
+							icon={<TranslationIcon aria-hidden="true" />}
+							onClick={(e) => {
+								e.stopPropagation();
+								translation.onClick();
+							}}
+						/>
+					</ActionTooltip>
+				)}
 				{onOpenDetail && (
 					<ActionTooltip label="Read full post">
 						<Button
@@ -241,6 +280,16 @@ export function WatchlistCardFooter({
 
 							{hasCopyOrNav && (
 								<DropdownMenuGroup>
+									{onRetranslate && (
+										<DropdownMenuItem disabled={translation?.loading} onSelect={onRetranslate}>
+											<RefreshCw
+												className="size-basalt-icon shrink-0 text-basalt-muted-foreground"
+												strokeWidth={1.5}
+												aria-hidden="true"
+											/>
+											<span>Re-translate</span>
+										</DropdownMenuItem>
+									)}
 									{copyText && (
 										<DropdownMenuItem
 											onSelect={() => void copyWithToast(copyText, "Post text copied")}
