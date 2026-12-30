@@ -59,7 +59,7 @@ test("Demo SQL preserves rich content, relationships and the signed fixture iden
 		["watchlist_members", 108],
 		["groups", 13],
 		["group_members", 106],
-		["items", 239],
+		["items", 244],
 		["ingest_logs", 59],
 		["channels", 15],
 		["tags", 45],
@@ -199,7 +199,7 @@ test("every payload including the 28 old rows is canonical, anchored and coheren
 	expect([...media].sort()).toEqual(["animated_gif", "photo", "video"]);
 	expect([...refs].sort()).toEqual(["quoted", "replied_to"]);
 	expect(galleries.has(2) && galleries.has(4)).toBe(true);
-	expect(longItems).toBe(26);
+	expect(longItems).toBe(27);
 	expect(await db.prepare("SELECT MAX(report_date) AS date FROM channel_articles").first()).toEqual(
 		{ date: "2026-09-27" },
 	);
@@ -230,7 +230,7 @@ test("Demo seed is deterministic and refuses replay without modifying edits; emp
 });
 
 test("migration-compatible seed stays bounded per SQLite-parsed statement", () => {
-	expect(Buffer.byteLength(seed)).toBeLessThan(90 * 1024);
+	expect(Buffer.byteLength(seed)).toBeLessThan(110 * 1024);
 	const db = new DatabaseSync(":memory:");
 	try {
 		const migrations = new URL("../../migrations/", import.meta.url);

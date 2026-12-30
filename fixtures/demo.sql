@@ -1038,3 +1038,221 @@ WITH scenes(id, title, count) AS (VALUES
 INSERT INTO items (id,user_id,watchlist_id,source_type,external_id,member_id,author_username,text,created_at_ms,ingested_at_ms,payload_json,ai_status)
 SELECT id,'xray-demo-user',1,'x.com','demo-gallery-' || id,1,'demo_builder',title,
  unixepoch('2026-09-27T04:00:00.000Z')*1000,unixepoch('2026-09-27T04:00:00.000Z')*1000,payload,'not_requested' FROM payloads;
+
+INSERT INTO items (id,user_id,watchlist_id,source_type,external_id,member_id,author_username,title,text,created_at_ms,ingested_at_ms,payload_json,ai_status,ai_status_updated_at_ms,translated_text,summary_text,quoted_translated_text)
+VALUES
+(
+ 990301,'xray-demo-user',1,'x.com','demo-reader-article-1',1,'demo_builder',NULL,
+ 'Designing Resilient Local-First Agent Workflows
+
+Most automation fails quietly when a network hiccup lands between two dependent mutations. Over the past month we replaced a brittle server-side job runner with a passive storage layer and a local client-side agent loop that writes back in bounded, idempotent batches.
+
+The first lesson was keeping write semantics explicit. Every mutation carries its own identifier, its causal parent, and the version it expects to advance. When the browser reloads mid-flight, recovery replays only the active causal chain instead of guessing from wall-clock timestamps.
+
+The second lesson was treating reading and triage as first-class surfaces. Long technical posts deserve the same calm typography, comfortable measure, and keyboard navigation as dedicated research reports—complete with engagement metrics, media inspection, and instant original/translated toggling.
+
+Read the full architecture notes at https://developers.cloudflare.com/workers/ and let us know which failure modes you hit most often in production.',
+ unixepoch('2026-09-27T04:00:00.000Z')*1000,unixepoch('2026-09-27T04:00:00.000Z')*1000,
+ json_object(
+  'source_type','x.com','external_id','demo-reader-article-1','created_at','2026-09-27T04:00:00.000Z',
+  'author',json_object('id','u-demo-builder','username','demo_builder','display_name','Demo Builder','avatar_url','https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80'),
+  'meta',json_object('truncated',json('true')),
+  'body',json_object(
+   'kind','x.post',
+   'tweet',json_object(
+    'id','demo-reader-article-1','author_id','u-demo-builder','created_at','2026-09-27T04:00:00.000Z','lang','en',
+    'text','Designing Resilient Local-First Agent Workflows
+
+Most automation fails quietly when a network hiccup lands between two dependent mutations. Over the past month we replaced a brittle server-side job runner with a passive storage layer and a local client-side agent loop that writes back in bounded, idempotent batches.
+
+The first lesson was keeping write semantics explicit. Every mutation carries its own identifier, its causal parent, and the version it expects to advance. When the browser reloads mid-flight, recovery replays only the active causal chain instead of guessing from wall-clock timestamps.
+
+The second lesson was treating reading and triage as first-class surfaces. Long technical posts deserve the same calm typography, comfortable measure, and keyboard navigation as dedicated research reports—complete with engagement metrics, media inspection, and instant original/translated toggling.
+
+Read the full architecture notes at https://developers.cloudflare.com/workers/ and let us know which failure modes you hit most often in production.',
+    'public_metrics',json_object('like_count',1842,'retweet_count',319,'reply_count',84,'quote_count',67,'impression_count',148200,'bookmark_count',912),
+    'attachments',json_object('media_keys',json_array('reader-cover-1'))
+   ),
+   'includes',json_object(
+    'users',json_array(json_object('id','u-demo-builder','username','demo_builder','name','Demo Builder','verified',json('true'),'profile_image_url','https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80')),
+    'media',json_array(json_object('media_key','reader-cover-1','type','photo','url','https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80','width',1200,'height',800))
+   )
+  )
+ ),
+ 'succeeded',unixepoch('2026-09-27T04:00:00.000Z')*1000,
+ '设计高韧性的本地优先 Agent 工作流
+
+大多数自动化系统都会在两次强依赖写入之间遇到网络抖动时悄然失败。过去一个月，我们用被动的云端存储层和客户端本地 Agent 循环，替换掉了原本脆弱的后端任务状态机，以有界、幂等的批量方式写回结果。
+
+第一条经验是让写入语义完全显式化：每次变更都携带唯一 ID、因果父节点以及期望推进的版本号。浏览器在请求途中刷新后，恢复逻辑只会沿真实因果链重放，而不是靠本地时钟去猜先后顺序。
+
+第二条经验是把阅读和筛选当作一等公民：技术长文应该和深度研报一样，拥有克制的排版、舒适的行宽、完整的键盘导航，以及互动数据、媒体预览和一键原文/译文切换。',
+ '核心思路：把云端收敛为被动幂等存储，客户端用显式因果链保证崩溃恢复，同时用统一全屏阅读器承载长文体验。',
+ NULL
+),
+(
+ 990302,'xray-demo-user',1,'x.com','demo-reader-quote-2',1,'demo_builder',NULL,
+ 'Comparing two approaches to cross-tab state synchronization in browser-heavy tools.
+
+When two tabs share a single localStorage write-ahead log, per-tab sequence numbers are only locally monotonic. If Tab A has been open all morning with seq=42 and Tab B opens fresh with seq=1 after reading a newer server version, discarding lower-seq entries silently drops Tab B''s valid edit.
+
+The fix is surprisingly clean: preserve every independent root mutation and let the server''s compare-and-swap guard decide which version advances. Only an explicit supersession record written inside the same tab should suppress an older unsent root.
+
+Below are two architecture diagrams from our test harness alongside the original thread that sparked this investigation.',
+ unixepoch('2026-09-27T03:58:00.000Z')*1000,unixepoch('2026-09-27T03:58:00.000Z')*1000,
+ json_object(
+  'source_type','x.com','external_id','demo-reader-quote-2','created_at','2026-09-27T03:58:00.000Z',
+  'author',json_object('id','u-demo-builder','username','demo_builder','display_name','Demo Builder','avatar_url','https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80'),
+  'body',json_object(
+   'kind','x.post',
+   'tweet',json_object(
+    'id','demo-reader-quote-2','author_id','u-demo-builder','created_at','2026-09-27T03:58:00.000Z','lang','en',
+    'text','Comparing two approaches to cross-tab state synchronization in browser-heavy tools.
+
+When two tabs share a single localStorage write-ahead log, per-tab sequence numbers are only locally monotonic. If Tab A has been open all morning with seq=42 and Tab B opens fresh with seq=1 after reading a newer server version, discarding lower-seq entries silently drops Tab B''s valid edit.
+
+The fix is surprisingly clean: preserve every independent root mutation and let the server''s compare-and-swap guard decide which version advances. Only an explicit supersession record written inside the same tab should suppress an older unsent root.
+
+Below are two architecture diagrams from our test harness alongside the original thread that sparked this investigation.',
+    'public_metrics',json_object('like_count',964,'retweet_count',142,'reply_count',51,'quote_count',29,'impression_count',86400,'bookmark_count',415),
+    'attachments',json_object('media_keys',json_array('reader-q-1','reader-q-2')),
+    'referenced_tweets',json_array(json_object('type','quoted','id','demo-reader-quoted-src'))
+   ),
+   'includes',json_object(
+    'users',json_array(
+     json_object('id','u-demo-builder','username','demo_builder','name','Demo Builder','verified',json('true'),'profile_image_url','https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80'),
+     json_object('id','u-demo-designer','username','demo_designer','name','Demo Designer','verified',json('true'),'profile_image_url','https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80')
+    ),
+    'media',json_array(
+     json_object('media_key','reader-q-1','type','photo','url','https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80','width',1200,'height',800),
+     json_object('media_key','reader-q-2','type','photo','url','https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=960&q=80','width',960,'height',640)
+    ),
+    'tweets',json_array(json_object('id','demo-reader-quoted-src','author_id','u-demo-designer','created_at','2026-09-27T02:30:00.000Z','text','Never trust a per-tab counter to order mutations across two browser tabs—persist explicit causal links or let server CAS arbitrate.'))
+   )
+  )
+ ),
+ 'succeeded',unixepoch('2026-09-27T03:58:00.000Z')*1000,
+ '对比浏览器重交互工具中两种跨标签页状态同步方案。
+
+当两个标签页共享同一份 localStorage 预写日志时，每个标签页内部的序号只在本页单调递增。如果标签页 A 开了一整天 seq=42，而标签页 B 读取最新服务端版本后以 seq=1 写入，按序号淘汰旧记录就会误删 B 的有效修改。
+
+修复方式出奇简洁：保留所有独立根变更，把版本推进裁决权交给服务端 CAS；只有同一标签页显式记录的替代关系，才能压制尚未发送的旧根记录。',
+ '跨标签页 WAL 不能依赖本地 seq 排序，应保留所有独立根并用持久化替代关系区分同页覆盖。',
+ '永远不要用单标签页计数器给跨标签页变更排序——要么持久化显式因果链，要么交给服务端 CAS 裁决。'
+),
+(
+ 990303,'xray-demo-user',1,'x.com','demo-reader-video-3',1,'demo_builder',NULL,
+ 'Walking through our 60fps card exit and fullscreen reader transition in slow motion.
+
+We measured every frame between clicking a dense six-column feed card and landing inside the unified reader. Keeping the watchlist viewmodel mounted while switching to the fullscreen reading surface avoids refetching the timeline, preserves scroll position on return, and keeps live translation progress streaming seamlessly.
+
+Watch the clip below and inspect the reference implementation at https://github.com/tw93/Kami.',
+ unixepoch('2026-09-27T03:56:00.000Z')*1000,unixepoch('2026-09-27T03:56:00.000Z')*1000,
+ json_object(
+  'source_type','x.com','external_id','demo-reader-video-3','created_at','2026-09-27T03:56:00.000Z',
+  'author',json_object('id','u-demo-builder','username','demo_builder','display_name','Demo Builder','avatar_url','https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80'),
+  'body',json_object(
+   'kind','x.post',
+   'tweet',json_object(
+    'id','demo-reader-video-3','author_id','u-demo-builder','created_at','2026-09-27T03:56:00.000Z','lang','en',
+    'text','Walking through our 60fps card exit and fullscreen reader transition in slow motion.
+
+We measured every frame between clicking a dense six-column feed card and landing inside the unified reader. Keeping the watchlist viewmodel mounted while switching to the fullscreen reading surface avoids refetching the timeline, preserves scroll position on return, and keeps live translation progress streaming seamlessly.
+
+Watch the clip below and inspect the reference implementation at https://github.com/tw93/Kami.',
+    'public_metrics',json_object('like_count',618,'retweet_count',93,'reply_count',27,'quote_count',14,'impression_count',52300,'bookmark_count',289),
+    'attachments',json_object('media_keys',json_array('reader-vid-1'))
+   ),
+   'includes',json_object(
+    'users',json_array(json_object('id','u-demo-builder','username','demo_builder','name','Demo Builder','verified',json('true'),'profile_image_url','https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80')),
+    'media',json_array(json_object('media_key','reader-vid-1','type','video','url','https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4','preview_image_url','https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80','width',960,'height',640))
+   )
+  )
+ ),
+ 'not_requested',unixepoch('2026-09-27T03:56:00.000Z')*1000,NULL,NULL,NULL
+),
+(
+ 990304,'xray-demo-user',1,'custom','demo-reader-custom-4',2,'engineering-notes','Unified Fullscreen Reading Across Watchlists and Channels',
+ 'Why we merged the watchlist long-post modal into the shared fullscreen reader.
+
+1. Shared reading ergonomics: typography controls (serif vs. sans-serif, 16px to 22px step sizing, readable measure vs. full width) now live in a single toolbar shared between Channel reports and Watchlist long posts. Preferences persist in session storage so switching surfaces never resets your reading setup.
+
+2. Full context without modal crampedness: long technical threads, X Articles, and custom essays often combine multi-paragraph prose, high-resolution screenshots, quoted references, and engagement statistics. A narrow centered dialog forces nested scrolling and hides metadata; a full-height reading surface gives prose room to breathe while keeping actions one click away.
+
+3. Keyboard-first navigation: press j or k to step through adjacent posts in the watchlist, or Escape to return to the exact scroll offset in the six-column masonry feed without refetching.',
+ unixepoch('2026-09-27T03:54:00.000Z')*1000,unixepoch('2026-09-27T03:54:00.000Z')*1000,
+ json_object(
+  'source_type','custom','external_id','demo-reader-custom-4','created_at','2026-09-27T03:54:00.000Z',
+  'author',json_object('username','engineering-notes','display_name','Engineering Notes'),
+  'meta',json_object('producer','demo-editorial'),
+  'body',json_object(
+   'kind','custom','title','Unified Fullscreen Reading Across Watchlists and Channels',
+   'url','https://developers.cloudflare.com/workers/',
+   'tags',json_array('Engineering','Architecture','Reading'),
+   'text','Why we merged the watchlist long-post modal into the shared fullscreen reader.
+
+1. Shared reading ergonomics: typography controls (serif vs. sans-serif, 16px to 22px step sizing, readable measure vs. full width) now live in a single toolbar shared between Channel reports and Watchlist long posts. Preferences persist in session storage so switching surfaces never resets your reading setup.
+
+2. Full context without modal crampedness: long technical threads, X Articles, and custom essays often combine multi-paragraph prose, high-resolution screenshots, quoted references, and engagement statistics. A narrow centered dialog forces nested scrolling and hides metadata; a full-height reading surface gives prose room to breathe while keeping actions one click away.
+
+3. Keyboard-first navigation: press j or k to step through adjacent posts in the watchlist, or Escape to return to the exact scroll offset in the six-column masonry feed without refetching.'
+  )
+ ),
+ 'succeeded',unixepoch('2026-09-27T03:54:00.000Z')*1000,
+ '为什么我们把 Watchlist 长文弹窗并入统一的 Channel 全屏阅读器。
+
+1. 共享阅读排版控件：衬线/无衬线切换、16px–22px 字号调节与行宽切换已抽象为公共控件，Channel 报告与 Watchlist 长文共享同一份会话偏好。
+
+2. 告别局促弹窗：长文、X Article 与自定义文章往往同时包含多段正文、图片、引用帖和互动数据，全屏阅读面让内容舒展呈现，同时顶部操作栏一应俱全。
+
+3. 键盘优先导航：按 j / k 在当前 Watchlist 帖子间顺序翻阅，按 Esc 秒回六列瀑布流原滚动位置且无需重新拉取。',
+ '统一全屏阅读器复用了 Channel 的排版控件与滚动体验，同时补齐互动指标与上下篇切换。',
+ NULL
+),
+(
+ 990305,'xray-demo-user',2,'x.com','demo-reader-essay-5',3,'demo_designer',NULL,
+ 'Quiet Typography for High-Density Information Tools
+
+Most dashboards assume you only ever skim numbers. The moment a user clicks into a 1,500-word essay or a detailed design critique, the interface has to shift gears from high-density scanning to calm, uninterrupted reading.
+
+Line length matters more than almost any other CSS property. Keeping the default reading column around 65 to 75 characters prevents eye fatigue on wide monitors, while a one-click full-width toggle lets tables and wide screenshots expand when needed.
+
+Pairing Charter for Latin glyphs with a warm Chinese serif gives bilingual feeds a coherent voice, and offering a single-click sans-serif toggle respects readers who prefer geometric clarity for code-heavy notes.
+
+Finally, keep metadata honest and quiet: author identity, verified badge, publish timestamp, views, likes, reposts, and bookmarks belong in a clean header strip—never competing with the paragraphs below.',
+ unixepoch('2026-09-27T03:59:00.000Z')*1000,unixepoch('2026-09-27T03:59:00.000Z')*1000,
+ json_object(
+  'source_type','x.com','external_id','demo-reader-essay-5','created_at','2026-09-27T03:59:00.000Z',
+  'author',json_object('id','u-demo-designer','username','demo_designer','display_name','Demo Designer','avatar_url','https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80'),
+  'meta',json_object('truncated',json('true')),
+  'body',json_object(
+   'kind','x.post',
+   'tweet',json_object(
+    'id','demo-reader-essay-5','author_id','u-demo-designer','created_at','2026-09-27T03:59:00.000Z','lang','en',
+    'text','Quiet Typography for High-Density Information Tools
+
+Most dashboards assume you only ever skim numbers. The moment a user clicks into a 1,500-word essay or a detailed design critique, the interface has to shift gears from high-density scanning to calm, uninterrupted reading.
+
+Line length matters more than almost any other CSS property. Keeping the default reading column around 65 to 75 characters prevents eye fatigue on wide monitors, while a one-click full-width toggle lets tables and wide screenshots expand when needed.
+
+Pairing Charter for Latin glyphs with a warm Chinese serif gives bilingual feeds a coherent voice, and offering a single-click sans-serif toggle respects readers who prefer geometric clarity for code-heavy notes.
+
+Finally, keep metadata honest and quiet: author identity, verified badge, publish timestamp, views, likes, reposts, and bookmarks belong in a clean header strip—never competing with the paragraphs below.',
+    'public_metrics',json_object('like_count',3420,'retweet_count',612,'reply_count',138,'quote_count',94,'impression_count',214500,'bookmark_count',1890)
+   ),
+   'includes',json_object(
+    'users',json_array(json_object('id','u-demo-designer','username','demo_designer','name','Demo Designer','verified',json('true'),'profile_image_url','https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80'))
+   )
+  )
+ ),
+ 'succeeded',unixepoch('2026-09-27T03:59:00.000Z')*1000,
+ '高密度信息工具里的克制排版
+
+大多数信息面板都默认用户只扫一眼数字。可一旦用户点进一篇千字长文或深度设计复盘，界面就必须从高密度扫描平滑切换到安静、连贯的沉浸式阅读。
+
+行宽比绝大多数 CSS 属性都更关键：默认把阅读栏控制在舒适字符数，能显著减少宽屏上的视线疲劳；同时保留一键全宽切换，方便查看宽表格和大图。
+
+英文 Charter 搭配温润中文衬线字体，让双语信息流拥有统一气质；一键无衬线切换则照顾了偏爱代码清晰感的读者。作者身份、蓝 V、发布时间与阅读/点赞/转发/收藏数据安静地落在顶部元信息栏，绝不喧宾夺主。',
+ '高密度信息工具进入长文后应切换为低噪全屏排版，用行宽与字体控件兼顾沉浸阅读和宽图浏览。',
+ NULL
+);
