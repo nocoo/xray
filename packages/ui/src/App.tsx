@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router";
 
 import { AppProviders } from "@/components/app-providers";
@@ -6,17 +7,38 @@ import { CreateDialogsProvider } from "@/components/dialogs/create-dialogs-conte
 import { AppShell } from "@/components/layout/app-shell";
 import { SessionGate } from "@/components/session-gate";
 import { TagsProvider } from "@/components/tags-context";
-import { ChannelSettingsPage } from "@/views/channel-settings-page";
-import { ChannelsManagePage } from "@/views/channels-manage-page";
-import { ChannelsPage } from "@/views/channels-page";
-import { DashboardPage } from "@/views/dashboard-page";
-import { GroupsPage } from "@/views/groups-page";
-import { IntegrationsZhetoPage } from "@/views/integrations-zheto-page";
-import { SettingsPage } from "@/views/settings-page";
-import { TagsPage } from "@/views/tags-page";
-import { TokensPage } from "@/views/tokens-page";
-import { WatchlistDetailPage } from "@/views/watchlist-detail-page";
-import { WatchlistsPage } from "@/views/watchlists-page";
+
+const DashboardPage = lazy(() =>
+	import("@/views/dashboard-page").then((m) => ({ default: m.DashboardPage })),
+);
+const WatchlistsPage = lazy(() =>
+	import("@/views/watchlists-page").then((m) => ({ default: m.WatchlistsPage })),
+);
+const WatchlistDetailPage = lazy(() =>
+	import("@/views/watchlist-detail-page").then((m) => ({ default: m.WatchlistDetailPage })),
+);
+const ChannelsManagePage = lazy(() =>
+	import("@/views/channels-manage-page").then((m) => ({ default: m.ChannelsManagePage })),
+);
+const ChannelSettingsPage = lazy(() =>
+	import("@/views/channel-settings-page").then((m) => ({ default: m.ChannelSettingsPage })),
+);
+const ChannelsPage = lazy(() =>
+	import("@/views/channels-page").then((m) => ({ default: m.ChannelsPage })),
+);
+const GroupsPage = lazy(() =>
+	import("@/views/groups-page").then((m) => ({ default: m.GroupsPage })),
+);
+const IntegrationsZhetoPage = lazy(() =>
+	import("@/views/integrations-zheto-page").then((m) => ({ default: m.IntegrationsZhetoPage })),
+);
+const TagsPage = lazy(() => import("@/views/tags-page").then((m) => ({ default: m.TagsPage })));
+const TokensPage = lazy(() =>
+	import("@/views/tokens-page").then((m) => ({ default: m.TokensPage })),
+);
+const SettingsPage = lazy(() =>
+	import("@/views/settings-page").then((m) => ({ default: m.SettingsPage })),
+);
 
 function ShellLayout() {
 	return (
@@ -25,7 +47,9 @@ function ShellLayout() {
 				<ChannelsProvider>
 					<CreateDialogsProvider>
 						<AppShell>
-							<Outlet />
+							<Suspense fallback={null}>
+								<Outlet />
+							</Suspense>
 						</AppShell>
 					</CreateDialogsProvider>
 				</ChannelsProvider>
