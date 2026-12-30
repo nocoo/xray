@@ -18,8 +18,8 @@ import {
 	Settings,
 	Trash2,
 } from "@nocoo/basalt/icons";
-import type { Channel, ManagedToken } from "@xray/shared";
-import { useEffect, useMemo, useRef, useState } from "react";
+import type { Channel } from "@xray/shared";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import * as tokensApi from "@/api/tokens";
@@ -32,7 +32,7 @@ import { SectionLabel } from "@/components/section-label";
 import { StatsRow } from "@/components/stats-row";
 import { TagAssignment } from "@/components/tag-assignment";
 import { useTags } from "@/components/tags-context";
-import { TokenEditorDialog } from "@/components/token-editor-dialog";
+import { TokenManagementDialogs, useTokenManagement } from "@/components/token-management-dialogs";
 import { TokensTable } from "@/components/tokens-table";
 import { useUnsavedDraft } from "@/hooks/use-unsaved-draft";
 import { channelRequest, reportExample } from "@/lib/channel-reader";
@@ -89,19 +89,11 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 	const navigate = useNavigate();
 	const [name, setName] = useState(channel.name);
 	const [description, setDescription] = useState(channel.description ?? "");
-	const [creatingToken, setCreatingToken] = useState(false);
-	const createTokenButton = useRef<HTMLButtonElement>(null);
-	const actionButton = useRef<HTMLButtonElement | null>(null);
-	const [revoking, setRevoking] = useState<ManagedToken | null>(null);
-	const [editingKey, setEditingKey] = useState<ManagedToken | null>(null);
 	const [deleting, setDeleting] = useState(false);
-
-	useEffect(() => {
-		void tokensVm.load();
-		return () => {
-			tokensVm.clearSecret();
-		};
-	}, [tokensVm]);
+	const refreshChannels = useCallback(() => {
+		void vm.loadChannels();
+	}, [vm]);
+	const mgmt = useTokenManagement(tokensVm, refreshChannels);
 
 	const channelTokens = tokensState.tokens.filter(
 		(t) => t.kind === "channel" && t.channelId === channel.id,
@@ -114,10 +106,6 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 	const changed =
 		name.trim() !== channel.name || description.trim() !== (channel.description ?? "");
 	useUnsavedDraft(changed);
-
-	function restoreFocus() {
-		(actionButton.current?.isConnected ? actionButton.current : createTokenButton.current)?.focus();
-	}
 
 	const busy = state.busy || tokensState.busy;
 	const topError = state.error ?? tokensState.error;
@@ -150,7 +138,7 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 					</>
 				}
 			/>
-			{!creatingToken && !editingKey && !revoking && !deleting && topError && (
+			{!mgmt.hasActiveDialog && !deleting && topError && (
 				<Banner role="alert" tone="danger" size="sm" description={topError} />
 			)}
 			<StatsRow
@@ -246,14 +234,10 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 				}
 				actions={
 					<Button
-						ref={createTokenButton}
+						ref={mgmt.createButton}
 						size="sm"
 						disabled={busy || tokensState.loading}
-						onClick={() => {
-							actionButton.current = null;
-							tokensVm.setState({ error: null });
-							setCreatingToken(true);
-						}}
+						onClick={mgmt.openCreate}
 					>
 						<Plus className="h-4 w-4" aria-hidden="true" />
 						Create token
@@ -280,17 +264,8 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 							tokensVm.setTags(id, tags);
 							void vm.loadChannels();
 						}}
-						onRename={(token, event) => {
-							actionButton.current = event.currentTarget;
-							tokensVm.setState({ error: null });
-							setEditingKey(token);
-						}}
-						onRevoke={(token, event) => {
-							event.currentTarget.focus();
-							actionButton.current = event.currentTarget;
-							tokensVm.setState({ error: null });
-							setRevoking(token);
-						}}
+						onRename={mgmt.openEdit}
+						onRevoke={mgmt.openRevoke}
 					/>
 				</LayerCard>
 			</SectionRule>
@@ -310,14 +285,12 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 			>
 				<LayerCard>
 					<div className="grid min-w-0 gap-3 xl:grid-cols-2">
-						<div className="flex min-w-0 flex-col gap-2">
-							<h3 className="text-sm font-medium">1. Save as report.json</h3>
-							<CodeBlock className="flex-1 text-xs">{reportExample}</CodeBlock>
-						</div>
-						<div className="flex min-w-0 flex-col gap-2">
-							<h3 className="text-sm font-medium">2. Submit with your token</h3>
-							<CodeBlock className="flex-1 text-xs">{request}</CodeBlock>
-						</div>
+						<CodeBlock title="1. Save as report.json" className="text-xs">
+							{reportExample}
+						</CodeBlock>
+						<CodeBlock title="2. Submit with your token" className="text-xs">
+							{request}
+						</CodeBlock>
 					</div>
 				</LayerCard>
 			</SectionRule>
@@ -342,54 +315,17 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 					</Button>
 				}
 			/>
-			{(creatingToken || editingKey !== null) && (
-				<TokenEditorDialog
-					key={editingKey ? `edit-${editingKey.id}` : "create"}
-					vm={tokensVm}
-					editing={editingKey}
-					fixedChannel={{ id: channel.id, name: channel.name }}
-					onClose={() => {
-						setCreatingToken(false);
-						setEditingKey(null);
-						tokensVm.clearSecret();
-						tokensVm.setState({ error: null });
-						void vm.loadChannels();
-					}}
-					onRestoreFocus={restoreFocus}
-				/>
-			)}
-			<ConfirmDialog
-				open={!!revoking}
-				onCloseAutoFocus={(event) => {
-					event.preventDefault();
-					restoreFocus();
-				}}
-				onOpenChange={(open) => {
-					if (!open) setRevoking(null);
-				}}
-				title="Revoke push token?"
-				description={
-					<>
-						<span className="[overflow-wrap:anywhere]">
-							Revoke “{revoking?.label}”? This token will immediately stop accepting reports.
-							Existing reports will remain.
-						</span>
-						{tokensState.error && (
-							<span role="alert" className="mt-2 block text-basalt-danger">
-								{tokensState.error}
-							</span>
-						)}
-					</>
+			<TokenManagementDialogs
+				vm={tokensVm}
+				mgmt={mgmt}
+				error={tokensState.error}
+				busy={tokensState.busy}
+				fixedChannel={{ id: channel.id, name: channel.name }}
+				revokeTitle="Revoke push token?"
+				revokeDescription={(label) =>
+					`Revoke “${label}”? This token will immediately stop accepting reports. Existing reports will remain.`
 				}
-				confirmLabel="Revoke"
-				variant="destructive"
-				loading={tokensState.busy}
-				onConfirm={async () => {
-					if (revoking && (await tokensVm.revoke(revoking))) {
-						setRevoking(null);
-						void vm.loadChannels();
-					}
-				}}
+				onRevoked={refreshChannels}
 			/>
 			<ConfirmDialog
 				open={deleting}

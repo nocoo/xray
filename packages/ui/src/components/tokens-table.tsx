@@ -115,6 +115,15 @@ function TokenActivity({ token }: { token: ManagedToken }) {
 	);
 }
 
+function colHeader(Icon: typeof KeyRound, toneClass: string, label: string) {
+	return (
+		<>
+			<Icon className={`size-basalt-icon ${toneClass}`} aria-hidden="true" strokeWidth={1.5} />
+			{label}
+		</>
+	);
+}
+
 export function TokensTable({
 	tokens,
 	kind,
@@ -159,16 +168,7 @@ export function TokensTable({
 			header: "Token",
 			sortable: false,
 			wrap: true,
-			headerContent: (
-				<>
-					<KeyRound
-						className="size-basalt-icon text-basalt-tag-amber-foreground"
-						aria-hidden="true"
-						strokeWidth={1.5}
-					/>
-					Token
-				</>
-			),
+			headerContent: colHeader(KeyRound, "text-basalt-tag-amber-foreground", "Token"),
 			cellClassName: "py-basalt-panel-y align-top @min-[36rem]/tokens:align-middle",
 			accessor: (token) => {
 				const channel = token.channelId !== null;
@@ -245,16 +245,7 @@ export function TokensTable({
 			header: "Access",
 			sortable: false,
 			wrap: true,
-			headerContent: (
-				<>
-					<ShieldCheck
-						className="size-basalt-icon text-basalt-tag-blue-foreground"
-						aria-hidden="true"
-						strokeWidth={1.5}
-					/>
-					Access
-				</>
-			),
+			headerContent: colHeader(ShieldCheck, "text-basalt-tag-blue-foreground", "Access"),
 			headerClassName: "hidden w-1/3 @min-[36rem]/tokens:table-cell @min-[60rem]/tokens:w-1/4",
 			cellClassName: "hidden @min-[36rem]/tokens:table-cell",
 			accessor: (token) => <TokenAccess token={token} sources={sources} />,
@@ -264,16 +255,7 @@ export function TokensTable({
 			header: "Tags",
 			sortable: false,
 			wrap: true,
-			headerContent: (
-				<>
-					<Tags
-						className="size-basalt-icon text-basalt-tag-rose-foreground"
-						aria-hidden="true"
-						strokeWidth={1.5}
-					/>
-					Tags
-				</>
-			),
+			headerContent: colHeader(Tags, "text-basalt-tag-rose-foreground", "Tags"),
 			headerClassName: "hidden w-1/5 @min-[60rem]/tokens:table-cell",
 			cellClassName: "hidden @min-[60rem]/tokens:table-cell",
 			accessor: assignment,
@@ -282,16 +264,7 @@ export function TokensTable({
 			id: "activity",
 			header: "Last used",
 			sortable: false,
-			headerContent: (
-				<>
-					<Activity
-						className="size-basalt-icon text-basalt-tag-teal-foreground"
-						aria-hidden="true"
-						strokeWidth={1.5}
-					/>
-					Last used
-				</>
-			),
+			headerContent: colHeader(Activity, "text-basalt-tag-teal-foreground", "Last used"),
 			headerClassName: "hidden w-44 @min-[48rem]/tokens:table-cell",
 			cellClassName: "hidden @min-[48rem]/tokens:table-cell",
 			accessor: (token) => <TokenActivity token={token} />,

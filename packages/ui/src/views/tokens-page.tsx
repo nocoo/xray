@@ -1,4 +1,4 @@
-import { Badge, Button, ConfirmDialog, LayerCard } from "@nocoo/basalt";
+import { Badge, Button, LayerCard } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
 import {
 	Collapsible,
@@ -18,8 +18,8 @@ import {
 	ScanSearch,
 	Search,
 } from "@nocoo/basalt/icons";
-import type { ManagedToken, TokenKind } from "@xray/shared";
-import { useEffect, useMemo, useRef, useState } from "react";
+import type { TokenKind } from "@xray/shared";
+import { useCallback, useMemo, useState } from "react";
 
 import * as tokensApi from "@/api/tokens";
 import { ActionTooltip } from "@/components/action-tooltip";
@@ -29,7 +29,7 @@ import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { SectionLabel } from "@/components/section-label";
 import { StatsRow } from "@/components/stats-row";
 import { useTags } from "@/components/tags-context";
-import { TokenEditorDialog } from "@/components/token-editor-dialog";
+import { TokenManagementDialogs, useTokenManagement } from "@/components/token-management-dialogs";
 import { TokensTable } from "@/components/tokens-table";
 import { ingestBase } from "@/lib/environment";
 import { tokenAgentGuide } from "@/lib/token-agent-guide";
@@ -82,31 +82,14 @@ export function TokensPage() {
 	const channelsVm = useChannels();
 	const state = useVm(vm);
 	const [query, setQuery] = useState("");
-	const [creating, setCreating] = useState(false);
-	const [editing, setEditing] = useState<ManagedToken | null>(null);
-	const [revoking, setRevoking] = useState<ManagedToken | null>(null);
-	const createButton = useRef<HTMLButtonElement>(null);
-	const actionButton = useRef<HTMLButtonElement | null>(null);
-	useEffect(() => {
-		void vm.load();
-		return () => {
-			vm.clearSecret();
-		};
-	}, [vm]);
+	const refreshChannels = useCallback(() => {
+		void channelsVm.loadChannels();
+	}, [channelsVm]);
+	const mgmt = useTokenManagement(vm, refreshChannels);
 	const sources = new Map([
 		...state.watchlists.map((source) => [`watchlist:${source.id}`, source.name] as const),
 		...state.channels.map((source) => [`channel:${source.id}`, source.name] as const),
 	]);
-	function restoreFocus() {
-		(actionButton.current?.isConnected ? actionButton.current : createButton.current)?.focus();
-	}
-	function closeEditor() {
-		setCreating(false);
-		setEditing(null);
-		vm.clearSecret();
-		vm.setState({ error: null });
-		void channelsVm.loadChannels();
-	}
 	return (
 		<div className="min-w-0 space-y-basalt-layout-lg">
 			<PageHeader
@@ -140,13 +123,9 @@ export function TokensPage() {
 							</Button>
 						</ActionTooltip>
 						<Button
-							ref={createButton}
+							ref={mgmt.createButton}
 							disabled={state.busy || state.loading}
-							onClick={() => {
-								actionButton.current = null;
-								vm.setState({ error: null });
-								setCreating(true);
-							}}
+							onClick={mgmt.openCreate}
 						>
 							<Plus className="size-basalt-icon" aria-hidden="true" strokeWidth={1.5} />
 							Create token
@@ -181,7 +160,7 @@ export function TokensPage() {
 					iconColor: `hidden xl:block ${section.tone}`,
 				}))}
 			/>
-			{state.error && !creating && !editing && !revoking && (
+			{state.error && !mgmt.hasActiveDialog && (
 				<Banner role="alert" tone="danger" size="sm" description={state.error} />
 			)}
 			{sections.map((section) => {
@@ -238,17 +217,8 @@ export function TokensPage() {
 										busy={state.busy}
 										tagsVm={tagsVm}
 										onTags={(id, tags) => vm.setTags(id, tags)}
-										onRename={(token, event) => {
-											actionButton.current = event.currentTarget;
-											vm.setState({ error: null });
-											setEditing(token);
-										}}
-										onRevoke={(token, event) => {
-											event.currentTarget.focus();
-											actionButton.current = event.currentTarget;
-											vm.setState({ error: null });
-											setRevoking(token);
-										}}
+										onRename={mgmt.openEdit}
+										onRevoke={mgmt.openRevoke}
 									/>
 								) : (
 									<Empty
@@ -275,47 +245,16 @@ export function TokensPage() {
 					</section>
 				);
 			})}
-			{(creating || editing !== null) && (
-				<TokenEditorDialog
-					key={editing ? `edit-${editing.id}` : "create"}
-					vm={vm}
-					editing={editing}
-					onClose={closeEditor}
-					onRestoreFocus={restoreFocus}
-				/>
-			)}
-			<ConfirmDialog
-				open={!!revoking}
-				onCloseAutoFocus={(event) => {
-					event.preventDefault();
-					restoreFocus();
-				}}
-				onOpenChange={(open) => {
-					if (!open) setRevoking(null);
-				}}
-				title="Revoke token?"
-				description={
-					<>
-						<span className="[overflow-wrap:anywhere]">
-							Revoke "{revoking?.label}"? Its agent will lose access immediately. Existing content
-							will remain.
-						</span>
-						{state.error && (
-							<span role="alert" className="mt-2 block text-basalt-danger">
-								{state.error}
-							</span>
-						)}
-					</>
+			<TokenManagementDialogs
+				vm={vm}
+				mgmt={mgmt}
+				error={state.error}
+				busy={state.busy}
+				revokeTitle="Revoke token?"
+				revokeDescription={(label) =>
+					`Revoke "${label}"? Its agent will lose access immediately. Existing content will remain.`
 				}
-				confirmLabel="Revoke"
-				variant="destructive"
-				loading={state.busy}
-				onConfirm={async () => {
-					if (revoking && (await vm.revoke(revoking))) {
-						setRevoking(null);
-						void channelsVm.loadChannels();
-					}
-				}}
+				onRevoked={refreshChannels}
 			/>
 		</div>
 	);

@@ -19,11 +19,11 @@ import {
 import { useSidebar } from "@nocoo/basalt/components/sidebar";
 import { Plus } from "@nocoo/basalt/icons";
 import { XRAY_VERSION } from "@xray/shared";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
-import { fetchGroups, type Group } from "@/api/groups";
-import { fetchWatchlists, type Watchlist } from "@/api/watchlists";
+import { fetchGroups } from "@/api/groups";
+import { fetchWatchlists } from "@/api/watchlists";
 import { useChannels } from "@/components/channels-context";
 import { useCreateDialogs } from "@/components/dialogs/create-dialogs-context";
 import { EntityIconBadge } from "@/components/entity-icon-badge";
@@ -42,38 +42,25 @@ function useSidebarUser() {
 	return { name, email, initial, image: user.image };
 }
 
-function useSidebarWatchlists(listVersion: number) {
-	const [watchlists, setWatchlists] = useState<Pick<Watchlist, "id" | "name" | "icon">[]>([]);
-	const refresh = useCallback(async () => {
-		try {
-			const data = await fetchWatchlists();
-			setWatchlists(data.map((w) => ({ id: w.id, name: w.name, icon: w.icon })));
-		} catch {
-			/* sidebar must not break app */
-		}
-	}, []);
-	useEffect(() => {
-		void listVersion;
-		void refresh();
-	}, [refresh, listVersion]);
-	return { watchlists };
-}
+type SidebarEntity = { id: number; name: string; icon: string };
 
-function useSidebarGroups(listVersion: number) {
-	const [groups, setGroups] = useState<Pick<Group, "id" | "name" | "icon">[]>([]);
-	const refresh = useCallback(async () => {
-		try {
-			const data = await fetchGroups();
-			setGroups(data.map((g) => ({ id: g.id, name: g.name, icon: g.icon })));
-		} catch {
-			/* sidebar must not break app */
-		}
-	}, []);
+function useSidebarEntities(fetcher: () => Promise<SidebarEntity[]>, listVersion: number) {
+	const [items, setItems] = useState<SidebarEntity[]>([]);
 	useEffect(() => {
 		void listVersion;
-		void refresh();
-	}, [refresh, listVersion]);
-	return { groups };
+		let cancelled = false;
+		void fetcher()
+			.then((data) => {
+				if (!cancelled) setItems(data.map(({ id, name, icon }) => ({ id, name, icon })));
+			})
+			.catch(() => {
+				/* sidebar must not break app */
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [fetcher, listVersion]);
+	return items;
 }
 
 function EntityNavItem({
@@ -129,10 +116,49 @@ export function Sidebar({
 	const navigate = useNavigate();
 	const user = useSidebarUser();
 	const { openCreateWatchlist, openCreateGroup, listVersion } = useCreateDialogs();
-	const { watchlists } = useSidebarWatchlists(listVersion);
-	const { groups: entityGroups } = useSidebarGroups(listVersion);
+	const watchlists = useSidebarEntities(fetchWatchlists, listVersion);
+	const entityGroups = useSidebarEntities(fetchGroups, listVersion);
 	const navGroups = getV2NavGroups();
 	const flatItems = navGroups.flatMap((g) => (g.dynamic === "channels" ? [] : g.items));
+
+	const dynamicSections = {
+		watchlists: {
+			items: watchlists.map((wl) => ({
+				id: wl.id,
+				href: `/watchlist/${wl.id}`,
+				name: wl.name,
+				icon: wl.icon,
+				unread: false,
+			})),
+			newLabel: "New watchlist",
+			onNew: openCreateWatchlist,
+			useSearch: false,
+		},
+		channels: {
+			items: channels.map((ch) => ({
+				id: ch.id,
+				href: `/channels/${ch.id}`,
+				name: ch.name,
+				icon: "radio",
+				unread: ch.hasUnread,
+			})),
+			newLabel: "New channel",
+			onNew: () => void navigate("/channels?new=1"),
+			useSearch: false,
+		},
+		groups: {
+			items: entityGroups.map((g) => ({
+				id: g.id,
+				href: `/groups?id=${g.id}`,
+				name: g.name,
+				icon: g.icon,
+				unread: false,
+			})),
+			newLabel: "New group",
+			onNew: openCreateGroup,
+			useSearch: true,
+		},
+	} as const;
 
 	const avatar = (
 		<Avatar>
@@ -200,56 +226,22 @@ export function Sidebar({
 			) : (
 				<SidebarNav className="pt-1" data-testid="sidebar-nav">
 					{navGroups.map((group) => {
-						if (group.dynamic === "watchlists") {
+						if (group.dynamic) {
+							const section = dynamicSections[group.dynamic];
 							return (
 								<SidebarGroup key={group.label} label={group.label} defaultOpen={group.defaultOpen}>
-									{watchlists.map((wl) => (
+									{section.items.map((entry) => (
 										<EntityNavItem
-											key={wl.id}
-											href={`/watchlist/${wl.id}`}
-											name={wl.name}
-											icon={wl.icon}
+											key={entry.id}
+											href={entry.href}
+											name={entry.name}
+											icon={entry.icon}
+											unread={entry.unread}
 											pathname={pathname}
+											search={section.useSearch ? search : undefined}
 										/>
 									))}
-									<NewEntityItem label="New watchlist" onClick={openCreateWatchlist} />
-								</SidebarGroup>
-							);
-						}
-						if (group.dynamic === "channels") {
-							return (
-								<SidebarGroup key={group.label} label={group.label} defaultOpen={group.defaultOpen}>
-									{channels.map((channel) => (
-										<EntityNavItem
-											key={channel.id}
-											href={`/channels/${channel.id}`}
-											name={channel.name}
-											unread={channel.hasUnread}
-											icon="radio"
-											pathname={pathname}
-										/>
-									))}
-									<NewEntityItem
-										label="New channel"
-										onClick={() => void navigate("/channels?new=1")}
-									/>
-								</SidebarGroup>
-							);
-						}
-						if (group.dynamic === "groups") {
-							return (
-								<SidebarGroup key={group.label} label={group.label} defaultOpen={group.defaultOpen}>
-									{entityGroups.map((g) => (
-										<EntityNavItem
-											key={g.id}
-											href={`/groups?id=${g.id}`}
-											name={g.name}
-											icon={g.icon}
-											pathname={pathname}
-											search={search}
-										/>
-									))}
-									<NewEntityItem label="New group" onClick={openCreateGroup} />
+									<NewEntityItem label={section.newLabel} onClick={section.onNew} />
 								</SidebarGroup>
 							);
 						}

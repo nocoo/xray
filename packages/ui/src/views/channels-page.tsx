@@ -28,8 +28,19 @@ import {
 	Type,
 	UserRound,
 } from "@nocoo/basalt/icons";
-import { extractArticleLinks } from "@xray/shared";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ChannelArticle, type ChannelArticleSummary, extractArticleLinks } from "@xray/shared";
+import {
+	memo,
+	type ReactNode,
+	type RefObject,
+	useCallback,
+	useEffect,
+	useId,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import {
 	Link,
 	useLocation,
@@ -69,6 +80,293 @@ import {
 } from "@/lib/channel-reader";
 import { formatLocalDateTime } from "@/lib/utils";
 import { useVm } from "@/viewmodels/use-vm";
+
+function PaneSurface({
+	isMobile,
+	className,
+	children,
+}: {
+	isMobile: boolean;
+	className: string;
+	children: ReactNode;
+}) {
+	return isMobile ? (
+		<div className={className}>{children}</div>
+	) : (
+		<LayerCard outlined padding="none" className={className}>
+			{children}
+		</LayerCard>
+	);
+}
+
+const ChannelListPane = memo(function ChannelListPane({
+	channelId,
+	articleId,
+	filterQuery,
+	hasUnread,
+	matchingList,
+	listLoading,
+	catalogLoading,
+	controlsDisabled,
+	items,
+	nextCursor,
+	error,
+	listRef,
+	selectedButtonRef,
+	onMarkAllRead,
+	onRefreshReports,
+	onApplyFilter,
+	onSelectArticle,
+	onRetryReports,
+	onLoadMore,
+}: {
+	channelId: number;
+	articleId: number;
+	filterQuery: string;
+	hasUnread: boolean;
+	matchingList: boolean;
+	listLoading: boolean;
+	catalogLoading: boolean;
+	controlsDisabled: boolean;
+	items: ChannelArticleSummary[];
+	nextCursor: number | null;
+	error: string | null;
+	listRef: RefObject<HTMLElement | null>;
+	selectedButtonRef: RefObject<HTMLButtonElement | null>;
+	onMarkAllRead: () => void;
+	onRefreshReports: () => void;
+	onApplyFilter: (next: string) => void;
+	onSelectArticle: (id: number) => void;
+	onRetryReports: () => void;
+	onLoadMore: () => void;
+}) {
+	return (
+		<>
+			<div className="channel-panel-heading">
+				<h2 className="inline-flex items-center gap-2 text-sm font-semibold">
+					<ListFilter className="h-4 w-4 text-basalt-muted-foreground" aria-hidden="true" />
+					Reports
+				</h2>
+				<div className="flex items-center gap-2">
+					<ActionTooltip label="Mark all channel articles as read">
+						<Button
+							variant="ghost"
+							size="icon"
+							aria-label="Mark all channel articles as read"
+							disabled={!hasUnread || listLoading || controlsDisabled}
+							onClick={onMarkAllRead}
+						>
+							<CheckCheck className="h-4 w-4" aria-hidden="true" />
+						</Button>
+					</ActionTooltip>
+					<ActionTooltip label="Refresh articles">
+						<Button
+							variant="ghost"
+							size="icon"
+							aria-label="Refresh articles"
+							disabled={listLoading || catalogLoading || controlsDisabled}
+							onClick={onRefreshReports}
+						>
+							<RefreshCw className="h-4 w-4" aria-hidden="true" />
+						</Button>
+					</ActionTooltip>
+					<Badge variant="outline" className="tabular-nums">
+						{matchingList ? items.length : 0}
+						{matchingList && nextCursor !== null ? "+" : ""}
+						<span className="sr-only"> reports loaded</span>
+					</Badge>
+				</div>
+			</div>
+			<ArticleFiltersBar
+				key={channelId}
+				filterQuery={filterQuery}
+				disabled={controlsDisabled}
+				onApply={onApplyFilter}
+			/>
+			<section
+				className="channel-list"
+				ref={listRef}
+				aria-label="Articles"
+				aria-busy={listLoading}
+				tabIndex={-1}
+			>
+				{(matchingList ? items : []).map((item) => (
+					<Button
+						key={item.id}
+						ref={item.id === articleId ? selectedButtonRef : undefined}
+						variant="ghost"
+						className="channel-list-item"
+						disabled={controlsDisabled}
+						aria-current={item.id === articleId ? "true" : undefined}
+						onClick={() => onSelectArticle(item.id)}
+					>
+						<span className="flex w-full min-w-0 flex-col gap-1 text-left">
+							<span className="flex items-center gap-1 text-xs text-basalt-muted-foreground">
+								<CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+								<span className="min-w-0 flex-1 truncate">
+									{item.reportDate} · {item.sourceLabel}
+								</span>
+								{!item.isRead && <UnreadDot />}
+							</span>
+							<span className="whitespace-normal font-medium">{item.title}</span>
+							{item.summary && (
+								<span className="line-clamp-2 whitespace-normal text-sm font-normal text-basalt-muted-foreground">
+									{item.summary}
+								</span>
+							)}
+						</span>
+					</Button>
+				))}
+				{listLoading && (!matchingList || !items.length) && (
+					<RowsSkeleton label="Loading reports" />
+				)}
+				{!listLoading && items.length === 0 && (
+					<LayerCard.Empty
+						className="channel-empty"
+						role="status"
+						icon={
+							error ? (
+								<TriangleAlert aria-hidden="true" />
+							) : filterQuery ? (
+								<SearchX aria-hidden="true" />
+							) : (
+								<Inbox aria-hidden="true" />
+							)
+						}
+						title={
+							error ? "Reports unavailable" : filterQuery ? "No matching reports" : "No reports yet"
+						}
+						action={
+							error ? (
+								<Button variant="outline" size="sm" onClick={onRetryReports}>
+									Retry reports
+								</Button>
+							) : undefined
+						}
+					/>
+				)}
+				{matchingList && nextCursor !== null && (
+					<Button variant="ghost" disabled={listLoading} className="m-2" onClick={onLoadMore}>
+						Load more
+					</Button>
+				)}
+			</section>
+		</>
+	);
+});
+
+const ChannelReaderPane = memo(function ChannelReaderPane({
+	article,
+	articleId,
+	articleLoading,
+	listLoading,
+	emptyList,
+	filterQuery,
+	error,
+	preferences,
+	documentRef,
+	stackedLinksPanel,
+	onRetryReport,
+}: {
+	article: ChannelArticle | null;
+	articleId: number;
+	articleLoading: boolean;
+	listLoading: boolean;
+	emptyList: boolean;
+	filterQuery: string;
+	error: string | null;
+	preferences: ReturnType<typeof readPreferences>;
+	documentRef: RefObject<HTMLDivElement | null>;
+	stackedLinksPanel: ReactNode;
+	onRetryReport: () => void;
+}) {
+	return (
+		<div className="channel-detail">
+			<div
+				ref={documentRef}
+				role="document"
+				aria-label="Article content"
+				tabIndex={-1}
+				className="channel-document"
+				data-full-width={preferences.fullWidth}
+				aria-busy={articleLoading || (!article && listLoading)}
+			>
+				{article ? (
+					<article
+						className={`channel-prose${preferences.sans ? " channel-sans" : ""}`}
+						style={{ fontSize: preferences.size }}
+					>
+						<header className="mb-6 space-y-3 font-sans">
+							<h1 className="text-xl font-semibold leading-snug">{article.title}</h1>
+							<TagLabels tags={article.tags} />
+							<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-basalt-muted-foreground">
+								<span className="inline-flex items-center gap-1">
+									<CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+									<time dateTime={article.reportDate} title="Report date">
+										{article.reportDate}
+									</time>
+								</span>
+								<span className="inline-flex items-center gap-1" title="Received">
+									<Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+									<span className="sr-only">Received</span>
+									<time dateTime={new Date(article.createdAtMs).toISOString()}>
+										{formatLocalDateTime(new Date(article.createdAtMs))}
+									</time>
+								</span>
+								{article.author && (
+									<span className="inline-flex items-center gap-1">
+										<UserRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+										<span className="sr-only">Author:</span>
+										<span>{article.author}</span>
+									</span>
+								)}
+								<span className="inline-flex items-center gap-1">
+									<Bot className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+									<span className="sr-only">Agent:</span>
+									<span>{article.sourceLabel}</span>
+								</span>
+							</div>
+						</header>
+						<ChannelMarkdown markdown={article.markdown} />
+					</article>
+				) : articleLoading || listLoading ? (
+					<ArticleSkeleton />
+				) : (
+					<LayerCard.Empty
+						className="channel-empty"
+						role="status"
+						icon={
+							error ? (
+								<TriangleAlert aria-hidden="true" />
+							) : emptyList && filterQuery ? (
+								<SearchX aria-hidden="true" />
+							) : (
+								<BookOpen aria-hidden="true" />
+							)
+						}
+						title={
+							error
+								? "Report unavailable"
+								: emptyList
+									? filterQuery
+										? "No matching reports"
+										: "Ready for your first report"
+									: "Select a report"
+						}
+						action={
+							error && articleId ? (
+								<Button variant="outline" size="sm" onClick={onRetryReport}>
+									Retry report
+								</Button>
+							) : undefined
+						}
+					/>
+				)}
+				{stackedLinksPanel}
+			</div>
+		</div>
+	);
+});
 
 export function ChannelsPage() {
 	const vm = useChannels();
@@ -265,15 +563,40 @@ export function ChannelsPage() {
 		deleting,
 		state.busy,
 	]);
-	function select(id: number) {
-		writeReaderValue(
-			sessionStorage,
-			listKey,
-			String(isMobile ? window.scrollY : (list.current?.scrollTop ?? 0)),
-		);
-		setMobileList(false);
-		void navigate(articlePath(channelId, id, filterQuery));
-	}
+	const select = useCallback(
+		(id: number) => {
+			writeReaderValue(
+				sessionStorage,
+				listKey,
+				String(isMobile ? window.scrollY : (list.current?.scrollTop ?? 0)),
+			);
+			setMobileList(false);
+			void navigate(articlePath(channelId, id, filterQuery));
+		},
+		[listKey, isMobile, navigate, channelId, filterQuery],
+	);
+	const handleMarkAllRead = useCallback(() => {
+		void vm.markAllRead(channelId);
+	}, [vm, channelId]);
+	const handleRefreshReports = useCallback(() => {
+		void vm.refreshReports(channelId);
+	}, [vm, channelId]);
+	const handleApplyFilter = useCallback(
+		(next: string) => {
+			setMobileList(true);
+			void navigate(articlePath(channelId, 0, next));
+		},
+		[navigate, channelId],
+	);
+	const handleRetryReports = useCallback(() => {
+		void vm.loadArticles(channelId, filterQuery);
+	}, [vm, channelId, filterQuery]);
+	const handleLoadMore = useCallback(() => {
+		void vm.loadArticles(channelId, filterQuery, true);
+	}, [vm, channelId, filterQuery]);
+	const handleRetryReport = useCallback(() => {
+		void vm.selectArticle(channelId, articleId);
+	}, [vm, channelId, articleId]);
 	function changePreferences(next: typeof preferences) {
 		setPreferences(next);
 		writeReaderValue(sessionStorage, `${scope}:preferences`, JSON.stringify(next));
@@ -537,254 +860,51 @@ export function ChannelsPage() {
 				</p>
 			)}
 
-			{(() => {
-				const listPaneContent = (
-					<>
-						<div className="channel-panel-heading">
-							<h2 className="inline-flex items-center gap-2 text-sm font-semibold">
-								<ListFilter className="h-4 w-4 text-basalt-muted-foreground" aria-hidden="true" />
-								Reports
-							</h2>
-							<div className="flex items-center gap-2">
-								<ActionTooltip label="Mark all channel articles as read">
-									<Button
-										variant="ghost"
-										size="icon"
-										aria-label="Mark all channel articles as read"
-										disabled={
-											!channel?.hasUnread || listLoading || state.busy || editing || deleting
-										}
-										onClick={() => void vm.markAllRead(channelId)}
-									>
-										<CheckCheck className="h-4 w-4" aria-hidden="true" />
-									</Button>
-								</ActionTooltip>
-								<ActionTooltip label="Refresh articles">
-									<Button
-										variant="ghost"
-										size="icon"
-										aria-label="Refresh articles"
-										disabled={
-											listLoading || state.catalogLoading || state.busy || editing || deleting
-										}
-										onClick={() => void vm.refreshReports(channelId)}
-									>
-										<RefreshCw className="h-4 w-4" aria-hidden="true" />
-									</Button>
-								</ActionTooltip>
-								<Badge variant="outline" className="tabular-nums">
-									{matchingList ? state.items.length : 0}
-									{matchingList && state.nextCursor !== null ? "+" : ""}
-									<span className="sr-only"> reports loaded</span>
-								</Badge>
-							</div>
-						</div>
-						<ArticleFiltersBar
-							key={channelId}
-							filterQuery={filterQuery}
-							disabled={editing || deleting || state.busy}
-							onApply={(next) => {
-								setMobileList(true);
-								void navigate(articlePath(channelId, 0, next));
-							}}
-						/>
-						<section
-							className="channel-list"
-							ref={list}
-							aria-label="Articles"
-							aria-busy={listLoading}
-							tabIndex={-1}
-						>
-							{(matchingList ? state.items : []).map((item) => (
-								<Button
-									key={item.id}
-									ref={item.id === articleId ? selectedButton : undefined}
-									variant="ghost"
-									className="channel-list-item"
-									disabled={editing || deleting || state.busy}
-									aria-current={item.id === articleId ? "true" : undefined}
-									onClick={() => select(item.id)}
-								>
-									<span className="flex w-full min-w-0 flex-col gap-1 text-left">
-										<span className="flex items-center gap-1 text-xs text-basalt-muted-foreground">
-											<CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-											<span className="min-w-0 flex-1 truncate">
-												{item.reportDate} · {item.sourceLabel}
-											</span>
-											{!item.isRead && <UnreadDot />}
-										</span>
-										<span className="whitespace-normal font-medium">{item.title}</span>
-										{item.summary && (
-											<span className="line-clamp-2 whitespace-normal text-sm font-normal text-basalt-muted-foreground">
-												{item.summary}
-											</span>
-										)}
-									</span>
-								</Button>
-							))}
-							{listLoading && (!matchingList || !state.items.length) && (
-								<RowsSkeleton label="Loading reports" />
-							)}
-							{!listLoading && state.items.length === 0 && (
-								<LayerCard.Empty
-									className="channel-empty"
-									role="status"
-									icon={
-										state.error ? (
-											<TriangleAlert aria-hidden="true" />
-										) : filterQuery ? (
-											<SearchX aria-hidden="true" />
-										) : (
-											<Inbox aria-hidden="true" />
-										)
-									}
-									title={
-										state.error
-											? "Reports unavailable"
-											: filterQuery
-												? "No matching reports"
-												: "No reports yet"
-									}
-									action={
-										state.error ? (
-											<Button
-												variant="outline"
-												size="sm"
-												onClick={() => void vm.loadArticles(channelId, filterQuery)}
-											>
-												Retry reports
-											</Button>
-										) : undefined
-									}
-								/>
-							)}
-							{matchingList && state.nextCursor !== null && (
-								<Button
-									variant="ghost"
-									disabled={state.loading}
-									className="m-2"
-									onClick={() => void vm.loadArticles(channelId, filterQuery, true)}
-								>
-									Load more
-								</Button>
-							)}
-						</section>
-					</>
-				);
-				const readingPaneContent = (
-					<div className="channel-detail">
-						<div
-							ref={documentRef}
-							role="document"
-							aria-label="Article content"
-							tabIndex={-1}
-							className="channel-document"
-							data-full-width={preferences.fullWidth}
-							aria-busy={state.articleLoading || (!article && listLoading)}
-						>
-							{article ? (
-								<article
-									className={`channel-prose${preferences.sans ? " channel-sans" : ""}`}
-									style={{ fontSize: preferences.size }}
-								>
-									<header className="mb-6 space-y-3 font-sans">
-										<h1 className="text-xl font-semibold leading-snug">{article.title}</h1>
-										<TagLabels tags={article.tags} />
-										<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-basalt-muted-foreground">
-											<span className="inline-flex items-center gap-1">
-												<CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-												<time dateTime={article.reportDate} title="Report date">
-													{article.reportDate}
-												</time>
-											</span>
-											<span className="inline-flex items-center gap-1" title="Received">
-												<Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-												<span className="sr-only">Received</span>
-												<time dateTime={new Date(article.createdAtMs).toISOString()}>
-													{formatLocalDateTime(new Date(article.createdAtMs))}
-												</time>
-											</span>
-											{article.author && (
-												<span className="inline-flex items-center gap-1">
-													<UserRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-													<span className="sr-only">Author:</span>
-													<span>{article.author}</span>
-												</span>
-											)}
-											<span className="inline-flex items-center gap-1">
-												<Bot className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-												<span className="sr-only">Agent:</span>
-												<span>{article.sourceLabel}</span>
-											</span>
-										</div>
-									</header>
-									<ChannelMarkdown markdown={article.markdown} />
-								</article>
-							) : state.articleLoading || listLoading ? (
-								<ArticleSkeleton />
-							) : (
-								<LayerCard.Empty
-									className="channel-empty"
-									role="status"
-									icon={
-										state.error ? (
-											<TriangleAlert aria-hidden="true" />
-										) : emptyList && filterQuery ? (
-											<SearchX aria-hidden="true" />
-										) : (
-											<BookOpen aria-hidden="true" />
-										)
-									}
-									title={
-										state.error
-											? "Report unavailable"
-											: emptyList
-												? filterQuery
-													? "No matching reports"
-													: "Ready for your first report"
-												: "Select a report"
-									}
-									action={
-										state.error && articleId ? (
-											<Button
-												variant="outline"
-												size="sm"
-												onClick={() => void vm.selectArticle(channelId, articleId)}
-											>
-												Retry report
-											</Button>
-										) : undefined
-									}
-								/>
-							)}
-							{stackedLinks && linksPanel}
-						</div>
-					</div>
-				);
-				return (
-					<div
-						className="channel-panes"
-						data-reading={reading}
-						data-has-links={hasLinks && !stackedLinks}
-					>
-						{isMobile ? (
-							<div className="channel-list-column">{listPaneContent}</div>
-						) : (
-							<LayerCard outlined padding="none" className="channel-list-column">
-								{listPaneContent}
-							</LayerCard>
-						)}
-						{isMobile ? (
-							<div className="channel-reading-panel">{readingPaneContent}</div>
-						) : (
-							<LayerCard outlined padding="none" className="channel-reading-panel">
-								{readingPaneContent}
-							</LayerCard>
-						)}
-						{!stackedLinks && linksPanel}
-					</div>
-				);
-			})()}
+			<div
+				className="channel-panes"
+				data-reading={reading}
+				data-has-links={hasLinks && !stackedLinks}
+			>
+				<PaneSurface isMobile={isMobile} className="channel-list-column">
+					<ChannelListPane
+						channelId={channelId}
+						articleId={articleId}
+						filterQuery={filterQuery}
+						hasUnread={Boolean(channel?.hasUnread)}
+						matchingList={matchingList}
+						listLoading={listLoading}
+						catalogLoading={state.catalogLoading}
+						controlsDisabled={editing || deleting || state.busy}
+						items={state.items}
+						nextCursor={state.nextCursor}
+						error={state.error}
+						listRef={list}
+						selectedButtonRef={selectedButton}
+						onMarkAllRead={handleMarkAllRead}
+						onRefreshReports={handleRefreshReports}
+						onApplyFilter={handleApplyFilter}
+						onSelectArticle={select}
+						onRetryReports={handleRetryReports}
+						onLoadMore={handleLoadMore}
+					/>
+				</PaneSurface>
+				<PaneSurface isMobile={isMobile} className="channel-reading-panel">
+					<ChannelReaderPane
+						article={article}
+						articleId={articleId}
+						articleLoading={state.articleLoading}
+						listLoading={listLoading}
+						emptyList={emptyList}
+						filterQuery={filterQuery}
+						error={state.error}
+						preferences={preferences}
+						documentRef={documentRef}
+						stackedLinksPanel={stackedLinks ? linksPanel : null}
+						onRetryReport={handleRetryReport}
+					/>
+				</PaneSurface>
+				{!stackedLinks && linksPanel}
+			</div>
 			{article && (
 				<>
 					<Dialog
