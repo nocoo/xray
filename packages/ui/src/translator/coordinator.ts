@@ -44,6 +44,7 @@ type QueueEntry = {
 	generation: number;
 	attemptCount: number;
 	activeLease: ActiveLease | null;
+	dependsOnMutationId: string | null;
 	pendingQuoteSupplement: { quoteKey: string; quotedText: string } | null;
 };
 
@@ -173,6 +174,7 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 		quoteKey: string,
 		quotedText: string,
 		baseTranslationVersion: number,
+		dependsOnMutationId: string | null = null,
 	): boolean {
 		const trimmed = quotedText.trim();
 		if (!trimmed) return false;
@@ -197,6 +199,7 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 			generation,
 			attemptCount: 0,
 			activeLease: null,
+			dependsOnMutationId,
 			pendingQuoteSupplement: null,
 		});
 		if (!existing) totalCount += 1;
@@ -249,7 +252,8 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 					if (posts.length > 0 && run.leasedChars + itemChars > maxRunInputChars) break;
 
 					const leaseId = `L${run.runId}-${++leaseSeq}`;
-					const dependsOnMutationId = opts.flusher.getLatestMutationId(entry.item.id);
+					const dependsOnMutationId =
+						opts.flusher.getLatestMutationId(entry.item.id) ?? entry.dependsOnMutationId;
 					entry.activeLease = {
 						leaseId,
 						runId: run.runId,
@@ -361,7 +365,7 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 					savedIds.push(itemId);
 
 					const writeRecord = normalized.value;
-					opts.flusher.enqueue(writeRecord, {
+					const effectiveMutationId = opts.flusher.enqueue(writeRecord, {
 						dependsOnMutationId: lease.dependsOnMutationId,
 						onEnqueued: (effective) => {
 							opts.onTranslated({
@@ -387,6 +391,7 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 							entry.pendingQuoteSupplement.quoteKey,
 							entry.pendingQuoteSupplement.quotedText,
 							entry.item.translationVersion,
+							effectiveMutationId,
 						);
 					}
 				}
@@ -545,6 +550,7 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 					existing.generation += 1;
 					existing.attemptCount = 0;
 					existing.activeLease = null;
+					existing.dependsOnMutationId = null;
 					existing.pendingQuoteSupplement = null;
 					added++;
 				} else if (origin === "manual") {
@@ -571,6 +577,7 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 				generation: 1,
 				attemptCount: 0,
 				activeLease: null,
+				dependsOnMutationId: null,
 				pendingQuoteSupplement: null,
 			});
 			totalCount += 1;

@@ -881,4 +881,232 @@ describe("translator/batch-flusher", () => {
 			}),
 		);
 	});
+
+	test("cross-contentVersion conflict and 400 do not discard queued newer contentVersion write", async () => {
+		const sent: Array<{ id: number; mutationId: string; cv: number; base: number }> = [];
+		const events: FlusherEvent[] = [];
+		const d1 = deferred<{
+			updated: Array<{ id: number; translationVersion: number }>;
+			rejectedIds: number[];
+		}>();
+		const flusher = createTranslationFlusher({
+			debounceMs: 5,
+			putBatch: async (items) => {
+				for (const it of items) {
+					sent.push({
+						id: it.id,
+						mutationId: it.mutationId,
+						cv: it.contentVersion,
+						base: it.baseTranslationVersion,
+					});
+				}
+				if (items[0]?.mutationId === "cv1-conflict") return d1.promise;
+				if (items[0]?.mutationId === "cv1-400") throw new HttpError(400, "stale schema");
+				return {
+					updated: items.map((i) => ({
+						id: i.id,
+						translationVersion: i.baseTranslationVersion + 1,
+					})),
+					rejectedIds: [],
+				};
+			},
+		});
+		flusher.subscribe((e) => events.push(e));
+
+		// Case 1: cv=1 in-flight conflicts -> queued cv=2 MUST still send with its own base=0!
+		flusher.enqueue(rec(41, "cv1-conflict", { contentVersion: 1, baseTranslationVersion: 2 }));
+		const p1 = flusher.flush();
+		await Promise.resolve();
+		flusher.enqueue(
+			rec(41, "cv2-fresh", { mode: "force", contentVersion: 2, baseTranslationVersion: 0 }),
+		);
+		d1.resolve({ updated: [], rejectedIds: [41] });
+		await p1;
+		await flusher.flush();
+
+		expect(sent).toEqual([
+			{ id: 41, mutationId: "cv1-conflict", cv: 1, base: 2 },
+			{ id: 41, mutationId: "cv2-fresh", cv: 2, base: 0 },
+		]);
+		expect(events.some((e) => e.type === "rejected" && e.mutationId === "cv2-fresh")).toBe(false);
+		expect(events.some((e) => e.type === "confirmed" && e.mutationId === "cv2-fresh")).toBe(true);
+
+		// Case 2: cv=1 400 error -> queued cv=2 keeps base=0 (never inherits cv=1's base=5)
+		sent.length = 0;
+		const d400 = deferred<never>();
+		const f2 = createTranslationFlusher({
+			debounceMs: 5,
+			putBatch: async (items) => {
+				for (const it of items) {
+					sent.push({
+						id: it.id,
+						mutationId: it.mutationId,
+						cv: it.contentVersion,
+						base: it.baseTranslationVersion,
+					});
+				}
+				if (items[0]?.mutationId === "cv1-400") return d400.promise;
+				return {
+					updated: items.map((i) => ({
+						id: i.id,
+						translationVersion: i.baseTranslationVersion + 1,
+					})),
+					rejectedIds: [],
+				};
+			},
+		});
+		f2.enqueue(rec(42, "cv1-400", { contentVersion: 1, baseTranslationVersion: 5 }));
+		const p2 = f2.flush();
+		await Promise.resolve();
+		f2.enqueue(
+			rec(42, "cv2-after-400", { mode: "force", contentVersion: 2, baseTranslationVersion: 0 }),
+		);
+		d400.reject(new HttpError(400, "bad"));
+		await p2;
+		await f2.flush();
+		expect(sent).toEqual([
+			{ id: 42, mutationId: "cv1-400", cv: 1, base: 5 },
+			{ id: 42, mutationId: "cv2-after-400", cv: 2, base: 0 },
+		]);
+	});
+
+	test("keepalive resolves waitForBackoff flush waiters and blocks duplicate normal debounce PUTs", async () => {
+		// 1. Backoff waiter settles cleanly when keepalive confirms (and when keepalive rejects)
+		let attempts = 0;
+		const fWait = createTranslationFlusher({
+			debounceMs: 5,
+			backoffMs: [40],
+			putBatch: async (items, opts) => {
+				attempts++;
+				if (attempts === 1) throw new HttpError(500, "temp");
+				if (opts?.keepalive) {
+					return {
+						updated: items.map((i) => ({ id: i.id, translationVersion: 1 })),
+						rejectedIds: [],
+					};
+				}
+				return { updated: [], rejectedIds: [] };
+			},
+		});
+		fWait.enqueue(rec(51, "ka-wait-1"));
+		const flushPromise = fWait.flush({ waitForBackoff: true });
+		await vi.waitFor(() => expect(attempts).toBe(1));
+		expect(fWait.flushKeepalive()).toBe(1);
+		const waitRes = await flushPromise;
+		expect(waitRes.confirmedIds).toEqual([51]);
+		expect(waitRes.pendingIds).toEqual([]);
+
+		// 2. While keepalive PUT is in-flight, normal debounce timer must NOT send a duplicate PUT
+		const requests: Array<{ mutationId: string; keepalive: boolean }> = [];
+		const kaSlow = deferred<{
+			updated: Array<{ id: number; translationVersion: number }>;
+			rejectedIds: number[];
+		}>();
+		const fSingle = createTranslationFlusher({
+			debounceMs: 5,
+			putBatch: async (items, opts) => {
+				for (const it of items) {
+					requests.push({ mutationId: it.mutationId, keepalive: Boolean(opts?.keepalive) });
+				}
+				if (opts?.keepalive) return kaSlow.promise;
+				return {
+					updated: items.map((i) => ({ id: i.id, translationVersion: 1 })),
+					rejectedIds: [],
+				};
+			},
+		});
+		fSingle.enqueue(rec(52, "m-single"));
+		expect(fSingle.flushKeepalive()).toBe(1);
+		// Wait past debounceMs while keepalive is still in flight
+		await new Promise((r) => setTimeout(r, 25));
+		expect(requests).toEqual([{ mutationId: "m-single", keepalive: true }]);
+		kaSlow.resolve({ updated: [{ id: 52, translationVersion: 1 }], rejectedIds: [] });
+		await vi.waitFor(() => expect(fSingle.hasActiveWork()).toBe(false));
+		expect(requests).toEqual([{ mutationId: "m-single", keepalive: true }]);
+	});
+
+	test("paused retry-exhausted flusher hands off to WAL on release, or resumes on reacquire when storage fails", async () => {
+		// 1. With working storage: paused entry persists to WAL -> registry evicts on release -> next mount recovers & sends!
+		const storage = makeMemoryStorage();
+		let failServer = true;
+		const kWal = flusherScopeKey("hosted", "u1", 201);
+		const hWal = acquireSharedFlusher(kWal, () =>
+			createTranslationFlusher({
+				storage,
+				dbScope: "hosted",
+				userId: "u1",
+				watchlistId: 201,
+				debounceMs: 5,
+				maxRetries: 0,
+				putBatch: async (items) => {
+					if (failServer) throw new HttpError(500, "down");
+					return {
+						updated: items.map((i) => ({ id: i.id, translationVersion: 1 })),
+						rejectedIds: [],
+					};
+				},
+			}),
+		);
+		hWal.flusher.enqueue(rec(61, "paused-wal"));
+		await hWal.flusher.flush();
+		hWal.release();
+		// Evicted because paused entry is safely persisted in WAL
+		expect(getSharedFlusherRegistrySizeForTest()).toBe(0);
+
+		failServer = false;
+		const replayed: string[] = [];
+		const hWal2 = acquireSharedFlusher(kWal, () =>
+			createTranslationFlusher({
+				storage,
+				dbScope: "hosted",
+				userId: "u1",
+				watchlistId: 201,
+				debounceMs: 5,
+				putBatch: async (items) => {
+					replayed.push(...items.map((i) => i.mutationId));
+					return {
+						updated: items.map((i) => ({ id: i.id, translationVersion: 1 })),
+						rejectedIds: [],
+					};
+				},
+			}),
+		);
+		expect(hWal2.flusher.recoverPendingOnce()).toBe(1);
+		await hWal2.flusher.flush();
+		expect(replayed).toEqual(["paused-wal"]);
+		hWal2.release();
+		expect(getSharedFlusherRegistrySizeForTest()).toBe(0);
+
+		// 2. Without storage (or quota error): stays retained in memory, and reacquiring automatically resumes paused work!
+		let failNoStorage = true;
+		const sentAfterReturn: string[] = [];
+		const kMem = flusherScopeKey("hosted", "u1", 202);
+		const hMem1 = acquireSharedFlusher(kMem, () =>
+			createTranslationFlusher({
+				debounceMs: 5,
+				maxRetries: 0,
+				putBatch: async (items) => {
+					if (failNoStorage) throw new HttpError(500, "down");
+					sentAfterReturn.push(...items.map((i) => i.mutationId));
+					return {
+						updated: items.map((i) => ({ id: i.id, translationVersion: 1 })),
+						rejectedIds: [],
+					};
+				},
+			}),
+		);
+		hMem1.flusher.enqueue(rec(62, "paused-mem"));
+		await hMem1.flusher.flush();
+		hMem1.release();
+		expect(getSharedFlusherRegistrySizeForTest()).toBe(1);
+
+		failNoStorage = false;
+		const hMem2 = acquireSharedFlusher(kMem, () => {
+			throw new Error("should reuse retained flusher");
+		});
+		expect(hMem2.flusher).toBe(hMem1.flusher);
+		await vi.waitFor(() => expect(sentAfterReturn).toEqual(["paused-mem"]));
+		hMem2.release();
+		expect(getSharedFlusherRegistrySizeForTest()).toBe(0);
+	});
 });

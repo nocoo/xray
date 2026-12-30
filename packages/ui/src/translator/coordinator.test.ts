@@ -636,4 +636,75 @@ describe("translator/coordinator", () => {
 		});
 		mCoord.dispose();
 	});
+
+	test("quote supplement preserves body mutation dependency even when body ACKs before quote lease", async () => {
+		const sent: Array<{ mode: string; base: number; mutationId: string }> = [];
+		const fastFlusher = createTranslationFlusher({
+			debounceMs: 1,
+			putBatch: async (items) => {
+				for (const it of items) {
+					sent.push({
+						mode: it.mode,
+						base: it.baseTranslationVersion,
+						mutationId: it.mutationId,
+					});
+				}
+				return {
+					updated: items.map((i) => ({
+						id: i.id,
+						translationVersion: i.baseTranslationVersion + 1,
+					})),
+					rejectedIds: [],
+				};
+			},
+		});
+
+		let step = 0;
+		const coordRef: { current?: ReturnType<typeof createTranslationCoordinator> } = {};
+		const model = new MockLanguageModelV4({
+			doGenerate: async ({ prompt }) => {
+				step++;
+				const last = extractLastToolOutput(prompt);
+				if (step === 1) return toolCallResult("list_pending_posts", { limit: 8 });
+				if (step === 2) {
+					coordRef.current?.updateItemQuote(80, "Late quote text", "q-80");
+					return toolCallResult("write_translations", {
+						items: [{ lease_id: "L1-1", id: 80, translated_text: "正文80" }],
+					});
+				}
+				if (step === 3) {
+					// Flush and confirm body BEFORE list_pending_posts leases the queued quote_only!
+					await fastFlusher.flush();
+					expect(fastFlusher.getLatestMutationId(80)).toBeNull();
+					return toolCallResult("list_pending_posts", { limit: 8 });
+				}
+				const posts = (last?.posts ?? []) as Array<{ lease_id: string }>;
+				return toolCallResult("write_translations", {
+					items: [{ lease_id: posts[0]?.lease_id ?? "", id: 80, quoted_translated_text: "引文80" }],
+				});
+			},
+		});
+
+		let seq = 0;
+		const coord = createTranslationCoordinator({
+			flusher: fastFlusher,
+			createModel: () => model,
+			createMutationId: () => `dep-mut-${++seq}`,
+			getPrompts: () => ({
+				status: "loaded",
+				prompts: { translationPrompt: null, summaryPrompt: null },
+			}),
+			onTranslated: () => {},
+		});
+		coordRef.current = coord;
+		coord.enqueue([makeItem(80)], { origin: "manual" });
+		await vi.waitFor(() => expect(coord.getState().running).toBe(false));
+		await fastFlusher.flush();
+
+		expect(sent).toEqual([
+			{ mode: "initial", base: 0, mutationId: "dep-mut-1" },
+			{ mode: "quote_only", base: 1, mutationId: "dep-mut-2" },
+		]);
+		coord.dispose();
+	});
 });
