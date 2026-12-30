@@ -125,11 +125,12 @@ export async function findActiveTokenByHash(
 		.first<PushTokenRow>();
 }
 
+export function touchPushTokenStmt(db: D1Database, id: number): D1PreparedStatement {
+	return db.prepare(`UPDATE push_tokens SET last_used_at_ms = ? WHERE id = ?`).bind(Date.now(), id);
+}
+
 export async function touchPushToken(db: D1Database, id: number): Promise<void> {
-	await db
-		.prepare(`UPDATE push_tokens SET last_used_at_ms = ? WHERE id = ?`)
-		.bind(Date.now(), id)
-		.run();
+	await touchPushTokenStmt(db, id).run();
 }
 
 export async function listChannelKeys(

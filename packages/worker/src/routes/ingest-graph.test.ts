@@ -70,4 +70,47 @@ describe("ingestGraphRoute", () => {
 			],
 		});
 	});
+
+	test("uses a single batched query across multiple watchlists, preserves ordering, and touches token", async () => {
+		const h = createWorkerHarness();
+		await seedUsers(h.db, "u1", "u2");
+		const token = await mintWithScopes(h.db, "u1", ["ingest:read"]);
+		const wl1 = await createWatchlist(h.db, "u1", { name: "First" });
+		const wl2 = await createWatchlist(h.db, "u1", { name: "Second" });
+		const wl3 = await createWatchlist(h.db, "u1", { name: "Empty" });
+		const foreign = await createWatchlist(h.db, "u2", { name: "Foreign" });
+		await addMember(h.db, "u1", wl1.id, { sourceType: "x.com", handle: "zeta" });
+		await addMember(h.db, "u1", wl1.id, { sourceType: "x.com", handle: "alpha" });
+		await addMember(h.db, "u1", wl2.id, { sourceType: "x.com", handle: "beta" });
+		await addMember(h.db, "u2", foreign.id, { sourceType: "x.com", handle: "other" });
+
+		let batchCalls = 0;
+		const origBatch = h.db.batch.bind(h.db);
+		h.db.batch = (stmts: D1PreparedStatement[]) => {
+			batchCalls++;
+			return origBatch(stmts);
+		};
+
+		const res = await h.call("/api/v1/ingest/graph", { headers: h.ingestHdr(token) });
+		expect(res.status).toBe(200);
+		expect(batchCalls).toBe(1);
+		expect(res.body).toEqual({
+			watchlists: [
+				{
+					id: wl1.id,
+					name: "First",
+					members: [
+						{ handle: "zeta", sourceType: "x.com" },
+						{ handle: "alpha", sourceType: "x.com" },
+					],
+				},
+				{ id: wl2.id, name: "Second", members: [{ handle: "beta", sourceType: "x.com" }] },
+				{ id: wl3.id, name: "Empty", members: [] },
+			],
+		});
+		const row = await h.db
+			.prepare("SELECT last_used_at_ms FROM push_tokens WHERE user_id = 'u1'")
+			.first<{ last_used_at_ms: number | null }>();
+		expect(row?.last_used_at_ms).not.toBeNull();
+	});
 });
