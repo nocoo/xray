@@ -2,7 +2,7 @@ import { LayerCard } from "@nocoo/basalt";
 import { Skeleton } from "@nocoo/basalt/components/skeleton";
 import type { ReactNode } from "react";
 
-import { AnimatedCardList, POST_FEED_GRID_CLASS } from "@/components/animated-card-list";
+import { POST_FEED_GRID_CLASS } from "@/components/animated-card-list";
 import { cn } from "@/lib/utils";
 
 export function LoadingSkeleton({
@@ -64,7 +64,7 @@ export function CardsSkeleton({
 		return (
 			<div role="status" aria-busy="true" aria-label={label}>
 				<span className="sr-only">{label}</span>
-				<AnimatedCardList className={POST_FEED_GRID_CLASS} masonry aria-hidden="true">
+				<div className={POST_FEED_GRID_CLASS} aria-hidden="true">
 					{Array.from({ length: 12 }, (_, idx) => (
 						<LayerCard key={idx} padding="none" outlined className="flex min-w-0 flex-col">
 							<LayerCard.Body className="space-y-3">
@@ -96,7 +96,7 @@ export function CardsSkeleton({
 							</div>
 						</LayerCard>
 					))}
-				</AnimatedCardList>
+				</div>
 			</div>
 		);
 	}

@@ -2,7 +2,6 @@ import { Button, LayerCard } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { SectionRule } from "@nocoo/basalt/components/section-rule";
-import { StatCard, StatGrid } from "@nocoo/basalt/components/stat-card";
 import { Activity, ChartNoAxesCombined, Eye, Layers, Radio, TrendingUp } from "@nocoo/basalt/icons";
 import { useEffect, useMemo } from "react";
 
@@ -10,12 +9,27 @@ import type { DashboardAggregates } from "@/api/dashboard";
 import * as dashboardApi from "@/api/dashboard";
 import { ContentTrendChart } from "@/components/dashboard/charts";
 import { IngestTable } from "@/components/dashboard/ingest-table";
-import { ChartSkeleton, StatSkeleton } from "@/components/dashboard/skeletons";
+import { ChartSkeleton } from "@/components/dashboard/skeletons";
 import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { LoadingSkeleton, RowsSkeleton } from "@/components/loading-skeletons";
 import { SectionLabel } from "@/components/section-label";
+import { type StatRowItem, StatsRow } from "@/components/stats-row";
 import { createDashboardVm, type DashboardVm } from "@/viewmodels/dashboard-vm";
 import { useVm } from "@/viewmodels/use-vm";
+
+const CARD_META = {
+	content: { icon: Layers, iconColor: "hidden sm:block text-basalt-tag-blue-foreground" },
+	recent: { icon: TrendingUp, iconColor: "hidden sm:block text-basalt-tag-teal-foreground" },
+	watchlists: { icon: Eye, iconColor: "hidden sm:block text-basalt-tag-amber-foreground" },
+	channels: { icon: Radio, iconColor: "hidden sm:block text-basalt-tag-rose-foreground" },
+} as const;
+
+const LOADING_STATS: readonly StatRowItem[] = [
+	{ label: "Total content", value: 0, ...CARD_META.content },
+	{ label: "Added (24h)", value: 0, ...CARD_META.recent },
+	{ label: "Watchlists", value: 0, ...CARD_META.watchlists },
+	{ label: "Channels", value: 0, ...CARD_META.channels },
+];
 
 export function DashboardPage() {
 	usePageBreadcrumbs([]);
@@ -57,11 +71,7 @@ export function DashboardPage() {
 function DashboardSkeleton() {
 	return (
 		<LoadingSkeleton label="Loading dashboard" className="space-y-basalt-layout-lg">
-			<StatGrid columns={4} className="grid-cols-2">
-				{["content", "recent", "watchlists", "channels"].map((id) => (
-					<StatSkeleton key={id} />
-				))}
-			</StatGrid>
+			<StatsRow columns={4} gridClassName="grid-cols-2" loading items={LOADING_STATS} />
 			<ChartSkeleton />
 			<LayerCard>
 				<RowsSkeleton label="Loading recent ingest" count={3} />
@@ -70,34 +80,16 @@ function DashboardSkeleton() {
 	);
 }
 
-const icons = {
-	content: <Layers aria-hidden="true" strokeWidth={1.5} />,
-	recent: <TrendingUp aria-hidden="true" strokeWidth={1.5} />,
-	watchlists: <Eye aria-hidden="true" strokeWidth={1.5} />,
-	channels: <Radio aria-hidden="true" strokeWidth={1.5} />,
-};
-const iconColors = {
-	content: "text-basalt-tag-blue-foreground",
-	recent: "text-basalt-tag-teal-foreground",
-	watchlists: "text-basalt-tag-amber-foreground",
-	channels: "text-basalt-tag-rose-foreground",
-};
-
 function DashboardBody({ data, vm }: { data: DashboardAggregates; vm: DashboardVm }) {
+	const statItems: StatRowItem[] = vm.cards().map((card) => ({
+		label: card.label,
+		value: card.value,
+		subtitle: card.subtitle,
+		...CARD_META[card.key],
+	}));
 	return (
 		<div className="space-y-basalt-layout-lg">
-			<StatGrid columns={4} className="grid-cols-2">
-				{vm.cards().map((card) => (
-					<StatCard
-						key={card.key}
-						label={card.label}
-						value={card.value}
-						subtitle={card.subtitle}
-						icon={icons[card.key]}
-						iconColor={`hidden sm:block ${iconColors[card.key]}`}
-					/>
-				))}
-			</StatGrid>
+			<StatsRow columns={4} gridClassName="grid-cols-2" items={statItems} />
 			<LayerCard>
 				<LayerCard.Header divided>
 					<LayerCard.Title asChild>

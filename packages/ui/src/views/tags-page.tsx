@@ -9,6 +9,7 @@ import {
 	DialogTitle,
 } from "@nocoo/basalt/components/dialog";
 import { Empty } from "@nocoo/basalt/components/empty";
+import { InputGroup } from "@nocoo/basalt/components/input-group";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import {
 	Select,
@@ -138,21 +139,19 @@ export function TagsPage() {
 			<LayerCard>
 				<LayerCard.Header divided className="flex-col items-start gap-3">
 					<div className="grid w-full min-w-0 grid-cols-1 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
-						<div className="relative min-w-0">
-							<Search
-								className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-basalt-muted-foreground"
-								aria-hidden="true"
-							/>
-							<Input
+						<InputGroup className="min-w-0">
+							<InputGroup.Addon>
+								<Search aria-hidden="true" strokeWidth={1.5} />
+							</InputGroup.Addon>
+							<InputGroup.Input
 								ref={search}
 								type="search"
-								className="pl-9"
 								aria-label="Search tags"
 								placeholder="Find a tag by name…"
 								value={query}
 								onChange={(event) => setQuery(event.target.value)}
 							/>
-						</div>
+						</InputGroup>
 						<Select value={sort} onValueChange={setSort}>
 							<SelectTrigger aria-label="Sort tags" className="min-w-0 gap-2">
 								<ArrowDownAZ className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />

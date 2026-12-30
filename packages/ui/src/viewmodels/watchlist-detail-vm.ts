@@ -506,6 +506,24 @@ export function sourceCounts(items: ReadonlyArray<{ sourceType: SourceType }>) {
 	return { all, "x.com": x, custom } as const;
 }
 
+export function extractMemberAvatars(items: ReadonlyArray<TimelineItem>): {
+	byId: Map<number, string>;
+	byHandle: Map<string, string>;
+} {
+	const byId = new Map<number, string>();
+	const byHandle = new Map<string, string>();
+	for (const item of items) {
+		if (item.sourceType !== "x.com") continue;
+		const tweet = itemToTweet(item);
+		const raw = tweet?.author.profile_image_url;
+		if (!raw) continue;
+		if (item.memberId != null && !byId.has(item.memberId)) byId.set(item.memberId, raw);
+		const handle = tweet.author.username.toLowerCase();
+		if (handle && !byHandle.has(handle)) byHandle.set(handle, raw);
+	}
+	return { byId, byHandle };
+}
+
 type PendingOverlay = {
 	mutationId: string;
 	mode: TranslationWriteMode;

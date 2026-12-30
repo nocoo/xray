@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 export const POST_FEED_GRID_CLASS =
 	"grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-basalt-layout-sm";
 
-type Props = ComponentPropsWithoutRef<"div"> & { itemClassName?: string; masonry?: boolean };
+type Props = ComponentPropsWithoutRef<"div"> & { itemClassName?: string };
 type Point = { x: number; y: number; top: number; bottom: number };
 type Positions = Map<HTMLElement, Point>;
 type FlipEntry = { anim: Animation; destX: number; destY: number };
@@ -141,7 +141,7 @@ export class AnimatedCardList extends Component<Props, unknown, Positions | null
 	private layoutMasonry = (allowFlip = false) => {
 		if (this.isLayingOut) return;
 		const container = this.container.current;
-		if (!container || !this.props.masonry) return;
+		if (!container) return;
 
 		this.isLayingOut = true;
 		try {
@@ -227,7 +227,7 @@ export class AnimatedCardList extends Component<Props, unknown, Positions | null
 						if (this.heightAnimations.get(card)?.anim !== anim) return;
 						anim.cancel();
 						this.heightAnimations.delete(card);
-						if (this.props.masonry && card.isConnected) {
+						if (card.isConnected) {
 							this.resizeObserver?.observe(card);
 							const settledHeight = card.getBoundingClientRect().height || card.offsetHeight;
 							if (Math.abs(settledHeight - height) > 0.5) {
@@ -252,15 +252,6 @@ export class AnimatedCardList extends Component<Props, unknown, Positions | null
 	};
 
 	private observeMasonry(force = false) {
-		if (!this.props.masonry) {
-			this.resizeObserver?.disconnect();
-			this.stopAnimations();
-			this.lastHeights.clear();
-			this.observedKeys = [];
-			this.hasLaidOut = false;
-			this.lastContainerWidth = 0;
-			return;
-		}
 		const nextKeys = extractChildKeys(this.props.children);
 		if (!force && keysEqual(this.observedKeys, nextKeys)) return;
 		this.observedKeys = nextKeys;
@@ -310,8 +301,8 @@ export class AnimatedCardList extends Component<Props, unknown, Positions | null
 			extractChildKeys(previous.children),
 			extractChildKeys(this.props.children),
 		);
-		if (listChanged || previous.masonry !== this.props.masonry) {
-			this.observeMasonry(previous.masonry !== this.props.masonry);
+		if (listChanged) {
+			this.observeMasonry(false);
 		}
 		if (!snapshot) return;
 		this.playFlip(snapshot, 360, false);
@@ -322,7 +313,7 @@ export class AnimatedCardList extends Component<Props, unknown, Positions | null
 		this.flipAnimations.clear();
 		for (const [card, { anim }] of this.heightAnimations) {
 			anim.cancel();
-			if (this.props.masonry && card.isConnected) {
+			if (card.isConnected) {
 				this.resizeObserver?.observe(card);
 			}
 		}
@@ -336,20 +327,18 @@ export class AnimatedCardList extends Component<Props, unknown, Positions | null
 	}
 
 	override render() {
-		const { children, itemClassName, className, masonry, ...props } = this.props;
+		const { children, itemClassName, className, ...props } = this.props;
 		return (
 			<div
 				{...props}
 				ref={this.container}
-				className={cn("relative", className, masonry && "auto-rows-[1px] items-start gap-y-0")}
+				className={cn("relative auto-rows-[1px] items-start gap-y-0", className)}
 			>
-				{masonry ? (
-					<div
-						ref={this.widthSentinel}
-						aria-hidden="true"
-						className="pointer-events-none absolute inset-x-0 top-0 h-0"
-					/>
-				) : null}
+				<div
+					ref={this.widthSentinel}
+					aria-hidden="true"
+					className="pointer-events-none absolute inset-x-0 top-0 h-0"
+				/>
 				{Children.map(children, (child) => {
 					const key = isValidElement(child) && child.key != null ? child.key : undefined;
 					return (

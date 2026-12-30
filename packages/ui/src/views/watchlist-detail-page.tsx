@@ -63,6 +63,7 @@ import { resolveIcon } from "@/lib/watchlist-icons";
 import { useVm } from "@/viewmodels/use-vm";
 import {
 	createWatchlistDetailVm,
+	extractMemberAvatars,
 	filterMembers,
 	itemToTweet,
 	sourceCounts,
@@ -354,20 +355,7 @@ export function WatchlistDetailPage() {
 	);
 	const counts = useMemo(() => sourceCounts(s.items), [s.items]);
 	const memberCounts = useMemo(() => sourceCounts(s.members), [s.members]);
-	const memberAvatars = useMemo(() => {
-		const byId = new Map<number, string>();
-		const byHandle = new Map<string, string>();
-		for (const item of s.items) {
-			if (item.sourceType !== "x.com") continue;
-			const tweet = itemToTweet(item);
-			const raw = tweet?.author.profile_image_url;
-			if (!raw) continue;
-			if (item.memberId != null && !byId.has(item.memberId)) byId.set(item.memberId, raw);
-			const handle = tweet.author.username.toLowerCase();
-			if (handle && !byHandle.has(handle)) byHandle.set(handle, raw);
-		}
-		return { byId, byHandle };
-	}, [s.items]);
+	const memberAvatars = useMemo(() => extractMemberAvatars(s.items), [s.items]);
 
 	const onAddMember = () => {
 		openAddMember(
@@ -787,11 +775,7 @@ export function WatchlistDetailPage() {
 									isMobile && "snap-y snap-proximity",
 								)}
 							>
-								<AnimatedCardList
-									className={POST_FEED_GRID_CLASS}
-									masonry
-									data-testid="posts-masonry"
-								>
+								<AnimatedCardList className={POST_FEED_GRID_CLASS} data-testid="posts-masonry">
 									{s.items.map((item, index) => (
 										<WatchlistPostRow
 											key={item.id}

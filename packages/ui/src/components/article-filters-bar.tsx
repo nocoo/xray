@@ -1,6 +1,7 @@
 import { Button, Field, Input } from "@nocoo/basalt";
 import { Checkbox } from "@nocoo/basalt/components/checkbox";
 import { DatePicker } from "@nocoo/basalt/components/date-picker";
+import { InputGroup } from "@nocoo/basalt/components/input-group";
 import {
 	Popover,
 	PopoverContent,
@@ -57,31 +58,26 @@ export function ArticleFiltersBar({
 					apply();
 				}}
 			>
-				<div className="relative min-w-0 flex-1">
-					<Search
-						aria-hidden="true"
-						className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-basalt-muted-foreground"
-					/>
-					<Input
+				<InputGroup disabled={disabled} className="min-w-0 flex-1 max-md:min-h-11">
+					<InputGroup.Addon>
+						<Search aria-hidden="true" strokeWidth={1.5} />
+					</InputGroup.Addon>
+					<InputGroup.Input
 						aria-label="Search reports"
 						placeholder="Search reports…"
 						value={draft.query}
 						maxLength={200}
-						className="h-11 pl-9 pr-12 text-base md:h-basalt-control md:pr-8 md:text-sm"
-						disabled={disabled}
+						className="max-md:h-11 max-md:text-base"
 						onChange={(event) => setDraft({ ...draft, query: event.target.value })}
 					/>
-					<Button
+					<InputGroup.Button
 						type="submit"
-						variant="ghost"
-						size="icon"
-						className="absolute right-0 top-0 h-11 w-11 md:right-1 md:top-1/2 md:h-basalt-control-inset md:w-basalt-control-inset md:-translate-y-1/2"
 						aria-label="Apply keyword search"
-						disabled={disabled}
+						className="max-md:h-11 max-md:w-11"
 					>
 						<ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
-					</Button>
-				</div>
+					</InputGroup.Button>
+				</InputGroup>
 				<Popover
 					open={open}
 					onOpenChange={(next) => {

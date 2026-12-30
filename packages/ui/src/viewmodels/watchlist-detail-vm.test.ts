@@ -14,6 +14,7 @@ import { resetSharedFlusherRegistryForTest } from "@/translator/batch-flusher";
 
 import {
 	createWatchlistDetailVm,
+	extractMemberAvatars,
 	filterMembers,
 	itemToTweet,
 	needsReferencedPostPreview,
@@ -68,6 +69,54 @@ const item: TimelineItem = {
 };
 
 describe("watchlist-detail pure helpers", () => {
+	test("extractMemberAvatars indexes first avatar by memberId and lowercase handle", () => {
+		const avatars = extractMemberAvatars([
+			{ ...item, id: 1, sourceType: "custom" },
+			{
+				...item,
+				id: 2,
+				memberId: 7,
+				payload: {
+					body: {
+						tweet: { id: "t2", text: "hi", author_id: "u2" },
+						includes: {
+							users: [
+								{
+									id: "u2",
+									name: "Alice",
+									username: "Alice",
+									profile_image_url: "https://pbs.twimg.com/a1.jpg",
+								},
+							],
+						},
+					},
+				},
+			},
+			{
+				...item,
+				id: 3,
+				memberId: 7,
+				payload: {
+					body: {
+						tweet: { id: "t3", text: "later", author_id: "u2" },
+						includes: {
+							users: [
+								{
+									id: "u2",
+									name: "Alice",
+									username: "alice",
+									profile_image_url: "https://pbs.twimg.com/a2.jpg",
+								},
+							],
+						},
+					},
+				},
+			},
+		]);
+		expect(avatars.byId.get(7)).toBe("https://pbs.twimg.com/a1.jpg");
+		expect(avatars.byHandle.get("alice")).toBe("https://pbs.twimg.com/a1.jpg");
+	});
+
 	test("itemToTweet + filters", () => {
 		expect(itemToTweet({ ...item, sourceType: "custom" })).toBeNull();
 		const tweet = itemToTweet(item);
