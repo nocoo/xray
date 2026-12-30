@@ -18,9 +18,11 @@ import {
 	compactPostText,
 	extractFallbackArticle,
 	getTweetPresentation,
+	hasRawTweetUrl,
 	isArticleBodyDuplicate,
 	isRedundantPreviewTitle,
 	referencedPostToTweet,
+	stripTrailingMediaTco,
 } from "@/lib/tweet-presentation";
 import type { Tweet } from "@/lib/tweet-types";
 import { cn } from "@/lib/utils";
@@ -111,6 +113,7 @@ export const TweetCard = memo(function TweetCard({
 		enabled:
 			Boolean(tweet.referenced_id) ||
 			originalPresentation.links.length > 0 ||
+			hasRawTweetUrl(originalPresentation.text) ||
 			(!hasMainMedia && (truncated || tweet.text.length >= 600 || Boolean(fallbackArticle))),
 		targetRef: localCardRef,
 		onPreviewLoaded,
@@ -160,20 +163,27 @@ export const TweetCard = memo(function TweetCard({
 		return null;
 	}, [loadedPreview, fallbackArticle, tweet.url]);
 
-	const compactText = useMemo(() => compactPostText(presentation.text), [presentation.text]);
+	const displayBodySource = useMemo(
+		() =>
+			effectivePreview || resolvedQuotedTweet
+				? stripTrailingMediaTco(presentation.text)
+				: presentation.text,
+		[effectivePreview, resolvedQuotedTweet, presentation.text],
+	);
+	const compactText = useMemo(() => compactPostText(displayBodySource), [displayBodySource]);
 	const hideBodyText = Boolean(
 		(!actions.isTranslated &&
 			effectivePreview?.kind === "x_article" &&
-			isArticleBodyDuplicate(presentation.text, effectivePreview.title)) ||
+			isArticleBodyDuplicate(displayBodySource, effectivePreview.title)) ||
 		(!actions.isTranslated &&
 			loadedPreview?.post?.relation === "retweeted" &&
-			/^RT\s+@/i.test(presentation.text)),
+			/^RT\s+@/i.test(displayBodySource)),
 	);
 	const hidePreviewTitle = Boolean(
 		effectivePreview &&
 		effectivePreview.kind !== "x_article" &&
 		!hideBodyText &&
-		isRedundantPreviewTitle(presentation.text, effectivePreview.title),
+		isRedundantPreviewTitle(displayBodySource, effectivePreview.title),
 	);
 	const hasVisualBlock = hasMainMedia || Boolean(effectivePreview?.imageUrl);
 	const bodyClampLines = hasVisualBlock ? POST_TEXT_CLAMP_LINES : PURE_TEXT_CLAMP_LINES;

@@ -59,7 +59,7 @@ test("Demo SQL preserves rich content, relationships and the signed fixture iden
 		["watchlist_members", 108],
 		["groups", 13],
 		["group_members", 106],
-		["items", 244],
+		["items", 245],
 		["ingest_logs", 59],
 		["channels", 15],
 		["tags", 45],

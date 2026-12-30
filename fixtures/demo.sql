@@ -1256,3 +1256,38 @@ Finally, keep metadata honest and quiet: author identity, verified badge, publis
  '高密度信息工具进入长文后应切换为低噪全屏排版，用行宽与字体控件兼顾沉浸阅读和宽图浏览。',
  NULL
 );
+
+INSERT INTO items (id,user_id,watchlist_id,source_type,external_id,member_id,author_username,title,text,created_at_ms,ingested_at_ms,payload_json,ai_status,ai_status_updated_at_ms,preview_json)
+VALUES (
+ 990306,'xray-demo-user',1,'x.com','demo-reader-linkcard-6',1,'demo_builder',NULL,
+ 'Fake IT support hackers moved 44 GB of data to the cloud in 80 minutes
+https://t.co/2h3bTmKq5k
+https://t.co/2h3bTmKq5k',
+ unixepoch('2026-09-27T04:00:00.000Z')*1000,unixepoch('2026-09-27T04:00:00.000Z')*1000,
+ json_object(
+  'source_type','x.com','external_id','demo-reader-linkcard-6','created_at','2026-09-27T04:00:00.000Z',
+  'author',json_object('id','u-demo-builder','username','demo_builder','display_name','Demo Builder','avatar_url','https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80'),
+  'body',json_object(
+   'kind','x.post',
+   'tweet',json_object(
+    'id','demo-reader-linkcard-6','author_id','u-demo-builder','created_at','2026-09-27T04:00:00.000Z','lang','en',
+    'text','Fake IT support hackers moved 44 GB of data to the cloud in 80 minutes
+https://t.co/2h3bTmKq5k
+https://t.co/2h3bTmKq5k',
+    'public_metrics',json_object('like_count',68,'retweet_count',20,'reply_count',23,'quote_count',4,'impression_count',9303,'bookmark_count',6)
+   ),
+   'includes',json_object(
+    'users',json_array(json_object('id','u-demo-builder','username','demo_builder','name','Demo Builder','verified',json('true'),'profile_image_url','https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80'))
+   )
+  )
+ ),
+ 'not_requested',unixepoch('2026-09-27T04:00:00.000Z')*1000,
+ json_object(
+  'kind','link',
+  'url','https://developers.cloudflare.com/workers/',
+  'title','Fake IT support hackers moved 44 GB of data to the cloud in 80 minutes',
+  'description',NULL,
+  'imageUrl','https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80',
+  'siteName','bleepingcomputer.com'
+ )
+);

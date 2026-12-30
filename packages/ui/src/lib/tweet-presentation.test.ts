@@ -3,9 +3,11 @@ import { describe, expect, test } from "bun:test";
 import {
 	compactPostText,
 	decodeTweetEntities,
+	dedupeConsecutiveUrls,
 	extractFallbackArticle,
 	extractXStatusId,
 	getTweetPresentation,
+	hasRawTweetUrl,
 	isArticleBodyDuplicate,
 	isRedundantPreviewTitle,
 	normalizeDetailText,
@@ -254,6 +256,21 @@ describe("tweet-presentation", () => {
 			is_quote: true,
 		});
 		expect(unresolvedQuote.text).toBe("I would go even further.");
+
+		// Duplicate consecutive t.co URLs collapse to a single URL and still trigger preview resolution
+		const dupTco = getTweetPresentation({
+			id: "202",
+			text: "Fake IT support hackers moved 44 GB of data to the cloud in 80 minutes\nhttps://t.co/2h3bTmKq5k\nhttps://t.co/2h3bTmKq5k",
+		});
+		expect(dupTco.text).toBe(
+			"Fake IT support hackers moved 44 GB of data to the cloud in 80 minutes\nhttps://t.co/2h3bTmKq5k",
+		);
+		expect(hasRawTweetUrl(dupTco.text)).toBe(true);
+		expect(stripTrailingMediaTco(dupTco.text)).toBe(
+			"Fake IT support hackers moved 44 GB of data to the cloud in 80 minutes",
+		);
+		expect(dedupeConsecutiveUrls("No links here")).toBe("No links here");
+		expect(hasRawTweetUrl("Plain text only")).toBe(false);
 
 		const mapped = referencedPostToTweet({
 			id: "2137911523716825435",

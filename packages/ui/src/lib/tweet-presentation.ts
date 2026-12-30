@@ -18,6 +18,8 @@ export type TextToken =
 
 const TRAILING_TCO_RE = /(?:\s+https?:\/\/t\.co\/[\w-]+)+$/u;
 const SINGLE_TCO_RE = /^https?:\/\/t\.co\/[\w-]+$/u;
+const ANY_HTTP_URL_RE = /https?:\/\/[^\s<>"')\]]+/u;
+const CONSECUTIVE_DUP_URL_RE = /(https?:\/\/[^\s<>"')\]]+)(?:\s+\1)+/gu;
 const X_STATUS_PATH_RE = /^\/([A-Za-z0-9_]{1,15}|i\/web)\/status\/(\d{1,30})\/?$/i;
 const X_MEDIA_PATH_RE = /\/(?:photo|video)\/\d+\/?$/i;
 const RICH_TOKEN_RE =
@@ -107,6 +109,14 @@ export function extractFallbackArticle(
 
 export function stripTrailingMediaTco(text: string): string {
 	return text.replace(TRAILING_TCO_RE, "").trimEnd();
+}
+
+export function hasRawTweetUrl(text: string): boolean {
+	return ANY_HTTP_URL_RE.test(text);
+}
+
+export function dedupeConsecutiveUrls(text: string): string {
+	return text.replace(CONSECUTIVE_DUP_URL_RE, "$1");
 }
 
 function isSelfMediaOrQuoteUrl(
@@ -211,7 +221,7 @@ export function getTweetPresentation(
 		}
 	}
 
-	let text = decodeTweetEntities(tweet.text).trim();
+	let text = dedupeConsecutiveUrls(decodeTweetEntities(tweet.text).trim());
 
 	// Strip trailing t.co / entity URLs already represented by media, quote, or link cards.
 	let changed = true;

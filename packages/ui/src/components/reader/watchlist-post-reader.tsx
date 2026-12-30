@@ -53,9 +53,11 @@ import { animateTextReveal } from "@/lib/motion";
 import {
 	extractFallbackArticle,
 	getTweetPresentation,
+	hasRawTweetUrl,
 	isRedundantPreviewTitle,
 	normalizeDetailText,
 	referencedPostToTweet,
+	stripTrailingMediaTco,
 } from "@/lib/tweet-presentation";
 import { cn, formatLocalDateTime } from "@/lib/utils";
 import { resolveIcon } from "@/lib/watchlist-icons";
@@ -224,6 +226,7 @@ export function WatchlistPostReader({
 			(tweet
 				? Boolean(tweet.referenced_id) ||
 					(originalTweetPresentation?.links.length ?? 0) > 0 ||
+					hasRawTweetUrl(originalTweetPresentation?.text ?? "") ||
 					(!hasMainMedia && (truncated || tweet.text.length >= 600 || Boolean(fallbackArticle)))
 				: Boolean(customMeta?.url?.startsWith("https://"))),
 		),
@@ -376,7 +379,11 @@ export function WatchlistPostReader({
 
 	const detailText =
 		displayTweet && tweetPresentation
-			? normalizeDetailText(tweetPresentation.text)
+			? normalizeDetailText(
+					effectivePreview || resolvedQuotedTweet
+						? stripTrailingMediaTco(tweetPresentation.text)
+						: tweetPresentation.text,
+				)
 			: normalizeDetailText(displayCustomBody);
 
 	const showRichPreview = Boolean(effectivePreview && hasRichPreview(effectivePreview));

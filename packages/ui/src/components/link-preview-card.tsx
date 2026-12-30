@@ -143,7 +143,16 @@ export function LinkPreviewCard({
 					/>
 				</div>
 			)}
-			<div className={cn("relative", isDetail ? "space-y-2 p-4" : "space-y-1.5 p-3")}>
+			<div
+				className={cn(
+					"relative",
+					isDetail
+						? "space-y-2 p-4"
+						: showImage && hideTitle && !description
+							? "px-3 py-2"
+							: "space-y-1.5 p-3",
+				)}
+			>
 				{isXArticle && !showImage && (
 					<XLogo
 						className={cn(

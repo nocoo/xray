@@ -167,6 +167,8 @@ export function extractMissingReferencedTweet(
 	return null;
 }
 
+const TEXT_URL_RE = /https?:\/\/[^\s<>"')\]]+/gu;
+
 export function extractItemPrimaryUrl(item: ItemDto): string | null {
 	if (item.sourceType === "custom") {
 		const payload = item.payload as { body?: { url?: unknown } } | null;
@@ -178,6 +180,13 @@ export function extractItemPrimaryUrl(item: ItemDto): string | null {
 		if ((host === "x.com" || host === "twitter.com") && X_MEDIA_PATH_RE.test(parsed.pathname)) {
 			continue;
 		}
+		return parsed.href;
+	}
+	for (const match of item.text.matchAll(TEXT_URL_RE)) {
+		const parsed = publicPreviewUrl(match[0]);
+		if (!parsed) continue;
+		const host = normalizedHost(parsed.hostname);
+		if (isXHost(host)) continue;
 		return parsed.href;
 	}
 	return null;
@@ -424,16 +433,21 @@ export async function resolveItemPreview(
 	}
 
 	// Fall back to / enrich with the shared public HTML OpenGraph preview fetcher for external URLs.
-	const externalUrl = primaryUrl && !isXHost(new URL(primaryUrl).hostname) ? primaryUrl : null;
+	const candidateUrl =
+		primaryUrl && !isXHost(new URL(primaryUrl).hostname)
+			? primaryUrl
+			: fxPreview?.url && URL.canParse(fxPreview.url) && !isXHost(new URL(fxPreview.url).hostname)
+				? fxPreview.url
+				: null;
 	const needsHtmlFallback =
-		Boolean(externalUrl) && (!fxPreview || !fxPreview.title || !fxPreview.imageUrl);
+		Boolean(candidateUrl) && (!fxPreview || !fxPreview.title || !fxPreview.imageUrl);
 
-	if (externalUrl && needsHtmlFallback) {
-		const lp = await fetchLinkPreview(externalUrl, env);
+	if (candidateUrl && needsHtmlFallback) {
+		const lp = await fetchLinkPreview(candidateUrl, env);
 		if (fxPreview) {
 			return {
 				kind: "link",
-				url: externalUrl,
+				url: candidateUrl,
 				title: fxPreview.title ?? lp.title,
 				description: fxPreview.description ?? lp.description,
 				imageUrl: fxPreview.imageUrl ?? lp.imageUrl,
