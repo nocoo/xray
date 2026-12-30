@@ -73,20 +73,31 @@ describe("translator/pending-store", () => {
 		});
 
 		// Save child before parent to verify sort by seq (independent of storage enumeration order)
-		const recB = makeRecord("mut-b", 2, { parentMutationId: "mut-a" });
+		const recB = makeRecord("mut-b", 2, {
+			parentMutationId: "mut-a",
+			supersedesMutationIds: ["mut-old", "mut-old", "mut-b"],
+		});
 		const recA = makeRecord("mut-a", 1, { parentMutationId: null });
 		expect(storeA.save(recB)).toBe(true);
 		expect(storeA.save(recA)).toBe(true);
 
-		expect(storeA.loadAll().map((r) => [r.mutationId, r.parentMutationId, r.seq])).toEqual([
+		const loadedA = storeA.loadAll();
+		expect(loadedA.map((r) => [r.mutationId, r.parentMutationId, r.seq])).toEqual([
 			["mut-a", null, 1],
 			["mut-b", "mut-a", 2],
 		]);
+		expect(loadedA[1]?.supersedesMutationIds).toEqual(["mut-old"]);
+		// Malformed supersedesMutationIds is pruned cleanly
+		storage.setItem(
+			`${storeA.scopePrefix}bad-sup`,
+			JSON.stringify({ ...makeRecord("bad-sup", 9), supersedesMutationIds: [123] }),
+		);
+		expect(storeA.loadAll().map((r) => r.mutationId)).toEqual(["mut-a", "mut-b"]);
 		// After Demo DB reset (ownerId changed), stale records from owner-1 are invisible
 		expect(storeAfterReset.loadAll()).toEqual([]);
 
 		// Removing mut-a preserves mut-b (exact mutationId deletion)
-		storeA.remove("mut-a");
+		expect(storeA.remove("mut-a")).toBe(true);
 		expect(storeA.loadAll().map((r) => r.mutationId)).toEqual(["mut-b"]);
 
 		// Corrupt & expired records are pruned cleanly

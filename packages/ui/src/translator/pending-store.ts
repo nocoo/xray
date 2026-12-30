@@ -21,7 +21,7 @@ function listMatchingKeys(storage: StorageLike, scopePrefix: string): string[] {
 export type PendingStore = {
 	readonly scopePrefix: string;
 	save: (entry: PersistedMutationRecord) => boolean;
-	remove: (mutationId: string) => void;
+	remove: (mutationId: string) => boolean;
 	loadAll: () => PersistedMutationRecord[];
 	clearScope: () => void;
 };
@@ -39,12 +39,14 @@ export function createPendingStore(opts: {
 	const scopePrefix = `${PENDING_STORE_PREFIX}${encodeURIComponent(dbScope)}:${encodeURIComponent(userId)}:${watchlistId}:`;
 	const keyFor = (mutationId: string) => `${scopePrefix}${encodeURIComponent(mutationId)}`;
 
-	function removeKeySafe(key: string) {
-		if (!storage) return;
+	function removeKeySafe(key: string): boolean {
+		if (!storage) return false;
 		try {
 			storage.removeItem(key);
+			return true;
 		} catch (e) {
 			onStorageError?.(e instanceof Error ? e.message : "Failed to remove pending translation");
+			return false;
 		}
 	}
 
@@ -87,9 +89,24 @@ export function createPendingStore(opts: {
 					removeKeySafe(key);
 					continue;
 				}
+				let supersedesMutationIds: string[] | undefined;
+				if (parsed.supersedesMutationIds !== undefined) {
+					if (
+						!Array.isArray(parsed.supersedesMutationIds) ||
+						!parsed.supersedesMutationIds.every((id) => typeof id === "string" && id.length > 0)
+					) {
+						removeKeySafe(key);
+						continue;
+					}
+					const deduped = [
+						...new Set(parsed.supersedesMutationIds.filter((id) => id !== parsed.mutationId)),
+					];
+					if (deduped.length > 0) supersedesMutationIds = deduped;
+				}
 				valid.push({
 					mutationId: parsed.mutationId,
 					parentMutationId: parsed.parentMutationId ?? null,
+					...(supersedesMutationIds ? { supersedesMutationIds } : {}),
 					seq: parsed.seq,
 					createdAtMs: parsed.createdAtMs,
 					record: norm.value,
@@ -129,8 +146,8 @@ export function createPendingStore(opts: {
 		}
 	}
 
-	function remove(mutationId: string): void {
-		removeKeySafe(keyFor(mutationId));
+	function remove(mutationId: string): boolean {
+		return removeKeySafe(keyFor(mutationId));
 	}
 
 	function clearScope(): void {

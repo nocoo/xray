@@ -1762,5 +1762,105 @@ describe("translator/batch-flusher", () => {
 			["sib-c-new", 1],
 		]);
 		expect(siblingStorage.map.size).toBe(0);
+
+		// Root replacement crash window: persist unsent root B -> replace B with root C ->
+		// persist C (with supersedesMutationIds: ["old-b"]) -> crash BEFORE deleting B ->
+		// reload submits ONLY C (server translatedText === "new", WAL empty)!
+		const crashBacking = makeMemoryStorage();
+		let blockRemoveOldB = false;
+		const crashStorage: StorageLike = {
+			get length() {
+				return crashBacking.length;
+			},
+			key: (i) => crashBacking.key(i),
+			getItem: (k) => crashBacking.getItem(k),
+			setItem: (k, v) => crashBacking.setItem(k, v),
+			removeItem: (k) => {
+				if (blockRemoveOldB && k.endsWith("old-b")) return; // simulate crash before old key deletion
+				crashBacking.removeItem(k);
+			},
+		};
+		const blocker = deferred<{
+			updated: Array<{ id: number; translationVersion: number }>;
+			rejectedIds: number[];
+		}>();
+		const fCrash = createTranslationFlusher({
+			storage: crashStorage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 603,
+			debounceMs: 60_000,
+			now: () => clock,
+			putBatch: async () => blocker.promise,
+		});
+		// Item 99 occupies normal transport so item 1's root B stays unsent in WAL on flushKeepalive
+		fCrash.enqueue(rec(99, "busy-99"));
+		void fCrash.flush();
+		await Promise.resolve();
+
+		clock = baseNow + 3_000;
+		fCrash.enqueue(
+			rec(1, "old-b", { mode: "force", baseTranslationVersion: 0, translatedText: "old" }),
+		);
+		fCrash.flushKeepalive();
+
+		blockRemoveOldB = true;
+		clock = baseNow + 4_000;
+		fCrash.enqueue(
+			rec(1, "new-c", { mode: "force", baseTranslationVersion: 0, translatedText: "new" }),
+		);
+		// Simulate crash before removeItem("old-b") runs: both old-b and new-c exist in WAL!
+		blockRemoveOldB = false;
+		const walSnapshot = createPendingStore({
+			storage: crashBacking,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 603,
+			now: () => clock,
+		})
+			.loadAll()
+			.filter((r) => r.record.id === 1);
+		expect(walSnapshot.map((r) => [r.mutationId, r.supersedesMutationIds ?? []])).toEqual([
+			["old-b", []],
+			["new-c", ["old-b"]],
+		]);
+
+		// Reload against v0 CAS server -> ONLY new-c is submitted and wins with translatedText="new"!
+		const crashSrv = { version: 0, lastMutationId: "", translatedText: "" };
+		const crashSent: string[] = [];
+		const fCrashReload = createTranslationFlusher({
+			storage: crashBacking,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 603,
+			debounceMs: 5,
+			now: () => clock,
+			putBatch: async (items) => {
+				const updated: Array<{ id: number; translationVersion: number }> = [];
+				const rejectedIds: number[] = [];
+				for (const it of items) {
+					if (it.id !== 1) {
+						updated.push({ id: it.id, translationVersion: 1 });
+						continue;
+					}
+					crashSent.push(it.mutationId);
+					if (crashSrv.version === it.baseTranslationVersion) {
+						crashSrv.version += 1;
+						crashSrv.lastMutationId = it.mutationId;
+						crashSrv.translatedText = it.mode === "quote_only" ? "" : (it.translatedText ?? "");
+						updated.push({ id: it.id, translationVersion: crashSrv.version });
+					} else {
+						rejectedIds.push(it.id);
+					}
+				}
+				return { updated, rejectedIds };
+			},
+		});
+		expect(fCrashReload.recoverPendingOnce()).toBe(2); // busy-99 + new-c (old-b excluded!)
+		const crashRes = await fCrashReload.flush();
+		expect(crashSent).toEqual(["new-c"]);
+		expect(crashSrv).toEqual({ version: 1, lastMutationId: "new-c", translatedText: "new" });
+		expect(crashRes.rejectedIds).toEqual([]);
+		expect(crashBacking.map.size).toBe(0);
 	});
 });

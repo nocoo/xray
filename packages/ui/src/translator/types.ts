@@ -65,6 +65,7 @@ export type PutTranslationsFn = (
 export type PersistedMutationRecord = {
 	mutationId: string;
 	parentMutationId: string | null;
+	supersedesMutationIds?: string[];
 	seq: number;
 	createdAtMs: number;
 	record: NormalizedTranslationWriteItem;

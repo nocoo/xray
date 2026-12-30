@@ -84,7 +84,8 @@ function isRetryableStatus(status: number): boolean {
 type MutationEntry = {
 	mutationId: string;
 	parentMutationId: string | null;
-	staleWalIds?: Set<string>;
+	supersededWalIds?: Set<string>;
+	deferredParentWalIds?: Set<string>;
 	fromRecovery: boolean;
 	seq: number;
 	createdAtMs: number;
@@ -103,9 +104,11 @@ type ItemLane = {
 };
 
 function toPersisted(e: MutationEntry): PersistedMutationRecord {
+	const supersedesMutationIds = e.supersededWalIds?.size ? [...e.supersededWalIds] : undefined;
 	return {
 		mutationId: e.mutationId,
 		parentMutationId: e.parentMutationId,
+		...(supersedesMutationIds ? { supersedesMutationIds } : {}),
 		seq: e.seq,
 		createdAtMs: e.createdAtMs,
 		record: e.record,
@@ -286,23 +289,40 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		};
 	}
 
-	function addStaleWalId(entry: MutationEntry, walId: string) {
+	function addSupersededWalId(entry: MutationEntry, walId: string) {
 		if (!walId || walId === entry.mutationId) return;
-		entry.staleWalIds ??= new Set();
-		entry.staleWalIds.add(walId);
+		entry.supersededWalIds ??= new Set();
+		entry.supersededWalIds.add(walId);
 	}
 
-	function copyStaleWalIds(target: MutationEntry, from?: Set<string>) {
+	function copySupersededWalIds(target: MutationEntry, from?: Set<string>) {
 		if (!from?.size) return;
-		for (const id of from) addStaleWalId(target, id);
+		for (const id of from) addSupersededWalId(target, id);
+	}
+
+	function addDeferredParentWalId(entry: MutationEntry, walId: string) {
+		if (!walId || walId === entry.mutationId) return;
+		entry.deferredParentWalIds ??= new Set();
+		entry.deferredParentWalIds.add(walId);
+	}
+
+	function copyDeferredParentWalIds(target: MutationEntry, from?: Set<string>) {
+		if (!from?.size) return;
+		for (const id of from) addDeferredParentWalId(target, id);
+	}
+
+	function cleanupWalSet(ids?: Set<string>) {
+		if (!ids?.size) return;
+		for (const id of [...ids]) {
+			if (!pendingStore || pendingStore.remove(id)) {
+				ids.delete(id);
+			}
+		}
 	}
 
 	function cleanupStaleWalIds(entry: MutationEntry) {
-		if (!entry.staleWalIds?.size) return;
-		for (const id of entry.staleWalIds) {
-			pendingStore?.remove(id);
-		}
-		entry.staleWalIds.clear();
+		cleanupWalSet(entry.supersededWalIds);
+		cleanupWalSet(entry.deferredParentWalIds);
 	}
 
 	function saveEntry(entry: MutationEntry): boolean {
@@ -478,7 +498,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 				const saved = saveEntry(nextHead);
 				if (!saved && sameContent) {
 					retainParentWal = true;
-					addStaleWalId(nextHead, active.mutationId);
+					addDeferredParentWalId(nextHead, active.mutationId);
 				}
 			}
 			lane.pending[0] = nextHead;
@@ -523,8 +543,9 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		) {
 			keepaliveDispatchedIds.delete(parent.mutationId);
 			const nextHead: MutationEntry = { ...head, parentMutationId: null };
-			copyStaleWalIds(nextHead, parent.staleWalIds);
-			addStaleWalId(nextHead, parent.mutationId);
+			copyDeferredParentWalIds(nextHead, parent.deferredParentWalIds);
+			copyDeferredParentWalIds(nextHead, parent.supersededWalIds);
+			addDeferredParentWalId(nextHead, parent.mutationId);
 			if (nextHead.persisted) saveEntry(nextHead);
 			lane.pending[0] = nextHead;
 			cleanupLane(itemId);
@@ -836,7 +857,8 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 			// Merge quote supplement into unsent full body write so body is never lost.
 			const prevId = lastPending.mutationId;
 			const wasPersisted = lastPending.persisted;
-			const prevStale = lastPending.staleWalIds;
+			const prevSuperseded = lastPending.supersededWalIds;
+			const prevDeferred = lastPending.deferredParentWalIds;
 			finalMutationId = createMutationId();
 			const merged: MutationEntry = {
 				...lastPending,
@@ -846,16 +868,18 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 				paused: false,
 				attempts: 0,
 				nextEligibleAtMs: currentMs,
-				staleWalIds: undefined,
+				supersededWalIds: undefined,
+				deferredParentWalIds: undefined,
 				record: {
 					...lastPending.record,
 					mutationId: finalMutationId,
 					quotedTranslatedText: workingRecord.quotedTranslatedText,
 				},
 			};
-			copyStaleWalIds(merged, prevStale);
+			copySupersededWalIds(merged, prevSuperseded);
+			copyDeferredParentWalIds(merged, prevDeferred);
 			if (wasPersisted) {
-				addStaleWalId(merged, prevId);
+				addSupersededWalId(merged, prevId);
 				saveEntry(merged);
 			}
 			lane.pending[lastIdx] = merged;
@@ -870,12 +894,14 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 				predecessor.record.contentVersion === workingRecord.contentVersion
 					? lastPending.parentMutationId
 					: null;
-			const prevStale = lastPending.staleWalIds;
+			const prevSuperseded = lastPending.supersededWalIds;
+			const prevDeferred = lastPending.deferredParentWalIds;
 			const wasPersisted = lastPending.persisted;
 			const replaced = createEntry(workingRecord, inheritedParent, currentMs, wasPersisted);
-			copyStaleWalIds(replaced, prevStale);
+			copySupersededWalIds(replaced, prevSuperseded);
+			copyDeferredParentWalIds(replaced, prevDeferred);
 			if (wasPersisted) {
-				addStaleWalId(replaced, prevId);
+				addSupersededWalId(replaced, prevId);
 				saveEntry(replaced);
 			}
 			lane.pending[lastIdx] = replaced;
@@ -915,13 +941,23 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		for (const [id, list] of byItem.entries()) {
 			if (list.length === 0) continue;
 
-			// Build explicit causal chains per item while keeping ALL independent roots intact
-			// (e.g. concurrent tabs sharing localStorage with independent local seqCounters).
-			// Only an earlier sibling sharing the exact same parentMutationId is superseded.
-			const byId = new Map(list.map((r) => [r.mutationId, r]));
+			// 1. Exclude mutations explicitly superseded by a newer persisted replacement/merge
+			//    (guards the crash window between setItem(replacement) and removeItem(replaced)).
+			const supersededIds = new Set<string>();
+			for (const rec of list) {
+				if (!rec.supersedesMutationIds) continue;
+				for (const oldId of rec.supersedesMutationIds) {
+					if (oldId !== rec.mutationId) supersededIds.add(oldId);
+				}
+			}
+			const activeList = list.filter((r) => !supersededIds.has(r.mutationId));
+
+			// 2. Build explicit causal chains while preserving ALL independent roots intact
+			//    (e.g. concurrent tabs sharing localStorage with independent local seqCounters).
+			const byId = new Map(activeList.map((r) => [r.mutationId, r]));
 			const childByParent = new Map<string, PersistedMutationRecord>();
 			const roots: PersistedMutationRecord[] = [];
-			for (const rec of list) {
+			for (const rec of activeList) {
 				if (rec.parentMutationId !== null && byId.has(rec.parentMutationId)) {
 					const existing = childByParent.get(rec.parentMutationId);
 					if (
@@ -955,19 +991,28 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 				}
 			}
 
+			const failedStaleRemovals = new Set<string>();
 			for (const stale of list) {
-				if (!visited.has(stale.mutationId)) pendingStore.remove(stale.mutationId);
+				if (!visited.has(stale.mutationId) && !pendingStore.remove(stale.mutationId)) {
+					failedStaleRemovals.add(stale.mutationId);
+				}
 			}
 
 			const entries = ordered.map((rec, idx) => {
 				const prev = idx > 0 ? ordered[idx - 1] : undefined;
 				const parentId =
 					prev && rec.parentMutationId === prev.mutationId ? rec.parentMutationId : null;
-				return createEntry(rec.record, parentId, currentMs, true, {
+				const entry = createEntry(rec.record, parentId, currentMs, true, {
 					seq: rec.seq,
 					createdAtMs: rec.createdAtMs,
 					fromRecovery: true,
 				});
+				if (failedStaleRemovals.size > 0 && rec.supersedesMutationIds) {
+					for (const oldId of rec.supersedesMutationIds) {
+						if (failedStaleRemovals.has(oldId)) addSupersededWalId(entry, oldId);
+					}
+				}
+				return entry;
 			});
 			const [first, ...rest] = entries;
 			if (first) {
