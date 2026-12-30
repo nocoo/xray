@@ -53,13 +53,13 @@ function toGroupMemberDto(row: GroupMemberRow): GroupMemberDto {
 	};
 }
 
+const GROUP_SELECT = `SELECT g.*,
+  (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id) AS member_count
+ FROM groups g WHERE g.user_id = ?`;
+
 export async function listGroups(db: D1Database, userId: string): Promise<GroupDto[]> {
 	const { results } = await db
-		.prepare(
-			`SELECT g.*,
-        (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id) AS member_count
-       FROM groups g WHERE g.user_id = ? ORDER BY g.id ASC`,
-		)
+		.prepare(`${GROUP_SELECT} ORDER BY g.id ASC`)
 		.bind(userId)
 		.all<GroupRow>();
 	return (results ?? []).map(toGroupDto);
@@ -71,11 +71,7 @@ export async function getGroup(
 	id: number,
 ): Promise<GroupDto | null> {
 	const row = await db
-		.prepare(
-			`SELECT g.*,
-        (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id) AS member_count
-       FROM groups g WHERE g.user_id = ? AND g.id = ? LIMIT 1`,
-		)
+		.prepare(`${GROUP_SELECT} AND g.id = ? LIMIT 1`)
 		.bind(userId, id)
 		.first<GroupRow>();
 	return row ? toGroupDto(row) : null;
@@ -86,10 +82,10 @@ export async function createGroup(
 	userId: string,
 	input: { name: string; description?: string | null; icon?: string },
 ): Promise<GroupDto> {
-	const result = await db
+	const row = await db
 		.prepare(
 			`INSERT INTO groups (user_id, name, description, icon, created_at_ms)
-       VALUES (?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?) RETURNING *`,
 		)
 		.bind(
 			userId,
@@ -98,10 +94,9 @@ export async function createGroup(
 			(input.icon?.trim() || "users").slice(0, 64),
 			Date.now(),
 		)
-		.run();
-	const g = await getGroup(db, userId, Number(result.meta.last_row_id));
-	if (!g) throw new Error("failed to load group");
-	return g;
+		.first<GroupRow>();
+	if (!row) throw new Error("failed to load group");
+	return toGroupDto(row);
 }
 
 export async function updateGroup(
@@ -110,19 +105,30 @@ export async function updateGroup(
 	id: number,
 	input: { name?: string; description?: string | null; icon?: string },
 ): Promise<GroupDto | null> {
-	const existing = await getGroup(db, userId, id);
-	if (!existing) return null;
-	await db
-		.prepare(`UPDATE groups SET name = ?, description = ?, icon = ? WHERE user_id = ? AND id = ?`)
-		.bind(
-			input.name !== undefined ? input.name.trim() : existing.name,
-			input.description !== undefined ? input.description?.trim() || null : existing.description,
-			input.icon !== undefined ? input.icon.trim().slice(0, 64) || "users" : existing.icon,
-			userId,
-			id,
-		)
-		.run();
-	return getGroup(db, userId, id);
+	const sets: string[] = [];
+	const params: unknown[] = [];
+	if (input.name !== undefined) {
+		sets.push("name = ?");
+		params.push(input.name.trim());
+	}
+	if (input.description !== undefined) {
+		sets.push("description = ?");
+		params.push(input.description?.trim() || null);
+	}
+	if (input.icon !== undefined) {
+		sets.push("icon = ?");
+		params.push(input.icon.trim().slice(0, 64) || "users");
+	}
+	if (sets.length === 0) return getGroup(db, userId, id);
+
+	const [, selected] = await db.batch<GroupRow>([
+		db
+			.prepare(`UPDATE groups SET ${sets.join(", ")} WHERE user_id = ? AND id = ?`)
+			.bind(...params, userId, id),
+		db.prepare(`${GROUP_SELECT} AND g.id = ? LIMIT 1`).bind(userId, id),
+	]);
+	const row = selected?.results?.[0];
+	return row ? toGroupDto(row) : null;
 }
 
 export async function deleteGroup(db: D1Database, userId: string, id: number): Promise<boolean> {
@@ -158,11 +164,11 @@ export async function addGroupMember(
 ): Promise<GroupMemberDto> {
 	const handle = normalizeHandle(input.handle);
 	if (!handle) throw new Error("handle required");
-	const result = await db
+	const row = await db
 		.prepare(
 			`INSERT INTO group_members
        (user_id, group_id, source_type, external_author_id, handle, display_name, added_at_ms)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`,
 		)
 		.bind(
 			userId,
@@ -173,10 +179,6 @@ export async function addGroupMember(
 			input.displayName?.trim() || null,
 			Date.now(),
 		)
-		.run();
-	const row = await db
-		.prepare(`SELECT * FROM group_members WHERE id = ? AND user_id = ? LIMIT 1`)
-		.bind(Number(result.meta.last_row_id), userId)
 		.first<GroupMemberRow>();
 	if (!row) throw new Error("failed to load group member");
 	return toGroupMemberDto(row);
@@ -282,60 +284,57 @@ export async function copyGroupMembersToWatchlist(
 	watchlistId: number,
 	opts?: { memberIds?: number[] },
 ): Promise<CopyToWatchlistResult> {
-	const g = await getGroup(db, userId, groupId);
-	if (!g) throw new GroupNotFoundError();
-	const wl = await db
-		.prepare(`SELECT id FROM watchlists WHERE user_id = ? AND id = ? LIMIT 1`)
-		.bind(userId, watchlistId)
-		.first<{ id: number }>();
-	if (!wl) throw new WatchlistNotFoundError();
+	const [gRes, wlRes] = await db.batch<{ id: number }>([
+		db.prepare(`SELECT id FROM groups WHERE user_id = ? AND id = ? LIMIT 1`).bind(userId, groupId),
+		db
+			.prepare(`SELECT id FROM watchlists WHERE user_id = ? AND id = ? LIMIT 1`)
+			.bind(userId, watchlistId),
+	]);
+	if (!gRes?.results?.[0]) throw new GroupNotFoundError();
+	if (!wlRes?.results?.[0]) throw new WatchlistNotFoundError();
 
-	const now = Date.now();
-	if (opts?.memberIds === undefined) {
-		const before = await db
-			.prepare(`SELECT COUNT(*) AS c FROM group_members WHERE user_id = ? AND group_id = ?`)
-			.bind(userId, groupId)
-			.first<{ c: number }>();
-		const total = Number(before?.c ?? 0);
-		if (total > GROUP_COPY_MAX) {
-			throw new GroupCopyLimitError(`group has ${total} members; copy max is ${GROUP_COPY_MAX}`);
-		}
-		if (total === 0) return { added: 0, skipped: 0, total: 0 };
-		const result = await db
-			.prepare(
-				`INSERT OR IGNORE INTO watchlist_members
-         (user_id, watchlist_id, source_type, external_author_id, handle, display_name, note, added_at_ms)
-         SELECT user_id, ?, source_type, external_author_id, handle, display_name, NULL, ?
-         FROM group_members
-         WHERE user_id = ? AND group_id = ?`,
-			)
-			.bind(watchlistId, now, userId, groupId)
-			.run();
-		const added = result.meta?.changes ?? 0;
-		return { added, skipped: total - added, total };
-	}
+	const selected = opts?.memberIds !== undefined;
+	if (selected && opts.memberIds?.length === 0) return { added: 0, skipped: 0, total: 0 };
 
 	const { results } = await db
 		.prepare(
 			`SELECT id, source_type, external_author_id, handle, display_name FROM group_members
-       WHERE user_id = ? AND group_id = ? AND id IN (SELECT value FROM json_each(?))`,
+       WHERE user_id = ? AND group_id = ?${selected ? " AND id IN (SELECT value FROM json_each(?))" : ""}
+       LIMIT ?`,
 		)
-		.bind(userId, groupId, JSON.stringify(opts.memberIds))
+		.bind(
+			...(selected
+				? [userId, groupId, JSON.stringify(opts.memberIds), GROUP_COPY_MAX + 1]
+				: [userId, groupId, GROUP_COPY_MAX + 1]),
+		)
 		.all<GroupMemberRow>();
 	const members = results ?? [];
 	if (!members.length) return { added: 0, skipped: 0, total: 0 };
 	if (members.length > GROUP_COPY_MAX) {
-		throw new GroupCopyLimitError(`memberIds exceeds ${GROUP_COPY_MAX}`);
+		throw new GroupCopyLimitError(
+			selected
+				? `memberIds exceeds ${GROUP_COPY_MAX}`
+				: `group exceeds copy max of ${GROUP_COPY_MAX}`,
+		);
 	}
 
-	const validRows = members
-		.filter((m) => normalizeHandle(m.handle) && isSourceType(m.source_type))
-		.map((m) => ({
+	const validRows: Array<{
+		sourceType: SourceType;
+		externalAuthorId: string | null;
+		handle: string;
+		displayName: string | null;
+	}> = [];
+	for (const m of members) {
+		const handle = normalizeHandle(m.handle);
+		if (!handle || !isSourceType(m.source_type)) continue;
+		validRows.push({
 			sourceType: m.source_type,
 			externalAuthorId: m.external_author_id,
-			handle: normalizeHandle(m.handle),
+			handle,
 			displayName: m.display_name,
-		}));
+		});
+	}
+
 	let added = 0;
 	if (validRows.length) {
 		const res = await db
@@ -351,7 +350,7 @@ export async function copyGroupMembersToWatchlist(
            ?
          FROM json_each(?)`,
 			)
-			.bind(userId, watchlistId, now, JSON.stringify(validRows))
+			.bind(userId, watchlistId, Date.now(), JSON.stringify(validRows))
 			.run();
 		added = res.meta?.changes ?? 0;
 	}

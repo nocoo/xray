@@ -549,6 +549,30 @@ describe("channels repo", () => {
 		expect(nameOnly).toMatchObject({ name: "OnlyName", description: null });
 		const descOnly = await updateChannel(db, U1, a.id, { description: "OnlyDesc" });
 		expect(descOnly).toMatchObject({ name: "OnlyName", description: "OnlyDesc" });
+
+		// Update preserves computed tags, unread, key/article counts, and dates.
+		const tag = await createTag(db, U1, "Macro", "");
+		await replaceChannelTags(db, U1, a.id, [tag.id]);
+		const key = await createChannelKey(db, U1, a.id, "Bot", "aaaa1111", "hash-preserve");
+		await ingestChannelArticle(
+			db,
+			U1,
+			a.id,
+			{ keyId: key.id, label: key.label },
+			article({ externalId: "preserve-1", reportDate: "2026-09-25" }),
+		);
+		const preserved = await updateChannel(db, U1, a.id, { name: "Preserved" });
+		expect(preserved).toMatchObject({
+			name: "Preserved",
+			description: "OnlyDesc",
+			tags: [{ id: tag.id, name: "Macro" }],
+			articleCount: 1,
+			activeKeyCount: 1,
+			hasUnread: true,
+			latestReportDate: "2026-09-25",
+		});
+		expect(preserved?.lastReceivedAtMs).toBeGreaterThan(0);
+		expect(await updateChannel(db, U1, a.id, {})).toEqual(preserved);
 	});
 
 	test("defensive null handling on degraded D1 responses", async () => {

@@ -25,15 +25,14 @@ export function toWatchlistDto(row: WatchlistRow): WatchlistDto {
 	};
 }
 
+const WATCHLIST_SELECT = `SELECT w.*,
+  (SELECT COUNT(*) FROM watchlist_members m WHERE m.watchlist_id = w.id) AS member_count
+ FROM watchlists w
+ WHERE w.user_id = ?`;
+
 export async function listWatchlists(db: D1Database, userId: string): Promise<WatchlistDto[]> {
 	const { results } = await db
-		.prepare(
-			`SELECT w.*,
-        (SELECT COUNT(*) FROM watchlist_members m WHERE m.watchlist_id = w.id) AS member_count
-       FROM watchlists w
-       WHERE w.user_id = ?
-       ORDER BY w.id ASC`,
-		)
+		.prepare(`${WATCHLIST_SELECT} ORDER BY w.id ASC`)
 		.bind(userId)
 		.all<WatchlistRow>();
 	return (results ?? []).map(toWatchlistDto);
@@ -45,13 +44,7 @@ export async function getWatchlist(
 	id: number,
 ): Promise<WatchlistDto | null> {
 	const row = await db
-		.prepare(
-			`SELECT w.*,
-        (SELECT COUNT(*) FROM watchlist_members m WHERE m.watchlist_id = w.id) AS member_count
-       FROM watchlists w
-       WHERE w.user_id = ? AND w.id = ?
-       LIMIT 1`,
-		)
+		.prepare(`${WATCHLIST_SELECT} AND w.id = ? LIMIT 1`)
 		.bind(userId, id)
 		.first<WatchlistRow>();
 	return row ? toWatchlistDto(row) : null;
@@ -62,21 +55,22 @@ export async function createWatchlist(
 	userId: string,
 	input: { name: string; description?: string | null; icon?: string; translateEnabled?: boolean },
 ): Promise<WatchlistDto> {
-	const now = Date.now();
-	const name = input.name.trim();
-	const icon = (input.icon?.trim() || "eye").slice(0, 64);
-	const translate = input.translateEnabled === false ? 0 : 1;
-	const result = await db
+	const row = await db
 		.prepare(
 			`INSERT INTO watchlists (user_id, name, description, icon, translate_enabled, created_at_ms)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?) RETURNING *`,
 		)
-		.bind(userId, name, input.description?.trim() || null, icon, translate, now)
-		.run();
-	const id = Number(result.meta.last_row_id);
-	const created = await getWatchlist(db, userId, id);
-	if (!created) throw new Error("failed to load created watchlist");
-	return created;
+		.bind(
+			userId,
+			input.name.trim(),
+			input.description?.trim() || null,
+			(input.icon?.trim() || "eye").slice(0, 64),
+			input.translateEnabled === false ? 0 : 1,
+			Date.now(),
+		)
+		.first<WatchlistRow>();
+	if (!row) throw new Error("failed to load created watchlist");
+	return toWatchlistDto(row);
 }
 
 export async function updateWatchlist(
@@ -90,29 +84,34 @@ export async function updateWatchlist(
 		translateEnabled?: boolean;
 	},
 ): Promise<WatchlistDto | null> {
-	const existing = await getWatchlist(db, userId, id);
-	if (!existing) return null;
-	const name = input.name !== undefined ? input.name.trim() : existing.name;
-	const description =
-		input.description !== undefined ? input.description?.trim() || null : existing.description;
-	const icon = input.icon !== undefined ? input.icon.trim().slice(0, 64) || "eye" : existing.icon;
-	const translate =
-		input.translateEnabled !== undefined
-			? input.translateEnabled
-				? 1
-				: 0
-			: existing.translateEnabled
-				? 1
-				: 0;
-	await db
-		.prepare(
-			`UPDATE watchlists
-       SET name = ?, description = ?, icon = ?, translate_enabled = ?
-       WHERE user_id = ? AND id = ?`,
-		)
-		.bind(name, description, icon, translate, userId, id)
-		.run();
-	return getWatchlist(db, userId, id);
+	const sets: string[] = [];
+	const params: unknown[] = [];
+	if (input.name !== undefined) {
+		sets.push("name = ?");
+		params.push(input.name.trim());
+	}
+	if (input.description !== undefined) {
+		sets.push("description = ?");
+		params.push(input.description?.trim() || null);
+	}
+	if (input.icon !== undefined) {
+		sets.push("icon = ?");
+		params.push(input.icon.trim().slice(0, 64) || "eye");
+	}
+	if (input.translateEnabled !== undefined) {
+		sets.push("translate_enabled = ?");
+		params.push(input.translateEnabled ? 1 : 0);
+	}
+	if (sets.length === 0) return getWatchlist(db, userId, id);
+
+	const [, selected] = await db.batch<WatchlistRow>([
+		db
+			.prepare(`UPDATE watchlists SET ${sets.join(", ")} WHERE user_id = ? AND id = ?`)
+			.bind(...params, userId, id),
+		db.prepare(`${WATCHLIST_SELECT} AND w.id = ? LIMIT 1`).bind(userId, id),
+	]);
+	const row = selected?.results?.[0];
+	return row ? toWatchlistDto(row) : null;
 }
 
 export async function deleteWatchlist(

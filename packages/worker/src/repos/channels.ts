@@ -8,7 +8,7 @@ import type {
 } from "@xray/shared";
 
 export type ChannelRow = {
-	has_unread: number;
+	has_unread?: number;
 	tags_json?: string;
 	id: number;
 	user_id: string;
@@ -17,9 +17,9 @@ export type ChannelRow = {
 	created_at_ms: number;
 	article_count?: number;
 	sort_order: number;
-	active_key_count: number;
-	latest_report_date: string | null;
-	last_received_at_ms: number | null;
+	active_key_count?: number;
+	latest_report_date?: string | null;
+	last_received_at_ms?: number | null;
 };
 
 function toChannelDto(row: ChannelRow): Channel {
@@ -32,9 +32,9 @@ function toChannelDto(row: ChannelRow): Channel {
 		articleCount: row.article_count ?? 0,
 		hasUnread: Boolean(row.has_unread),
 		sortOrder: row.sort_order,
-		activeKeyCount: row.active_key_count,
-		latestReportDate: row.latest_report_date,
-		lastReceivedAtMs: row.last_received_at_ms,
+		activeKeyCount: row.active_key_count ?? 0,
+		latestReportDate: row.latest_report_date ?? null,
+		lastReceivedAtMs: row.last_received_at_ms ?? null,
 	};
 }
 
@@ -122,18 +122,16 @@ export async function createChannel(
 	userId: string,
 	input: { name: string; description?: string | null },
 ): Promise<Channel> {
-	const now = Date.now();
-	const result = await db
+	const row = await db
 		.prepare(
 			`INSERT INTO channels (user_id, name, description, created_at_ms, sort_order)
- SELECT ?, ?, ?, ?, COALESCE(MAX(sort_order), -1) + 1 FROM channels WHERE user_id = ?`,
+ SELECT ?, ?, ?, ?, COALESCE(MAX(sort_order), -1) + 1 FROM channels WHERE user_id = ?
+ RETURNING *`,
 		)
-		.bind(userId, input.name.trim(), input.description?.trim() || null, now, userId)
-		.run();
-	const id = Number(result.meta.last_row_id);
-	const channel = await getChannel(db, userId, id);
-	if (!channel) throw new Error("failed to load channel");
-	return channel;
+		.bind(userId, input.name.trim(), input.description?.trim() || null, Date.now(), userId)
+		.first<ChannelRow>();
+	if (!row) throw new Error("failed to load channel");
+	return toChannelDto(row);
 }
 
 export async function updateChannel(
@@ -142,21 +140,26 @@ export async function updateChannel(
 	id: number,
 	input: { name?: string; description?: string | null },
 ): Promise<Channel | null> {
-	const existing = await db
-		.prepare("SELECT name, description FROM channels WHERE user_id = ? AND id = ? LIMIT 1")
-		.bind(userId, id)
-		.first<{ name: string; description: string | null }>();
-	if (!existing) return null;
-	await db
-		.prepare(`UPDATE channels SET name = ?, description = ? WHERE user_id = ? AND id = ?`)
-		.bind(
-			input.name !== undefined ? input.name.trim() : existing.name,
-			input.description !== undefined ? input.description?.trim() || null : existing.description,
-			userId,
-			id,
-		)
-		.run();
-	return getChannel(db, userId, id);
+	const sets: string[] = [];
+	const params: unknown[] = [];
+	if (input.name !== undefined) {
+		sets.push("name = ?");
+		params.push(input.name.trim());
+	}
+	if (input.description !== undefined) {
+		sets.push("description = ?");
+		params.push(input.description?.trim() || null);
+	}
+	if (sets.length === 0) return getChannel(db, userId, id);
+
+	const [, selected] = await db.batch<ChannelRow>([
+		db
+			.prepare(`UPDATE channels SET ${sets.join(", ")} WHERE user_id = ? AND id = ?`)
+			.bind(...params, userId, id),
+		db.prepare(`${CHANNEL_SELECT} AND c.id = ? LIMIT 1`).bind(userId, id),
+	]);
+	const row = selected?.results?.[0];
+	return row ? toChannelDto(row) : null;
 }
 
 export async function deleteChannel(db: D1Database, userId: string, id: number): Promise<boolean> {
@@ -366,23 +369,32 @@ export async function updateChannelArticle(
 	articleId: number,
 	input: ParsedArticle,
 ): Promise<ChannelArticle | null> {
-	const row = await db
-		.prepare(
-			`UPDATE channel_articles SET title = ?, report_date = ?, markdown = ?, summary = ?, author = ?
- WHERE id = ? AND channel_id = ? AND user_id = ? RETURNING id`,
-		)
-		.bind(
-			input.title,
-			input.reportDate,
-			input.markdown,
-			input.summary,
-			input.author,
-			articleId,
-			channelId,
-			userId,
-		)
-		.first<{ id: number }>();
-	return row ? getChannelArticle(db, userId, channelId, articleId) : null;
+	const [updated, selected] = await db.batch<ArticleRow>([
+		db
+			.prepare(
+				`UPDATE channel_articles SET title = ?, report_date = ?, markdown = ?, summary = ?, author = ?
+ WHERE id = ? AND channel_id = ? AND user_id = ?`,
+			)
+			.bind(
+				input.title,
+				input.reportDate,
+				input.markdown,
+				input.summary,
+				input.author,
+				articleId,
+				channelId,
+				userId,
+			),
+		db
+			.prepare(
+				`SELECT a.*, ${ARTICLE_TAGS} FROM channel_articles a
+ WHERE id = ? AND channel_id = ? AND user_id = ? LIMIT 1`,
+			)
+			.bind(articleId, channelId, userId),
+	]);
+	if ((updated?.meta?.changes ?? 0) === 0) return null;
+	const row = selected?.results?.[0];
+	return row ? toArticleDto(row) : null;
 }
 
 export async function deleteChannelArticle(
