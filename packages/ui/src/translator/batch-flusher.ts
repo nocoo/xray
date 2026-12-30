@@ -29,8 +29,21 @@ export function utf8ByteLength(text: string): number {
 	return encoder.encode(text).byteLength;
 }
 
-function payloadByteLength(items: ItemTranslationWriteInput[]): number {
-	return utf8ByteLength(JSON.stringify({ items }));
+const ITEMS_WRAPPER_BYTES = utf8ByteLength('{"items":[]}');
+
+function wireEntryByteLength(item: ItemTranslationWriteInput): number {
+	return utf8ByteLength(JSON.stringify(item));
+}
+
+function entriesPayloadByteLength(entries: ReadonlyArray<MutationEntry>): number {
+	let total = ITEMS_WRAPPER_BYTES;
+	for (let i = 0; i < entries.length; i++) {
+		const entry = entries[i];
+		if (!entry) continue;
+		if (i > 0) total += 1;
+		total += wireEntryByteLength(toWireInput(entry.record));
+	}
+	return total;
 }
 
 function toWireInput(r: NormalizedTranslationWriteItem): ItemTranslationWriteInput {
@@ -410,7 +423,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		if (eligible.length === 0) {
 			delayMs = Math.max(0, earliestBackoff - currentMs);
 		} else {
-			const totalBytes = payloadByteLength(eligible.map((e) => toWireInput(e.record)));
+			const totalBytes = entriesPayloadByteLength(eligible);
 			const oldestFirstQueued = eligible.reduce(
 				(min, e) => Math.min(min, e.firstQueuedAtMs),
 				Number.POSITIVE_INFINITY,
@@ -443,13 +456,13 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		const currentMs = now();
 		const eligible = collectRootCandidates().filter((e) => e.nextEligibleAtMs <= currentMs);
 		const batch: MutationEntry[] = [];
-		const wireItems: ItemTranslationWriteInput[] = [];
+		let batchBytes = ITEMS_WRAPPER_BYTES;
 
 		for (const entry of eligible) {
 			if (batch.length >= batchSize) break;
 			const wire = toWireInput(entry.record);
-			const singleBytes = payloadByteLength([wire]);
-			if (singleBytes > TRANSLATIONS_BODY_MAX_BYTES) {
+			const entryBytes = wireEntryByteLength(wire);
+			if (ITEMS_WRAPPER_BYTES + entryBytes > TRANSLATIONS_BODY_MAX_BYTES) {
 				const lane = lanes.get(entry.record.id);
 				if (lane) {
 					if (lane.queued === entry) {
@@ -468,11 +481,11 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 				}
 				continue;
 			}
-			const candidateWire = [...wireItems, wire];
-			const candidateBytes = payloadByteLength(candidateWire);
-			if (batch.length > 0 && candidateBytes > normalMaxBytes) break;
+			const nextBytes =
+				batch.length === 0 ? ITEMS_WRAPPER_BYTES + entryBytes : batchBytes + 1 + entryBytes;
+			if (batch.length > 0 && nextBytes > normalMaxBytes) break;
 			batch.push(entry);
-			wireItems.push(wire);
+			batchBytes = nextBytes;
 		}
 		return batch;
 	}
@@ -579,7 +592,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 						(e) => e.nextEligibleAtMs <= now(),
 					);
 					if (remainingEligible.length === 0) break;
-					const remBytes = payloadByteLength(remainingEligible.map((e) => toWireInput(e.record)));
+					const remBytes = entriesPayloadByteLength(remainingEligible);
 					if (
 						!explicitFlush &&
 						flushWaiters.size === 0 &&
@@ -893,6 +906,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 			const chunk: MutationEntry[] = [];
 			const wireChunk: ItemTranslationWriteInput[] = [];
 			const nextRemaining: MutationEntry[] = [];
+			let chunkBytes = ITEMS_WRAPPER_BYTES;
 
 			for (const entry of remaining) {
 				if (chunk.length >= batchSize) {
@@ -900,11 +914,13 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 					continue;
 				}
 				const wire = toWireInput(entry.record);
-				const candidateWire = [...wireChunk, wire];
-				const bytes = payloadByteLength(candidateWire);
-				if (bytes <= budgetLeft) {
+				const entryBytes = wireEntryByteLength(wire);
+				const nextBytes =
+					chunk.length === 0 ? ITEMS_WRAPPER_BYTES + entryBytes : chunkBytes + 1 + entryBytes;
+				if (nextBytes <= budgetLeft) {
 					chunk.push(entry);
 					wireChunk.push(wire);
+					chunkBytes = nextBytes;
 				} else {
 					nextRemaining.push(entry);
 				}
@@ -912,7 +928,6 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 
 			if (chunk.length === 0) break;
 
-			const chunkBytes = payloadByteLength(wireChunk);
 			pageKeepaliveInFlightBytes += chunkBytes;
 			keepaliveInFlightCount += 1;
 			dispatchedCount += chunk.length;

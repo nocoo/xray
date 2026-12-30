@@ -14,6 +14,7 @@ import {
 	getSharedFlusherRegistrySizeForTest,
 	resetPageKeepaliveBudgetForTest,
 	resetSharedFlusherRegistryForTest,
+	utf8ByteLength,
 } from "./batch-flusher";
 import { createPendingStore } from "./pending-store";
 import type { FlusherEvent, StorageLike } from "./types";
@@ -147,6 +148,99 @@ describe("translator/batch-flusher", () => {
 		expect(res.confirmedIds).toEqual([1, 2]);
 		expect(res.failedIds).toEqual([3]);
 		expect(events.some((e) => e.type === "error" && e.status === 413 && e.permanent)).toBe(true);
+	});
+
+	test("O(B) incremental wire byte packing matches exact JSON UTF-8 size across ASCII, escapes, CJK, and emoji", async () => {
+		const r1 = rec(1, "b1", {
+			translatedText: 'ASCII "quoted"\nline\\path 中文 🚀',
+			quotedTranslatedText: "引文🔥",
+		});
+		const r2 = rec(2, "b2", {
+			translatedText: "Second \t entry 汉字 🎯",
+			summaryText: "摘要\n总结",
+		});
+		const wirePair = [
+			{
+				id: r1.id,
+				mutationId: r1.mutationId,
+				mode: r1.mode,
+				contentVersion: r1.contentVersion,
+				baseTranslationVersion: r1.baseTranslationVersion,
+				translatedText: r1.translatedText,
+				quotedTranslatedText: r1.quotedTranslatedText,
+				summaryText: r1.summaryText,
+			},
+			{
+				id: r2.id,
+				mutationId: r2.mutationId,
+				mode: r2.mode,
+				contentVersion: r2.contentVersion,
+				baseTranslationVersion: r2.baseTranslationVersion,
+				translatedText: r2.translatedText,
+				quotedTranslatedText: r2.quotedTranslatedText,
+				summaryText: r2.summaryText,
+			},
+		];
+		const exactPairBytes = utf8ByteLength(JSON.stringify({ items: wirePair }));
+
+		// Exact budget packs both items into one batch
+		const exactBatches: number[][] = [];
+		const fExact = createTranslationFlusher({
+			normalMaxBytes: exactPairBytes,
+			debounceMs: 5,
+			putBatch: async (items) => {
+				exactBatches.push(items.map((i) => i.id));
+				return {
+					updated: items.map((i) => ({ id: i.id, translationVersion: 1 })),
+					rejectedIds: [],
+				};
+			},
+		});
+		fExact.enqueue(r1);
+		fExact.enqueue(r2);
+		await fExact.flush();
+		expect(exactBatches).toEqual([[1, 2]]);
+
+		// Exact budget - 1 byte splits into two single-item batches
+		const splitBatches: number[][] = [];
+		const fSplit = createTranslationFlusher({
+			normalMaxBytes: exactPairBytes - 1,
+			debounceMs: 5,
+			putBatch: async (items) => {
+				splitBatches.push(items.map((i) => i.id));
+				return {
+					updated: items.map((i) => ({ id: i.id, translationVersion: 1 })),
+					rejectedIds: [],
+				};
+			},
+		});
+		fSplit.enqueue(r1);
+		fSplit.enqueue(r2);
+		await fSplit.flush();
+		expect(splitBatches).toEqual([[1], [2]]);
+
+		// Keepalive budget tracks the exact wire byte count too
+		const kaDeferred = deferred<{
+			updated: Array<{ id: number; translationVersion: number }>;
+			rejectedIds: number[];
+		}>();
+		const fKa = createTranslationFlusher({
+			debounceMs: 60_000,
+			keepaliveBudgetBytes: exactPairBytes,
+			putBatch: async () => kaDeferred.promise,
+		});
+		fKa.enqueue(r1);
+		fKa.enqueue(r2);
+		expect(fKa.flushKeepalive()).toBe(2);
+		expect(getPageKeepaliveInFlightBytes()).toBe(exactPairBytes);
+		kaDeferred.resolve({
+			updated: [
+				{ id: 1, translationVersion: 1 },
+				{ id: 2, translationVersion: 1 },
+			],
+			rejectedIds: [],
+		});
+		await vi.waitFor(() => expect(getPageKeepaliveInFlightBytes()).toBe(0));
 	});
 
 	test("triple consecutive re-translate inherits parentMutationId and deletes superseded persisted key", async () => {
