@@ -87,6 +87,7 @@ export type TranslationCoordinator = {
 		item: TranslatableItem;
 		quoteKey: string;
 		quotedText: string;
+		dependsOnMutationId?: string | null;
 	}) => boolean;
 	updateItemQuote: (itemId: number, quotedText: string, quoteKey: string) => void;
 	removeItem: (itemId: number) => void;
@@ -611,12 +612,15 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 		item: TranslatableItem;
 		quoteKey: string;
 		quotedText: string;
+		dependsOnMutationId?: string | null;
 	}): boolean {
+		const dep = input.dependsOnMutationId ?? opts.flusher.getLatestMutationId(input.item.id);
 		return scheduleQuoteSupplement(
 			input.item,
 			input.quoteKey,
 			input.quotedText,
 			input.item.translationVersion,
+			dep,
 		);
 	}
 

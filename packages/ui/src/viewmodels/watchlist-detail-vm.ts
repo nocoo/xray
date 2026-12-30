@@ -526,7 +526,7 @@ type PendingOverlay = {
 	summaryText: string | null;
 };
 
-type ConfirmedHighWater = {
+type ServerTranslationSnapshot = {
 	contentVersion: number;
 	translationVersion: number;
 	quoteOnly: boolean;
@@ -534,6 +534,16 @@ type ConfirmedHighWater = {
 	quotedTranslatedText: string | null;
 	summaryText: string | null;
 };
+
+function isBehindVersion(
+	a: { contentVersion: number; translationVersion: number },
+	b: { contentVersion: number; translationVersion: number },
+): boolean {
+	return (
+		a.contentVersion < b.contentVersion ||
+		(a.contentVersion === b.contentVersion && a.translationVersion < b.translationVersion)
+	);
+}
 
 type TranslationPatch = {
 	quoteOnly: boolean;
@@ -625,7 +635,7 @@ export function createWatchlistDetailVm(
 	let unsubCoordinator: (() => void) | null = null;
 
 	const pendingOverlays = new Map<number, PendingOverlay>();
-	const confirmedHighWater = new Map<number, ConfirmedHighWater>();
+	const serverHighWater = new Map<number, ServerTranslationSnapshot>();
 	const deletedItemIds = new Set<number>();
 
 	let manualError: string | null = null;
@@ -663,25 +673,36 @@ export function createWatchlistDetailVm(
 		});
 	}
 
+	function recordServerSnapshot(itemId: number, snap: ServerTranslationSnapshot) {
+		const prev = serverHighWater.get(itemId);
+		if (!prev || !isBehindVersion(snap, prev)) {
+			serverHighWater.set(itemId, snap);
+		}
+	}
+
 	function mergeIncomingItem(incoming: TimelineItem): TimelineItem {
 		const existing = store.getState().items.find((it) => it.id === incoming.id);
 		if (existing && incoming.contentVersion < existing.contentVersion) {
 			return existing;
 		}
 
-		const confirmed = confirmedHighWater.get(incoming.id);
+		const known = serverHighWater.get(incoming.id);
 		let base = incoming;
-		if (confirmed) {
-			if (incoming.contentVersion > confirmed.contentVersion) {
-				confirmedHighWater.delete(incoming.id);
-			} else if (incoming.contentVersion === confirmed.contentVersion) {
-				if (incoming.translationVersion < confirmed.translationVersion) {
-					base = applyTranslationPatch(incoming, confirmed);
-				} else if (!pendingOverlays.has(incoming.id)) {
-					// Server caught up to confirmed high-water version and no local overlay remains.
-					confirmedHighWater.delete(incoming.id);
-				}
-			}
+		if (!known || !isBehindVersion(incoming, known)) {
+			// Record authoritative server snapshot so later stale GETs or delayed ACKs cannot downgrade it.
+			recordServerSnapshot(incoming.id, {
+				contentVersion: incoming.contentVersion,
+				translationVersion: incoming.translationVersion,
+				quoteOnly: false,
+				translatedText: incoming.translatedText ?? null,
+				quotedTranslatedText: incoming.quotedTranslatedText ?? null,
+				summaryText: incoming.summaryText ?? null,
+			});
+		} else if (
+			incoming.contentVersion === known.contentVersion &&
+			incoming.translationVersion < known.translationVersion
+		) {
+			base = applyTranslationPatch(incoming, known);
 		}
 
 		const pending = pendingOverlays.get(incoming.id);
@@ -716,7 +737,7 @@ export function createWatchlistDetailVm(
 		const curItems = store.getState().items;
 		const existing = curItems.find((it) => it.id === snapshot.itemId);
 		const prevOverlay = pendingOverlays.get(snapshot.itemId);
-		const prevConfirmed = confirmedHighWater.get(snapshot.itemId);
+		const prevConfirmed = serverHighWater.get(snapshot.itemId);
 
 		const isQuoteOnly = snapshot.mode === "quote_only";
 		const resolvedTranslated = isQuoteOnly
@@ -768,30 +789,23 @@ export function createWatchlistDetailVm(
 			const curItems = store.getState().items;
 			const existingItem = curItems.find((it) => it.id === itemId);
 			const activeOverlay = pendingOverlays.get(itemId);
-			const prevConfirmed = confirmedHighWater.get(itemId);
+			const prevConfirmed = serverHighWater.get(itemId);
 
 			const isQuoteOnly = record.mode === "quote_only";
-			const staleAgainstItem =
-				existingItem !== undefined &&
-				(record.contentVersion < existingItem.contentVersion ||
-					(record.contentVersion === existingItem.contentVersion &&
-						translationVersion < existingItem.translationVersion));
-			const staleAgainstConfirmed =
-				prevConfirmed !== undefined &&
-				(record.contentVersion < prevConfirmed.contentVersion ||
-					(record.contentVersion === prevConfirmed.contentVersion &&
-						translationVersion < prevConfirmed.translationVersion));
-			const isStaleAck = staleAgainstItem || staleAgainstConfirmed;
+			const ackVer = { contentVersion: record.contentVersion, translationVersion };
+			const isStaleAck =
+				(prevConfirmed !== undefined && isBehindVersion(ackVer, prevConfirmed)) ||
+				(existingItem !== undefined && isBehindVersion(ackVer, existingItem));
 
 			const confirmedTranslated = isQuoteOnly
-				? (existingItem?.translatedText ?? prevConfirmed?.translatedText ?? null)
+				? (prevConfirmed?.translatedText ?? existingItem?.translatedText ?? null)
 				: record.translatedText;
 			const confirmedSummary = isQuoteOnly
-				? (existingItem?.summaryText ?? prevConfirmed?.summaryText ?? null)
+				? (prevConfirmed?.summaryText ?? existingItem?.summaryText ?? null)
 				: record.summaryText;
 
 			if (!isStaleAck) {
-				confirmedHighWater.set(itemId, {
+				recordServerSnapshot(itemId, {
 					contentVersion: record.contentVersion,
 					translationVersion,
 					quoteOnly: isQuoteOnly && confirmedTranslated === null,
@@ -801,31 +815,44 @@ export function createWatchlistDetailVm(
 				});
 			}
 
-			const overlayMatches = !activeOverlay || activeOverlay.mutationId === mutationId;
-			if (activeOverlay?.mutationId === mutationId) {
+			const matchedOverlay = activeOverlay?.mutationId === mutationId;
+			const overlayMatches = !activeOverlay || matchedOverlay;
+			if (matchedOverlay) {
 				pendingOverlays.delete(itemId);
 			}
 			flusherItemErrors.delete(itemId);
 			if (flusherItemErrors.size === 0) flusherError = null;
 
-			if (!isStaleAck && existingItem && existingItem.contentVersion === record.contentVersion) {
-				store.setState({
-					items: curItems.map((it) => {
-						if (it.id !== itemId) return it;
-						const nextVersion = Math.max(it.translationVersion, translationVersion);
-						// Preserve a newer optimistic overlay (e.g. re-translate B finished before A ACKed).
-						if (!overlayMatches) {
-							return { ...it, translationVersion: nextVersion };
-						}
-						return applyTranslationPatch(it, {
-							quoteOnly: isQuoteOnly,
-							translationVersion: nextVersion,
-							translatedText: record.translatedText,
-							quotedTranslatedText: record.quotedTranslatedText,
-							summaryText: record.summaryText,
+			if (existingItem && existingItem.contentVersion === record.contentVersion) {
+				if (!isStaleAck) {
+					store.setState({
+						items: curItems.map((it) => {
+							if (it.id !== itemId) return it;
+							const nextVersion = Math.max(it.translationVersion, translationVersion);
+							// Preserve a newer optimistic overlay (e.g. re-translate B finished before A ACKed).
+							if (!overlayMatches) {
+								return { ...it, translationVersion: nextVersion };
+							}
+							return applyTranslationPatch(it, {
+								quoteOnly: isQuoteOnly,
+								translationVersion: nextVersion,
+								translatedText: record.translatedText,
+								quotedTranslatedText: record.quotedTranslatedText,
+								summaryText: record.summaryText,
+							});
+						}),
+					});
+				} else if (matchedOverlay) {
+					// Stale ACK retired the last pending overlay on this VM: restore authoritative server snapshot.
+					const authoritative = serverHighWater.get(itemId);
+					if (authoritative && authoritative.contentVersion === existingItem.contentVersion) {
+						store.setState({
+							items: curItems.map((it) =>
+								it.id === itemId ? applyTranslationPatch(it, authoritative) : it,
+							),
 						});
-					}),
-				});
+					}
+				}
 			}
 			syncTranslationState(snap);
 			return;
@@ -1277,10 +1304,15 @@ export function createWatchlistDetailVm(
 				promptsStatus === "loaded" &&
 				isMagpieConfigured(loadMagpieConfig(deps?.storage))
 			) {
+				const dependsOnMutationId =
+					flusherHandle?.flusher.getLatestMutationId(itemId) ??
+					pendingOverlays.get(itemId)?.mutationId ??
+					null;
 				coordinator.enqueueQuoteSupplement({
 					item: toTranslatableItem(updatedItem),
 					quoteKey,
 					quotedText,
+					dependsOnMutationId,
 				});
 			}
 		},
@@ -1353,7 +1385,7 @@ export function createWatchlistDetailVm(
 				deletedItemIds.add(itemId);
 				coordinator?.removeItem(itemId);
 				pendingOverlays.delete(itemId);
-				confirmedHighWater.delete(itemId);
+				serverHighWater.delete(itemId);
 				flusherItemErrors.delete(itemId);
 				manualItemErrors.delete(itemId);
 				await onBeforeRemove?.();

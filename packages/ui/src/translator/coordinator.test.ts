@@ -707,4 +707,97 @@ describe("translator/coordinator", () => {
 		]);
 		coord.dispose();
 	});
+
+	test("F3: direct enqueueQuoteSupplement captures in-flight body mutationId even if body ACKs before quote lease", async () => {
+		const sent: Array<{ mode: string; base: number; mutationId: string }> = [];
+		let resolveBodyPut!: (res: {
+			updated: Array<{ id: number; translationVersion: number }>;
+			rejectedIds: number[];
+		}) => void;
+		const flusher = createTranslationFlusher({
+			debounceMs: 5,
+			putBatch: async (items) => {
+				for (const it of items) {
+					sent.push({
+						mode: it.mode,
+						base: it.baseTranslationVersion,
+						mutationId: it.mutationId,
+					});
+				}
+				if (items[0]?.mode === "initial") {
+					return new Promise((resolve) => {
+						resolveBodyPut = resolve;
+					});
+				}
+				return {
+					updated: items.map((i) => ({
+						id: i.id,
+						translationVersion: i.baseTranslationVersion + 1,
+					})),
+					rejectedIds: [],
+				};
+			},
+		});
+
+		// Body finished LLM and is currently in-flight in flusher (coordinator activeIds is empty)
+		flusher.enqueue({
+			id: 85,
+			mutationId: "body-inflight-1",
+			mode: "initial",
+			contentVersion: 1,
+			baseTranslationVersion: 0,
+			translatedText: "正文85",
+			quotedTranslatedText: null,
+			summaryText: null,
+		});
+		const bodyFlush = flusher.flush();
+		await Promise.resolve();
+
+		let step = 0;
+		const model = new MockLanguageModelV4({
+			doGenerate: async ({ prompt }) => {
+				step++;
+				const last = extractLastToolOutput(prompt);
+				if (step === 1) {
+					// Body confirms v1 BEFORE list_pending_posts leases the queued quote_only!
+					resolveBodyPut({ updated: [{ id: 85, translationVersion: 1 }], rejectedIds: [] });
+					await bodyFlush;
+					expect(flusher.getLatestMutationId(85)).toBeNull();
+					return toolCallResult("list_pending_posts", { limit: 8 });
+				}
+				const posts = (last?.posts ?? []) as Array<{ lease_id: string }>;
+				return toolCallResult("write_translations", {
+					items: [{ lease_id: posts[0]?.lease_id ?? "", id: 85, quoted_translated_text: "引文85" }],
+				});
+			},
+		});
+
+		const coord = createTranslationCoordinator({
+			flusher,
+			createModel: () => model,
+			createMutationId: () => "quote-mut-2",
+			getPrompts: () => ({
+				status: "loaded",
+				prompts: { translationPrompt: null, summaryPrompt: null },
+			}),
+			onTranslated: () => {},
+		});
+
+		// Direct enqueueQuoteSupplement while body PUT is still in flight
+		expect(
+			coord.enqueueQuoteSupplement({
+				item: makeItem(85, { hasTranslation: true, translationVersion: 0 }),
+				quoteKey: "q-85",
+				quotedText: "Quoted 85",
+			}),
+		).toBe(true);
+
+		await vi.waitFor(() => expect(coord.getState().running).toBe(false));
+		await flusher.flush();
+		expect(sent).toEqual([
+			{ mode: "initial", base: 0, mutationId: "body-inflight-1" },
+			{ mode: "quote_only", base: 1, mutationId: "quote-mut-2" },
+		]);
+		coord.dispose();
+	});
 });

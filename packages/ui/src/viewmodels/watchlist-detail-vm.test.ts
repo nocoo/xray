@@ -2421,4 +2421,107 @@ describe("watchlist-detail translation orchestration", () => {
 		});
 		vm2.unmount();
 	});
+
+	test("F1/F7: single mounted VM restores authoritative v2 after delayed v1 ACK and blocks same-contentVersion GET downgrade", async () => {
+		let resolveDelayedPut!: (res: ItemTranslationWriteResult) => void;
+		let putCalls = 0;
+		const putTranslations = vi.fn(async (): Promise<ItemTranslationWriteResult> => {
+			putCalls++;
+			return new Promise<ItemTranslationWriteResult>((resolve) => {
+				resolveDelayedPut = resolve;
+			});
+		});
+
+		const api = {
+			fetchWatchlist: vi.fn().mockResolvedValue({ ...wl, translateEnabled: false }),
+			fetchMembers: vi.fn().mockResolvedValue([]),
+			fetchItems: vi
+				.fn()
+				// 1. Initial load: cv=1, tv=0
+				.mockResolvedValueOnce({ items: [item], next_cursor: null })
+				// 2. Same VM reloads while PUT is in-flight: server already at cv=1, tv=2 ("newer")
+				.mockResolvedValueOnce({
+					items: [
+						{
+							...item,
+							contentVersion: 1,
+							translationVersion: 2,
+							translatedText: "newer",
+							summaryText: "newer-summary",
+						},
+					],
+					next_cursor: null,
+				})
+				// 3. Subsequent stale GET returns cv=1, tv=1 ("older") -> must NOT downgrade v2!
+				.mockResolvedValueOnce({
+					items: [
+						{
+							...item,
+							contentVersion: 1,
+							translationVersion: 1,
+							translatedText: "older",
+							summaryText: "older-summary",
+						},
+					],
+					next_cursor: null,
+				}),
+			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
+			deleteMember: vi.fn(),
+			deleteItem: vi.fn(),
+			deleteWatchlist: vi.fn(),
+			updateWatchlist: vi.fn(),
+		};
+
+		const vm = createWatchlistDetailVm(api, 3, {
+			storage: makeMemoryStorage(true),
+			dbScope: "e2e:f1-f7-same-vm",
+			userId: "u1",
+			fetchSettings: vi.fn().mockResolvedValue({
+				email: "a@b.c",
+				name: null,
+				image: null,
+				ingest: { windowHours: 24 },
+				ai: { translationPrompt: null, summaryPrompt: null },
+			}),
+			putTranslations,
+			createModel: () => makeAutoTranslatingModel({ prefix: "LOCAL:" }),
+			flusherOptions: { debounceMs: 5, maxWaitMs: 20 },
+		});
+
+		vm.mount();
+		await vm.load();
+		await vi.waitFor(() => expect(vm.getState().promptsStatus).toBe("loaded"));
+
+		// F1: Local translation writes optimistic overlay and PUT hangs in flight (same VM stays mounted!)
+		await vm.translateItem(item.id);
+		await vi.waitFor(() => expect(putCalls).toBe(1));
+		expect(vm.getState().items[0]?.translatedText).toBe("LOCAL:hello world");
+
+		// Server v2 arrives on the SAME mounted VM while local PUT is still pending
+		await vm.load({ silent: true });
+
+		// Delayed v1 ACK arrives -> retires local pending overlay and restores authoritative server v2 ("newer")!
+		resolveDelayedPut({
+			updated: [{ id: item.id, translationVersion: 1 }],
+			skipped: [],
+			rejected: [],
+		});
+		await vi.waitFor(() => expect(vm.getState().flushingCount).toBe(0));
+		expect(vm.getState().items[0]).toMatchObject({
+			contentVersion: 1,
+			translationVersion: 2,
+			translatedText: "newer",
+			summaryText: "newer-summary",
+		});
+
+		// F7: Consecutive stale GET (cv=1, tv=1, "older") on the same VM must NOT downgrade v2 ("newer")!
+		await vm.load({ silent: true });
+		expect(vm.getState().items[0]).toMatchObject({
+			contentVersion: 1,
+			translationVersion: 2,
+			translatedText: "newer",
+			summaryText: "newer-summary",
+		});
+		vm.unmount();
+	});
 });
