@@ -108,10 +108,8 @@ export type FlushResult = {
 export type CoordinatorState = {
 	running: boolean;
 	activeIds: ReadonlySet<number>;
-	queuedCount: number;
 	completedCount: number;
 	totalCount: number;
-	flushingCount: number;
 	error: string | null;
 	itemErrors: ReadonlyMap<number, string>;
 };

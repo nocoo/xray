@@ -613,10 +613,8 @@ export function createWatchlistDetailVm(
 	let coordinatorState: CoordinatorState = {
 		running: false,
 		activeIds: new Set<number>(),
-		queuedCount: 0,
 		completedCount: 0,
 		totalCount: 0,
-		flushingCount: 0,
 		error: null,
 		itemErrors: new Map<number, string>(),
 	};
@@ -639,9 +637,7 @@ export function createWatchlistDetailVm(
 			translationCompleted: coordinatorState.completedCount,
 			translationTotal: coordinatorState.totalCount,
 			flushingCount:
-				flusherSnap?.pendingCount ??
-				flusherHandle?.flusher.getSnapshot().pendingCount ??
-				coordinatorState.flushingCount,
+				flusherSnap?.pendingCount ?? flusherHandle?.flusher.getSnapshot().pendingCount ?? 0,
 			translateError: manualError ?? coordinatorState.error ?? flusherError,
 			itemTranslateErrors: mergedItemErrors,
 		});

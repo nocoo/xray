@@ -1,5 +1,3 @@
-import { buildDbScope } from "@/translator/pending-store";
-
 import { allowDraftNavigation, hasUnsavedDrafts } from "./unsaved-drafts";
 
 export type EnvironmentMode = "demo" | "e2e" | "prod";
@@ -107,15 +105,12 @@ export function environmentScope(): string {
 }
 
 export function translationDbScope(): string {
-	if (!environment) return buildDbScope({ kind: "hosted" });
-	if (environment.mode === "prod") return buildDbScope({ kind: "local-prod" });
+	if (!environment) return "hosted";
+	if (environment.mode === "prod") return "local-prod";
 	if (environment.mode === "demo") {
-		return buildDbScope({
-			kind: "demo",
-			ownerId: environment.ownerId ?? environment.instanceId ?? "demo",
-		});
+		return `demo:${environment.ownerId ?? environment.instanceId ?? "demo"}`;
 	}
-	return buildDbScope({ kind: "e2e", instanceId: environment.instanceId ?? "e2e" });
+	return `e2e:${environment.instanceId ?? "e2e"}`;
 }
 
 export function ingestBase(): string {

@@ -59,6 +59,30 @@ export function classifyMagpieNetworkError(err: unknown): string {
 	return "Cannot reach local Magpie (verify Magpie is running and this origin is whitelisted in Magpie CORS settings).";
 }
 
+export function classifyMagpieError(err: unknown, opts?: { timeoutMessage?: string }): string {
+	if (err && typeof err === "object" && "statusCode" in err) {
+		const statusCode = (err as { statusCode?: unknown }).statusCode;
+		if (typeof statusCode === "number" && Number.isFinite(statusCode)) {
+			const responseBody =
+				"responseBody" in err &&
+				typeof (err as { responseBody?: unknown }).responseBody === "string"
+					? (err as { responseBody: string }).responseBody
+					: "";
+			return classifyMagpieHttpError(statusCode, responseBody);
+		}
+	}
+	if (err instanceof Error && (err.name === "TimeoutError" || /timed?\s*out/i.test(err.message))) {
+		return opts?.timeoutMessage ?? "Magpie request timed out.";
+	}
+	if (
+		err instanceof TypeError ||
+		(err instanceof Error && /failed to fetch|network|load failed/i.test(err.message))
+	) {
+		return classifyMagpieNetworkError(err);
+	}
+	return err instanceof Error ? err.message : String(err);
+}
+
 export function sortMagpieGroups(rawIds: ReadonlyArray<string>): string[] {
 	const unique = new Set<string>();
 	for (const id of rawIds) {

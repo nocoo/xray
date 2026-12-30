@@ -1,7 +1,6 @@
 import { describe, expect, test, vi } from "bun:test";
 
 import {
-	buildDbScope,
 	createPendingStore,
 	PENDING_STORE_MAX_RECORDS,
 	PENDING_STORE_TTL_MS,
@@ -55,14 +54,6 @@ function makeRecord(
 }
 
 describe("translator/pending-store", () => {
-	test("buildDbScope isolates hosted, local-prod, demo:ownerId, and e2e:instanceId", () => {
-		expect(buildDbScope({ kind: "hosted" })).toBe("hosted");
-		expect(buildDbScope({ kind: "local-prod" })).toBe("local-prod");
-		expect(buildDbScope({ kind: "demo", ownerId: "demo-a" })).toBe("demo:demo-a");
-		expect(buildDbScope({ kind: "demo", ownerId: "demo-b" })).toBe("demo:demo-b");
-		expect(buildDbScope({ kind: "e2e", instanceId: "e2e-1" })).toBe("e2e:e2e-1");
-	});
-
 	test("persists per-mutation keys, sorts by seq, isolates scopes/reset, and removes by exact mutationId", () => {
 		const storage = makeMemoryStorage();
 		let currentMs = 1_000_000;

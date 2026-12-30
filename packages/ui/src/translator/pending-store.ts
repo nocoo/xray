@@ -6,25 +6,6 @@ export const PENDING_STORE_PREFIX = "xray.pt.v1:";
 export const PENDING_STORE_TTL_MS = 24 * 60 * 60 * 1000;
 export const PENDING_STORE_MAX_RECORDS = 50;
 
-export type DbScopeInput =
-	| { kind: "hosted" }
-	| { kind: "local-prod" }
-	| { kind: "demo"; ownerId: string }
-	| { kind: "e2e"; instanceId: string };
-
-export function buildDbScope(input: DbScopeInput): string {
-	switch (input.kind) {
-		case "hosted":
-			return "hosted";
-		case "local-prod":
-			return "local-prod";
-		case "demo":
-			return `demo:${input.ownerId}`;
-		case "e2e":
-			return `e2e:${input.instanceId}`;
-	}
-}
-
 function listMatchingKeys(storage: StorageLike, scopePrefix: string): string[] {
 	const keys: string[] = [];
 	if (typeof storage.length === "number" && typeof storage.key === "function") {

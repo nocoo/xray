@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "bun:test";
 
 import { DEFAULT_MAGPIE_GROUP, DEFAULT_MAGPIE_ORIGIN } from "./config";
 import {
+	classifyMagpieError,
 	classifyMagpieHttpError,
 	classifyMagpieNetworkError,
 	combineAbortSignals,
@@ -107,6 +108,16 @@ describe("translator/magpie-client", () => {
 		expect(classifyMagpieNetworkError(abortErr)).toMatch(/aborted/i);
 		expect(classifyMagpieHttpError(500, "boom")).toBe("Magpie error (500): boom");
 		expect(classifyMagpieHttpError(502)).toBe("Magpie error (502)");
+		expect(classifyMagpieError({ statusCode: 401, responseBody: "bad" })).toMatch(/401/);
+		expect(classifyMagpieError({ statusCode: 503 })).toBe("Magpie error (503)");
+		expect(classifyMagpieError(timeoutErr, { timeoutMessage: "Translation run timed out" })).toBe(
+			"Translation run timed out",
+		);
+		expect(classifyMagpieError(new TypeError("Failed to fetch"))).toMatch(
+			/Cannot reach local Magpie/,
+		);
+		expect(classifyMagpieError(new Error("boom"))).toBe("boom");
+		expect(classifyMagpieError("raw error")).toBe("raw error");
 	});
 
 	test("testMagpieConnection runs both GET /models and POST /chat/completions probe", async () => {

@@ -7,11 +7,7 @@ import type { LanguageModel } from "ai";
 
 import { type AgentWorkspaceBridge, MAX_STEPS_PER_RUN, runTranslationAgent } from "./agent-runner";
 import type { TranslationFlusher } from "./batch-flusher";
-import {
-	classifyMagpieHttpError,
-	classifyMagpieNetworkError,
-	combineAbortSignals,
-} from "./magpie-client";
+import { classifyMagpieError, combineAbortSignals } from "./magpie-client";
 import type {
 	CoordinatorState,
 	FlushResult,
@@ -29,6 +25,17 @@ export const MAX_NO_PROGRESS_RUNS = 2;
 export const MAX_CONTINUATIONS = 8;
 export const RUN_TIMEOUT_MS = 180_000;
 
+type ActiveLease = {
+	leaseId: string;
+	runId: number;
+	generation: number;
+	contentVersion: number;
+	baseTranslationVersion: number;
+	dependsOnMutationId: string | null;
+	mode: TranslationWriteMode;
+	quotedTextFingerprint: string;
+};
+
 type QueueEntry = {
 	item: TranslatableItem;
 	origin: "auto" | "manual";
@@ -36,21 +43,8 @@ type QueueEntry = {
 	priority: boolean;
 	generation: number;
 	attemptCount: number;
-	state: "queued" | "leased";
-	activeLeaseId: string | null;
+	activeLease: ActiveLease | null;
 	pendingQuoteSupplement: { quoteKey: string; quotedText: string } | null;
-};
-
-type LeaseRecord = {
-	leaseId: string;
-	runId: number;
-	itemId: number;
-	generation: number;
-	contentVersion: number;
-	baseTranslationVersion: number;
-	dependsOnMutationId: string | null;
-	mode: TranslationWriteMode;
-	quotedTextFingerprint: string;
 };
 
 type ActiveRun = {
@@ -112,7 +106,6 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 	const maxNoProgressRuns = opts.maxNoProgressRuns ?? MAX_NO_PROGRESS_RUNS;
 
 	const entries = new Map<number, QueueEntry>();
-	const leases = new Map<string, LeaseRecord>();
 	const itemErrors = new Map<number, string>();
 	const quoteSupplementedKeys = new Set<string>();
 	const listeners = new Set<CoordinatorListener>();
@@ -127,29 +120,13 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 	let error: string | null = null;
 	let noProgressRuns = 0;
 	let continuations = 0;
-	let flushingCount = opts.flusher.getSnapshot().pendingCount;
-
-	const unsubFlusher = opts.flusher.subscribe((_ev, snap) => {
-		if (snap.pendingCount !== flushingCount) {
-			flushingCount = snap.pendingCount;
-			notify();
-		}
-	});
 
 	function getState(): CoordinatorState {
-		const activeIds = new Set<number>();
-		let queuedCount = 0;
-		for (const [id, entry] of entries.entries()) {
-			activeIds.add(id);
-			if (entry.state === "queued") queuedCount++;
-		}
 		return {
 			running: activeRun !== null,
-			activeIds,
-			queuedCount,
+			activeIds: new Set(entries.keys()),
 			completedCount,
 			totalCount,
-			flushingCount,
 			error,
 			itemErrors: new Map(itemErrors),
 		};
@@ -160,18 +137,19 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 		for (const l of [...listeners]) l(snap);
 	}
 
-	function invalidateItemLease(entry: QueueEntry) {
-		if (entry.activeLeaseId) {
-			leases.delete(entry.activeLeaseId);
-			entry.activeLeaseId = null;
-		}
+	function abortActiveRun() {
+		if (!activeRun) return;
+		const run = activeRun;
+		epoch += 1;
+		activeRun = null;
+		run.controller.abort();
 	}
 
 	function orderedQueuedEntries(): QueueEntry[] {
 		const prio: QueueEntry[] = [];
 		const norm: QueueEntry[] = [];
 		for (const entry of entries.values()) {
-			if (entry.state !== "queued") continue;
+			if (entry.activeLease !== null) continue;
 			if (entry.priority) prio.push(entry);
 			else norm.push(entry);
 		}
@@ -181,7 +159,7 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 	function countLeased(): number {
 		let c = 0;
 		for (const entry of entries.values()) {
-			if (entry.state === "leased") c++;
+			if (entry.activeLease !== null) c++;
 		}
 		return c;
 	}
@@ -205,7 +183,6 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 
 		quoteSupplementedKeys.add(guardKey);
 		const generation = (existing?.generation ?? 0) + 1;
-		if (existing) invalidateItemLease(existing);
 		entries.set(baseItem.id, {
 			item: {
 				...baseItem,
@@ -219,8 +196,7 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 			priority: false,
 			generation,
 			attemptCount: 0,
-			state: "queued",
-			activeLeaseId: null,
+			activeLease: null,
 			pendingQuoteSupplement: null,
 		});
 		if (!existing) totalCount += 1;
@@ -274,10 +250,9 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 
 					const leaseId = `L${run.runId}-${++leaseSeq}`;
 					const dependsOnMutationId = opts.flusher.getLatestMutationId(entry.item.id);
-					const lease: LeaseRecord = {
+					entry.activeLease = {
 						leaseId,
 						runId: run.runId,
-						itemId: entry.item.id,
 						generation: entry.generation,
 						contentVersion: entry.item.contentVersion,
 						baseTranslationVersion: entry.item.translationVersion,
@@ -285,9 +260,6 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 						mode: entry.mode,
 						quotedTextFingerprint: quotePart,
 					};
-					leases.set(leaseId, lease);
-					entry.state = "leased";
-					entry.activeLeaseId = leaseId;
 
 					posts.push({
 						lease_id: leaseId,
@@ -338,14 +310,13 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 						continue;
 					}
 
-					const lease = leases.get(leaseId);
 					const entry = entries.get(itemId);
+					const lease = entry?.activeLease;
 					if (
-						!lease ||
 						!entry ||
+						!lease ||
+						lease.leaseId !== leaseId ||
 						lease.runId !== run.runId ||
-						lease.itemId !== itemId ||
-						entry.activeLeaseId !== leaseId ||
 						lease.generation !== entry.generation
 					) {
 						rejectedLeases.push(leaseId);
@@ -355,7 +326,7 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 					// Generate mutationId BEFORE calling shared normalizeTranslationWriteItem.
 					const mutationId = createMutationId();
 					const candidateDto = {
-						id: lease.itemId,
+						id: itemId,
 						mutationId,
 						mode: lease.mode,
 						contentVersion: lease.contentVersion,
@@ -383,7 +354,6 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 					}
 
 					// Consume lease and complete item synchronously.
-					leases.delete(leaseId);
 					entries.delete(itemId);
 					itemErrors.delete(itemId);
 					completedCount += 1;
@@ -435,25 +405,19 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 	}
 
 	function releaseRunLeases(runId: number) {
-		for (const [leaseId, lease] of [...leases.entries()]) {
-			if (lease.runId !== runId) continue;
-			leases.delete(leaseId);
-			const entry = entries.get(lease.itemId);
-			if (!entry || entry.activeLeaseId !== leaseId) continue;
-			entry.activeLeaseId = null;
+		for (const [itemId, entry] of [...entries.entries()]) {
+			if (entry.activeLease?.runId !== runId) continue;
+			entry.activeLease = null;
 			entry.attemptCount += 1;
 			if (entry.attemptCount >= MAX_ITEM_ATTEMPTS) {
-				entries.delete(lease.itemId);
-				itemErrors.set(lease.itemId, "Translation model skipped this post");
-			} else {
-				entry.state = "queued";
+				entries.delete(itemId);
+				itemErrors.set(itemId, "Translation model skipped this post");
 			}
 		}
 	}
 
 	function failAllRemaining(message: string) {
-		for (const [id, entry] of [...entries.entries()]) {
-			invalidateItemLease(entry);
+		for (const id of [...entries.keys()]) {
 			entries.delete(id);
 			itemErrors.set(id, message);
 		}
@@ -553,32 +517,7 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 					notify();
 					return;
 				}
-				const statusCode =
-					e && typeof e === "object" && "statusCode" in e
-						? (e as { statusCode?: unknown }).statusCode
-						: undefined;
-				let msg: string;
-				if (typeof statusCode === "number" && Number.isFinite(statusCode)) {
-					const responseBody =
-						"responseBody" in (e as object) &&
-						typeof (e as { responseBody?: unknown }).responseBody === "string"
-							? (e as { responseBody: string }).responseBody
-							: "";
-					msg = classifyMagpieHttpError(statusCode, responseBody);
-				} else if (
-					e instanceof Error &&
-					(e.name === "TimeoutError" || /timed?\s*out/i.test(e.message))
-				) {
-					msg = "Translation run timed out";
-				} else if (
-					e instanceof TypeError ||
-					(e instanceof Error && /failed to fetch|network|load failed/i.test(e.message))
-				) {
-					msg = classifyMagpieNetworkError(e);
-				} else {
-					msg = e instanceof Error ? e.message : String(e);
-				}
-				failAllRemaining(msg);
+				failAllRemaining(classifyMagpieError(e, { timeoutMessage: "Translation run timed out" }));
 				notify();
 			});
 	}
@@ -599,20 +538,19 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 			const existing = entries.get(item.id);
 			if (existing) {
 				if (force) {
-					invalidateItemLease(existing);
 					existing.item = item;
 					existing.origin = "manual";
 					existing.mode = "force";
 					existing.priority = true;
 					existing.generation += 1;
 					existing.attemptCount = 0;
-					existing.state = "queued";
+					existing.activeLease = null;
 					existing.pendingQuoteSupplement = null;
 					added++;
 				} else if (origin === "manual") {
 					// Promote auto -> manual so cancelAutoItems preserves user's explicit request.
 					existing.origin = "manual";
-					if (existing.state === "queued") {
+					if (existing.activeLease === null) {
 						existing.priority = true;
 						existing.item = item;
 					}
@@ -632,8 +570,7 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 				priority,
 				generation: 1,
 				attemptCount: 0,
-				state: "queued",
-				activeLeaseId: null,
+				activeLease: null,
 				pendingQuoteSupplement: null,
 			});
 			totalCount += 1;
@@ -656,13 +593,10 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 		if (!trimmed) return;
 		const entry = entries.get(itemId);
 		if (!entry) return;
-		if (entry.state === "queued") {
+		if (entry.activeLease === null) {
 			entry.item = { ...entry.item, quotedText: trimmed, quoteKey };
-		} else if (entry.state === "leased") {
-			const lease = entry.activeLeaseId ? leases.get(entry.activeLeaseId) : undefined;
-			if (lease && lease.quotedTextFingerprint !== trimmed) {
-				entry.pendingQuoteSupplement = { quoteKey, quotedText: trimmed };
-			}
+		} else if (entry.activeLease.quotedTextFingerprint !== trimmed) {
+			entry.pendingQuoteSupplement = { quoteKey, quotedText: trimmed };
 		}
 	}
 
@@ -680,19 +614,10 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 	}
 
 	function removeItem(itemId: number) {
-		const entry = entries.get(itemId);
-		if (entry) {
-			invalidateItemLease(entry);
-			entries.delete(itemId);
-		}
+		entries.delete(itemId);
 		itemErrors.delete(itemId);
 		opts.flusher.removeItem(itemId);
-		if (entries.size === 0 && activeRun) {
-			const run = activeRun;
-			epoch += 1;
-			activeRun = null;
-			run.controller.abort();
-		}
+		if (entries.size === 0) abortActiveRun();
 		notify();
 	}
 
@@ -700,18 +625,12 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 		let hasManual = false;
 		for (const [id, entry] of [...entries.entries()]) {
 			if (entry.origin === "auto") {
-				invalidateItemLease(entry);
 				entries.delete(id);
 			} else {
 				hasManual = true;
 			}
 		}
-		if (!hasManual && activeRun) {
-			const run = activeRun;
-			epoch += 1;
-			activeRun = null;
-			run.controller.abort();
-		}
+		if (!hasManual) abortActiveRun();
 		notify();
 	}
 
@@ -719,16 +638,12 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 		flushMode?: "normal" | "keepalive" | "none";
 	}): Promise<FlushResult | null> {
 		const flushMode = cancelOpts?.flushMode ?? "normal";
-		epoch += 1;
 		stopEpoch += 1;
-		const run = activeRun;
-		activeRun = null;
-		for (const entry of entries.values()) invalidateItemLease(entry);
 		entries.clear();
-		leases.clear();
 		noProgressRuns = 0;
 		continuations = 0;
-		if (run) run.controller.abort();
+		if (activeRun) abortActiveRun();
+		else epoch += 1;
 		notify();
 
 		if (flushMode === "keepalive") {
@@ -742,7 +657,6 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 	}
 
 	function dispose() {
-		unsubFlusher();
 		void cancel({ flushMode: "keepalive" });
 	}
 
