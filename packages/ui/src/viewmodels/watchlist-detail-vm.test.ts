@@ -1199,6 +1199,13 @@ test("itemToTweet unwraps retweets from includes and marks missing referenced tw
 		},
 	});
 	expect(editedX?.text).toBe("Authoritative edited body");
+
+	// WeakMap cache returns identical reference for same immutable snapshot, including null hits.
+	expect(itemToTweet(item)).toBe(itemToTweet(item));
+	const customSnapshot = { ...item, sourceType: "custom" as const };
+	expect(itemToTweet(customSnapshot)).toBeNull();
+	expect(itemToTweet(customSnapshot)).toBeNull();
+	expect(itemToTweet({ ...item, text: "Updated copy" })).not.toBe(itemToTweet(item));
 });
 
 describe("watchlist-detail translation orchestration", () => {

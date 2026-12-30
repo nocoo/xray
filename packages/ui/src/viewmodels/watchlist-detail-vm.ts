@@ -286,7 +286,16 @@ function resolveAuthor(
 	};
 }
 
+const tweetCache = new WeakMap<TimelineItem, Tweet | null>();
+
 export function itemToTweet(item: TimelineItem): Tweet | null {
+	if (tweetCache.has(item)) return tweetCache.get(item) ?? null;
+	const result = convertItemToTweet(item);
+	tweetCache.set(item, result);
+	return result;
+}
+
+function convertItemToTweet(item: TimelineItem): Tweet | null {
 	if (item.sourceType !== "x.com") return null;
 	const payload = item.payload as {
 		body?: {

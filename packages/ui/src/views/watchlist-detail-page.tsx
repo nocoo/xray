@@ -45,7 +45,8 @@ import {
 	Trash2,
 	Users,
 } from "@nocoo/basalt/icons";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ItemPreview } from "@xray/shared";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { requestItemPreview } from "@/api/item-preview";
@@ -79,6 +80,119 @@ import {
 	itemToTweet,
 	sourceCounts,
 } from "@/viewmodels/watchlist-detail-vm";
+
+type PostRowActions = {
+	onItemPreview: (itemId: number, preview: ItemPreview) => void;
+	translateItem: (itemId: number) => Promise<void> | void;
+	retranslateItem: (itemId: number) => Promise<void> | void;
+};
+
+const WatchlistPostRow = memo(function WatchlistPostRow({
+	item,
+	index,
+	isMobile,
+	watchlistId,
+	translating,
+	translateError,
+	bindCardRef,
+	actions,
+	onOpenMedia,
+	onRemove,
+}: {
+	item: TimelineItem;
+	index: number;
+	isMobile: boolean;
+	watchlistId: number;
+	translating: boolean;
+	translateError: string | null;
+	bindCardRef: (itemId: number, el: HTMLDivElement | null) => void;
+	actions: PostRowActions;
+	onOpenMedia: (media: LightboxMediaItem | null) => void;
+	onRemove: (item: TimelineItem) => void;
+}) {
+	const cardRef = useCallback(
+		(el: HTMLDivElement | null) => bindCardRef(item.id, el),
+		[bindCardRef, item.id],
+	);
+	const handlePreviewLoaded = useCallback(
+		(preview: ItemPreview) => actions.onItemPreview(item.id, preview),
+		[actions, item.id],
+	);
+	const handleTranslate = useCallback(() => {
+		void actions.translateItem(item.id);
+	}, [actions, item.id]);
+	const handleRetranslate = useCallback(() => {
+		void actions.retranslateItem(item.id);
+	}, [actions, item.id]);
+	const handleRemove = useCallback(() => onRemove(item), [onRemove, item]);
+
+	const translation = useMemo(
+		() =>
+			item.translatedText
+				? {
+						translatedText: item.translatedText,
+						quotedTranslatedText: item.quotedTranslatedText ?? null,
+						summaryText: item.summaryText ?? null,
+					}
+				: null,
+		[item.translatedText, item.quotedTranslatedText, item.summaryText],
+	);
+	const tweet = useMemo(() => (item.sourceType === "custom" ? null : itemToTweet(item)), [item]);
+
+	if (item.sourceType !== "custom" && !tweet) return null;
+
+	return (
+		<div
+			data-source-type={item.sourceType}
+			data-item-id={item.id}
+			data-testid="posts-masonry-card"
+			className={cn("animate-fade-up", isMobile && "snap-start")}
+			style={staggerStyle(index)}
+		>
+			{item.sourceType === "custom" ? (
+				<CustomItemCard
+					cardRef={cardRef}
+					sourceType="custom"
+					title={item.title}
+					body={item.text}
+					createdAt={new Date(item.createdAtMs).toISOString()}
+					authorName={item.authorUsername}
+					url={(item.payload as { body?: { url?: string } } | null)?.body?.url ?? null}
+					watchlistId={watchlistId}
+					itemId={item.id}
+					initialPreview={item.preview}
+					onPreviewLoaded={handlePreviewLoaded}
+					translation={translation}
+					translating={translating}
+					translateError={translateError}
+					onTranslate={handleTranslate}
+					onRetranslate={handleRetranslate}
+					onRemove={handleRemove}
+				/>
+			) : tweet ? (
+				<TweetCard
+					cardRef={cardRef}
+					tweet={tweet}
+					sourceType="x.com"
+					watchlistId={watchlistId}
+					itemId={item.id}
+					truncated={Boolean(
+						(item.payload as { meta?: { truncated?: boolean } } | null)?.meta?.truncated,
+					)}
+					initialPreview={item.preview}
+					onPreviewLoaded={handlePreviewLoaded}
+					translation={translation}
+					translating={translating}
+					translateError={translateError}
+					onTranslate={handleTranslate}
+					onRetranslate={handleRetranslate}
+					onOpenMedia={onOpenMedia}
+					onRemove={handleRemove}
+				/>
+			) : null}
+		</div>
+	);
+});
 
 export function WatchlistDetailPage() {
 	const { id } = useParams();
@@ -701,87 +815,21 @@ export function WatchlistDetailPage() {
 									masonry
 									data-testid="posts-masonry"
 								>
-									{s.items.map((item, index) => {
-										const snap = isMobile ? "snap-start" : undefined;
-										const translationData = item.translatedText
-											? {
-													translatedText: item.translatedText,
-													quotedTranslatedText: item.quotedTranslatedText ?? null,
-													summaryText: item.summaryText ?? null,
-												}
-											: null;
-										const itemTranslating = s.translatingIds.has(item.id);
-										const itemError = s.itemTranslateErrors.get(item.id) ?? null;
-
-										if (item.sourceType === "custom") {
-											return (
-												<div
-													key={item.id}
-													data-source-type="custom"
-													data-item-id={item.id}
-													data-testid="posts-masonry-card"
-													className={cn("animate-fade-up", snap)}
-													style={staggerStyle(index)}
-												>
-													<CustomItemCard
-														cardRef={(el) => bindCardRef(item.id, el)}
-														sourceType="custom"
-														title={item.title}
-														body={item.text}
-														createdAt={new Date(item.createdAtMs).toISOString()}
-														authorName={item.authorUsername}
-														url={
-															(item.payload as { body?: { url?: string } } | null)?.body?.url ??
-															null
-														}
-														watchlistId={watchlistId}
-														itemId={item.id}
-														initialPreview={item.preview}
-														onPreviewLoaded={(preview) => vm.onItemPreview(item.id, preview)}
-														translation={translationData}
-														translating={itemTranslating}
-														translateError={itemError}
-														onTranslate={() => void vm.translateItem(item.id)}
-														onRetranslate={() => void vm.retranslateItem(item.id)}
-														onRemove={() => setDeleteTarget(item)}
-													/>
-												</div>
-											);
-										}
-										const tweet = itemToTweet(item);
-										if (!tweet) return null;
-										return (
-											<div
-												key={item.id}
-												data-source-type="x.com"
-												data-item-id={item.id}
-												data-testid="posts-masonry-card"
-												className={cn("animate-fade-up", snap)}
-												style={staggerStyle(index)}
-											>
-												<TweetCard
-													cardRef={(el) => bindCardRef(item.id, el)}
-													tweet={tweet}
-													sourceType="x.com"
-													watchlistId={watchlistId}
-													itemId={item.id}
-													truncated={Boolean(
-														(item.payload as { meta?: { truncated?: boolean } } | null)?.meta
-															?.truncated,
-													)}
-													initialPreview={item.preview}
-													onPreviewLoaded={(preview) => vm.onItemPreview(item.id, preview)}
-													translation={translationData}
-													translating={itemTranslating}
-													translateError={itemError}
-													onTranslate={() => void vm.translateItem(item.id)}
-													onRetranslate={() => void vm.retranslateItem(item.id)}
-													onOpenMedia={setLightboxMedia}
-													onRemove={() => setDeleteTarget(item)}
-												/>
-											</div>
-										);
-									})}
+									{s.items.map((item, index) => (
+										<WatchlistPostRow
+											key={item.id}
+											item={item}
+											index={index}
+											isMobile={isMobile}
+											watchlistId={watchlistId}
+											translating={s.translatingIds.has(item.id)}
+											translateError={s.itemTranslateErrors.get(item.id) ?? null}
+											bindCardRef={bindCardRef}
+											actions={vm}
+											onOpenMedia={setLightboxMedia}
+											onRemove={setDeleteTarget}
+										/>
+									))}
 								</AnimatedCardList>
 
 								{s.nextCursor ? (

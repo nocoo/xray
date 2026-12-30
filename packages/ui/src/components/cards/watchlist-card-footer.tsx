@@ -31,10 +31,10 @@ import {
 } from "@nocoo/basalt/icons";
 
 import { ActionTooltip } from "@/components/action-tooltip";
-import { useNow } from "@/hooks/use-now";
+import { CompactTime } from "@/components/relative-timestamp";
 import { copyChannelText } from "@/lib/channel-reader";
 import type { TweetMetrics } from "@/lib/tweet-types";
-import { cn, formatCount, formatLocalDateTime, formatTimeAgo } from "@/lib/utils";
+import { cn, formatCount, formatLocalDateTime } from "@/lib/utils";
 import type { ZhetoSaveState } from "@/lib/zheto-save";
 
 export type PostFooterDetails = {
@@ -95,7 +95,6 @@ export function WatchlistCardFooter({
 	onOpenDetail?: (opener: HTMLElement) => void;
 	onRemove?: () => void;
 }) {
-	const nowMs = useNow();
 	const copyText = details?.copyText?.trim() || undefined;
 	const hasAuthorLink = Boolean(details?.authorUrl && details?.authorHandle);
 	const parsedDate = details?.createdAt ? new Date(details.createdAt) : null;
@@ -132,9 +131,7 @@ export function WatchlistCardFooter({
 						aria-label="Copy post time"
 						onClick={() => void copyWithToast(fullTimestamp, "Post time copied")}
 					>
-						<time dateTime={details.createdAt}>
-							{formatTimeAgo(details.createdAt, "compact", nowMs)}
-						</time>
+						<CompactTime iso={details.createdAt} />
 					</Button>
 				</ActionTooltip>
 			) : null}

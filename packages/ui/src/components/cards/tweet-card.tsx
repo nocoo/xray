@@ -13,7 +13,6 @@ import {
 } from "@/components/link-preview-card";
 import { SourceChip } from "@/components/source-chip";
 import { XAvatar } from "@/components/x-avatar";
-import { useNow } from "@/hooks/use-now";
 import {
 	POST_TEXT_CLAMP_LINES,
 	PURE_TEXT_CLAMP_LINES,
@@ -75,7 +74,6 @@ export const TweetCard = memo(function TweetCard({
 	itemId,
 	onOpenMedia,
 }: TweetCardProps) {
-	const nowMs = useNow();
 	const [detailOpen, setDetailOpen] = useState(false);
 	const detailOpenerRef = useRef<HTMLElement | null>(null);
 	const localCardRef = useRef<HTMLDivElement | null>(null);
@@ -424,7 +422,6 @@ export const TweetCard = memo(function TweetCard({
 					<QuotedTweetBlock
 						tweet={resolvedQuotedTweet}
 						compact
-						nowMs={nowMs}
 						hideMedia={hasMainMedia}
 						revealKey={actions.quoteRevealKey}
 						translating={translating}
@@ -448,7 +445,6 @@ export const TweetCard = memo(function TweetCard({
 					returnFocusRef={detailOpenerRef}
 					tweet={displayTweet}
 					preview={effectivePreview}
-					nowMs={nowMs}
 					insightText={translation?.summaryText ?? null}
 					bodyRevealKey={actions.bodyRevealKey}
 					quoteRevealKey={actions.quoteRevealKey}

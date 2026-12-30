@@ -151,7 +151,6 @@ export function TweetDetailDialog({
 	returnFocusRef,
 	tweet,
 	preview,
-	nowMs,
 	insightText,
 	bodyRevealKey = 0,
 	quoteRevealKey = 0,
@@ -167,7 +166,6 @@ export function TweetDetailDialog({
 	returnFocusRef: RefObject<HTMLElement | null>;
 	tweet: Tweet;
 	preview?: ItemPreview | null;
-	nowMs: number;
 	insightText?: string | null;
 	bodyRevealKey?: number;
 	quoteRevealKey?: number;
@@ -330,7 +328,6 @@ export function TweetDetailDialog({
 						<QuotedTweetBlock
 							tweet={tweet.quoted_tweet}
 							compact={false}
-							nowMs={nowMs}
 							revealKey={quoteRevealKey}
 							translating={translation?.loading}
 							openTitle={tweet.is_quote ? "Open quoted post on X" : "Open original post on X"}

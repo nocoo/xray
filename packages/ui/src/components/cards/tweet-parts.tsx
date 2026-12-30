@@ -4,6 +4,7 @@ import { Fragment, useLayoutEffect, useRef } from "react";
 import { ExpandableText } from "@/components/expandable-text";
 import { XLogo } from "@/components/icons/x-logo";
 import { XVerified } from "@/components/icons/x-verified";
+import { CompactTime } from "@/components/relative-timestamp";
 import { XAvatar } from "@/components/x-avatar";
 import { POST_TEXT_CLAMP_LINES, shouldOpenTextInDialog } from "@/lib/expandable-text";
 import { animateTextReveal } from "@/lib/motion";
@@ -15,7 +16,7 @@ import {
 	type TweetLinkItem,
 } from "@/lib/tweet-presentation";
 import type { Tweet } from "@/lib/tweet-types";
-import { cn, formatTimeAgo } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 import type { LightboxSlide } from "./media-lightbox";
 import { TweetMediaGrid } from "./tweet-media";
@@ -168,7 +169,6 @@ export function PostLinkList({
 export function QuotedTweetBlock({
 	tweet,
 	compact = true,
-	nowMs,
 	hideMedia = false,
 	revealKey = 0,
 	translating = false,
@@ -178,7 +178,6 @@ export function QuotedTweetBlock({
 }: {
 	tweet: Tweet;
 	compact?: boolean;
-	nowMs: number;
 	hideMedia?: boolean;
 	revealKey?: number;
 	translating?: boolean;
@@ -245,12 +244,10 @@ export function QuotedTweetBlock({
 						<span className="text-xs text-basalt-muted-foreground" aria-hidden="true">
 							·
 						</span>
-						<time
-							dateTime={tweet.created_at}
+						<CompactTime
+							iso={tweet.created_at}
 							className="shrink-0 text-xs text-basalt-muted-foreground tabular-nums"
-						>
-							{formatTimeAgo(tweet.created_at, "compact", nowMs)}
-						</time>
+						/>
 					</>
 				) : null}
 				<a

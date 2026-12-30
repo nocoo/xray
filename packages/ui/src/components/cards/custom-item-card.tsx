@@ -1,6 +1,6 @@
 import { Badge } from "@nocoo/basalt";
 import type { ItemPreview, SourceType } from "@xray/shared";
-import { type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { requestItemPreview } from "@/api/item-preview";
 import { ExpandableText } from "@/components/expandable-text";
@@ -44,7 +44,7 @@ export type CustomItemCardProps = {
 };
 
 /** Custom / push item card — source_type=custom, distinct from x.com tweet cards. */
-export function CustomItemCard({
+export const CustomItemCard = memo(function CustomItemCard({
 	cardRef,
 	title,
 	body,
@@ -222,4 +222,4 @@ export function CustomItemCard({
 			)}
 		</>
 	);
-}
+});

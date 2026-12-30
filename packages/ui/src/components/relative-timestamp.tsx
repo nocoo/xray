@@ -3,6 +3,15 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@nocoo/basalt/component
 import { useNow } from "@/hooks/use-now";
 import { formatLocalDateTime, formatTimeAgo } from "@/lib/utils";
 
+export function CompactTime({ iso, className }: { iso: string; className?: string }) {
+	const nowMs = useNow();
+	return (
+		<time dateTime={iso} className={className}>
+			{formatTimeAgo(iso, "compact", nowMs)}
+		</time>
+	);
+}
+
 export function RelativeTimestamp({ timestamp }: { timestamp: number }) {
 	const nowMs = useNow();
 	const date = new Date(timestamp);
