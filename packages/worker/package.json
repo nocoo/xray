@@ -24,7 +24,7 @@
 		"@cloudflare/workers-types": "5.20261217.1",
 		"cf": "1.2.0",
 		"esbuild": "0.28.2",
-		"miniflare": "5.20261216.0",
+		"miniflare": "5.20261217.1",
 		"vite": "^8.0.0"
 	}
 }
