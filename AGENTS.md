@@ -7,21 +7,21 @@ Docs: [README](README.md) · [Index](docs/README.md) · [Charter](docs/01-rewrit
 
 - Dev: `bun run dev` (`https://xray.dev.hexly.ai` -> `:7007`, Demo/E2E/Prod); stop Demo before `bun run env:db -- init --mode demo`.
 - Build & checks: run `bun run build:shared && bun run build` before `preview` or isolated tests; prod secret names live in [.env.example](.env.example).
-- Worker & `cf` CLI (`1.0.0`): configured via [cloudflare.config.ts](packages/worker/cloudflare.config.ts) + [vite.config.mts](packages/worker/vite.config.mts); in `packages/worker` use `cf dev`, `cf workers types` (`cf:typegen`), `cf build` (Build Output v1 at `.cloudflare/output/v1/workers/default/`), `cf deploy --prebuilt --dry-run` (`deploy:check`), and D1 UUID migrations `cf d1 migrations apply af2cbf2a-da14-4fd1-ab45-0f996ef09437 --dir packages/worker/migrations`. B1 uploads `packages/worker/.cloudflare/output` (`cf-output`).
+- Worker & `cf` CLI (`1.2.0`): configured via [cloudflare.config.ts](packages/worker/cloudflare.config.ts) + [vite.config.mts](packages/worker/vite.config.mts); in `packages/worker` use `cf dev`, `cf workers types` (`cf:typegen`), `cf build` (Build Output v1 at `.cloudflare/output/v1/workers/default/`), `cf deploy --prebuilt --dry-run` (`deploy:check`), and D1 UUID migrations `cf d1 migrations apply af2cbf2a-da14-4fd1-ab45-0f996ef09437 --dir packages/worker/migrations`. B1 uploads `packages/worker/.cloudflare/output` (`cf-output`).
 - Isolated Worker/E2E: unset `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and `CF_API_TOKEN` before `bun run test:l2` and `bun run test:l3`.
 - E2E harness: `bun run test:l3` runs `scripts/test-l3.ts` (isolated stack + fixture JWTs); unmanaged Playwright or inherited CF prod creds fail.
 - Release: `bun run release` needs `gh` auth + green exact-SHA CI.
 
 ## Invariants
 
-- Hosts: `xray.hexly.ai` requires CF Access; `xray-ingest.worker.hexly.ai` allows only `/api/live`, ingest graph/push, channel articles, and queries. For `/api/live` and monitoring setup, use `system1-live`.
+- Hosts: `xray.hexly.ai` requires CF Access; `xray-ingest.worker.hexly.ai` allows only `/api/live`, ingest graph/push, scoped watchlist items/members, channel articles, and queries. For `/api/live` and monitoring setup, use `system1-live`.
 - Tenant & auth: derive `user_id` from verified auth, never client fields; keep Access `iss`/`sub` binding and Origin checks, failing closed on conflict.
 - No auth bypass: Demo/E2E verify signed fixture JWTs; local JWKS, presentation time, and `XRAY_EXTERNAL` require `ENVIRONMENT=development|test`.
 - Secrets: tokens show plaintext once (hashes stored) and Bearer cannot manage tokens; encrypt zhe.to webhooks with AES-256-GCM + tenant/field AAD; local Magpie keys stay in browser `localStorage` only.
 - Ingest & AI: ingest validates, dedupes, and logs without triggering AI; Worker is passive storage for prompts (`GET/PATCH /api/settings`) and idempotent batch translation writes (`PUT /api/watchlists/:id/translations`); translation runs client-side in `packages/ui/src/translator/` via AI SDK `ToolLoopAgent` against local Magpie (`http://127.0.0.1:3425`, default `group/fast`).
-- Channels: 1 key/channel (`articles:write`), dedupe `(channel_id, external_id)`, browser-only edits/deletes, HTTPS images only ([11](docs/11-channels.md)).
+- Channels: multiple scoped keys/channel (`articles:read|write|update|delete`), scoped producer + browser CRUD, dedupe `(channel_id, external_id)`, HTTPS images only ([11](docs/11-channels.md)).
 - Read & previews: D1 read state defaults unread (glowing dots, no counts; browser-only); link previews are browser-only, public HTTPS HTML, tenant-verified.
-- Query tokens: `query:read` only, no side effects; 1 `watchlistId` or `channelId`, atomic grants, context-bound HMAC cursors ([16](docs/16-query-tokens.md)).
+- Query tokens: `query:read` only, content read-only (updates `last_used_at_ms` telemetry only); 1 `watchlistId` or `channelId`, atomic grants, context-bound HMAC cursors ([16](docs/16-query-tokens.md)).
 - UI & Basalt: use `PageHeader`, dialogs, tag Popover, `TagBadge` (6-color hash), `--basalt-bright` (`LayerCard.Well`) for reading; tags sit below title.
 - Mobile: doc scroll, edge-to-edge island, sticky `AppHeader`, 44px targets, `viewport-fit=cover` safe areas ([14](docs/14-immersive-mobile-reading.md)).
 - Packages: `@xray/shared` pure, `@xray/ui` ViewModels zero-DOM, `@xray/worker` no React; root manifests use bare SemVer (`v` display prefix).
