@@ -195,7 +195,7 @@ describe("watchlist-detail pure helpers", () => {
 });
 
 describe("createWatchlistDetailVm", () => {
-	test("load translate loadMore patch", async () => {
+	test("load loadMore patch", async () => {
 		const api = {
 			fetchWatchlist: vi.fn().mockResolvedValue(wl),
 			fetchMembers: vi.fn().mockResolvedValue([member]),
@@ -204,14 +204,12 @@ describe("createWatchlistDetailVm", () => {
 				.mockResolvedValueOnce({ items: [item], next_cursor: "c2" })
 				.mockResolvedValueOnce({ items: [{ ...item, id: 100 }], next_cursor: null })
 				.mockResolvedValueOnce({ items: [item], next_cursor: null })
-				.mockResolvedValueOnce({ items: [item], next_cursor: "c3" })
-				.mockResolvedValueOnce({ items: [{ ...item, id: 101 }], next_cursor: null }),
+				.mockResolvedValueOnce({ items: [item], next_cursor: null }),
 			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
 			deleteMember: vi.fn().mockResolvedValue({ deleted: true }),
 			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
 			deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi.fn().mockResolvedValue({ ...wl, translateEnabled: false }),
-			translateWatchlist: vi.fn().mockResolvedValue({ results: [], timed_out: false }),
 		};
 		const vm = createWatchlistDetailVm(api, 3);
 		await vm.load();
@@ -219,13 +217,6 @@ describe("createWatchlistDetailVm", () => {
 		expect(vm.getState().nextCursor).toBe("c2");
 		await vm.loadMore();
 		expect(vm.getState().items).toHaveLength(2);
-		vm.onItemTranslated(99, { translatedText: "你好", summaryText: "s" });
-		expect(vm.getState().items.find((i) => i.id === 99)?.translatedText).toBe("你好");
-		vm.onItemTranslated(99, { translatedText: "你好2" });
-		expect(vm.getState().items.find((i) => i.id === 99)?.summaryText).toBeNull();
-		vm.onItemTranslated(404, { translatedText: "x" });
-		await vm.translate();
-		expect(api.translateWatchlist).toHaveBeenCalledWith(3, { limit: 20 });
 		await vm.removeMember(1);
 		expect(api.deleteMember).toHaveBeenCalledWith(3, 1);
 		vm.setSourceFilter("x.com");
@@ -255,7 +246,6 @@ describe("createWatchlistDetailVm", () => {
 				deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
 				deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
 				updateWatchlist: vi.fn(),
-				translateWatchlist: vi.fn(),
 			},
 			0,
 		);
@@ -263,7 +253,7 @@ describe("createWatchlistDetailVm", () => {
 		expect(vm.getState().error).toBe("invalid watchlist");
 	});
 
-	test("setTranslateEnabled and loadLogs", async () => {
+	test("loadLogs handles success, error, and invalid id", async () => {
 		const api = {
 			fetchWatchlist: vi.fn().mockResolvedValue(wl),
 			fetchMembers: vi.fn().mockResolvedValue([]),
@@ -287,25 +277,10 @@ describe("createWatchlistDetailVm", () => {
 			deleteMember: vi.fn(),
 			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
 			deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
-			updateWatchlist: vi
-				.fn()
-				.mockResolvedValueOnce({ ...wl, translateEnabled: false })
-				.mockRejectedValueOnce(new Error("save failed")),
-			translateWatchlist: vi.fn(),
+			updateWatchlist: vi.fn().mockResolvedValue(wl),
 		};
 		const vm = createWatchlistDetailVm(api, 3);
-		// no-op when wl not loaded yet
-		await vm.setTranslateEnabled(true);
-		expect(api.updateWatchlist).not.toHaveBeenCalled();
-
 		await vm.load();
-		await vm.setTranslateEnabled(false);
-		expect(api.updateWatchlist).toHaveBeenCalledWith(3, { translateEnabled: false });
-		expect(vm.getState().wl?.translateEnabled).toBe(false);
-		await vm.setTranslateEnabled(true);
-		expect(vm.getState().settingsError).toBe("save failed");
-		expect(vm.getState().wl?.translateEnabled).toBe(false);
-		// load() already consumed first mock ([]); this is second mock (1 log)
 		await vm.loadLogs();
 		expect(vm.getState().logs).toHaveLength(1);
 		expect(vm.getState().logsError).toBeNull();
@@ -316,59 +291,16 @@ describe("createWatchlistDetailVm", () => {
 
 		const badId = createWatchlistDetailVm(api, 0);
 		await badId.loadLogs();
-		await badId.setTranslateEnabled(true);
-		expect(api.updateWatchlist).toHaveBeenCalledTimes(2);
 	});
 
-	test("translate failure only rolls back enabled flag after concurrent reload", async () => {
-		let resolvePatch: (v: unknown) => void = () => undefined;
-		const patchPromise = new Promise((resolve) => {
-			resolvePatch = resolve;
-		});
-		const api = {
-			fetchWatchlist: vi
-				.fn()
-				.mockResolvedValueOnce(wl)
-				.mockResolvedValueOnce({ ...wl, name: "Reloaded" }),
-			fetchMembers: vi.fn().mockResolvedValue([]),
-			fetchItems: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
-			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
-			deleteMember: vi.fn(),
-			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
-			deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
-			updateWatchlist: vi.fn().mockReturnValue(patchPromise),
-			translateWatchlist: vi.fn(),
-		};
-		const vm = createWatchlistDetailVm(api, 3);
-		await vm.load();
-		const pending = vm.setTranslateEnabled(false);
-		expect(vm.getState().wl?.translateEnabled).toBe(false);
-		// Concurrent reload brings fresher name while PATCH still in flight
-		await vm.load();
-		expect(vm.getState().wl?.name).toBe("Reloaded");
-		resolvePatch(Promise.reject(new Error("save failed")));
-		await pending.catch(() => undefined);
-		await vi.waitFor(() => expect(vm.getState().settingsError).toBe("save failed"));
-		expect(vm.getState().wl?.name).toBe("Reloaded");
-		expect(vm.getState().wl?.translateEnabled).toBe(true);
-	});
-
-	test("stale translate and loadLogs responses are ignored", async () => {
+	test("stale loadLogs responses are ignored", async () => {
 		let resolveSlowLogs: (v: unknown) => void = () => undefined;
 		let rejectSlowLogs: (e: unknown) => void = () => undefined;
-		let resolveSlowPatch: (v: unknown) => void = () => undefined;
-		let rejectSlowPatch: (e: unknown) => void = () => undefined;
 		const slowLogsOk = new Promise((resolve) => {
 			resolveSlowLogs = resolve;
 		});
 		const slowLogsErr = new Promise((_, reject) => {
 			rejectSlowLogs = reject;
-		});
-		const slowPatchOk = new Promise((resolve) => {
-			resolveSlowPatch = resolve;
-		});
-		const slowPatchErr = new Promise((_, reject) => {
-			rejectSlowPatch = reject;
 		});
 		const logRow = (id: number) => ({
 			id,
@@ -386,7 +318,7 @@ describe("createWatchlistDetailVm", () => {
 			fetchItems: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
 			fetchWatchlistIngestLogs: vi
 				.fn()
-				.mockResolvedValueOnce([]) // initial load()
+				.mockResolvedValueOnce([])
 				.mockReturnValueOnce(slowLogsOk)
 				.mockResolvedValueOnce([logRow(9)])
 				.mockReturnValueOnce(slowLogsErr)
@@ -394,18 +326,11 @@ describe("createWatchlistDetailVm", () => {
 			deleteMember: vi.fn(),
 			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
 			deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
-			updateWatchlist: vi
-				.fn()
-				.mockReturnValueOnce(slowPatchOk)
-				.mockResolvedValueOnce({ ...wl, translateEnabled: false })
-				.mockReturnValueOnce(slowPatchErr)
-				.mockResolvedValueOnce({ ...wl, translateEnabled: true }),
-			translateWatchlist: vi.fn(),
+			updateWatchlist: vi.fn(),
 		};
 		const vm = createWatchlistDetailVm(api, 3);
 		await vm.load();
 
-		// Stale success
 		const firstLogs = vm.loadLogs();
 		await vm.loadLogs();
 		expect(vm.getState().logs[0]?.id).toBe(9);
@@ -413,7 +338,6 @@ describe("createWatchlistDetailVm", () => {
 		await firstLogs;
 		expect(vm.getState().logs[0]?.id).toBe(9);
 
-		// Stale error
 		const staleErrLogs = vm.loadLogs();
 		await vm.loadLogs();
 		expect(vm.getState().logs[0]?.id).toBe(10);
@@ -421,24 +345,6 @@ describe("createWatchlistDetailVm", () => {
 		await staleErrLogs.catch(() => undefined);
 		expect(vm.getState().logsError).toBeNull();
 		expect(vm.getState().logs[0]?.id).toBe(10);
-
-		// Stale translate success
-		const firstPatch = vm.setTranslateEnabled(false);
-		await vm.setTranslateEnabled(false);
-		await vi.waitFor(() => expect(vm.getState().settingsSaving).toBe(false));
-		resolveSlowPatch({ ...wl, translateEnabled: false, name: "STALE_OK" });
-		await firstPatch;
-		expect(vm.getState().wl?.name).not.toBe("STALE_OK");
-
-		// Stale translate error must not flip flag / set error after newer success
-		const stalePatch = vm.setTranslateEnabled(false);
-		await vm.setTranslateEnabled(true);
-		await vi.waitFor(() => expect(vm.getState().wl?.translateEnabled).toBe(true));
-		const errBefore = vm.getState().settingsError;
-		rejectSlowPatch(new Error("stale patch fail"));
-		await stalePatch.catch(() => undefined);
-		expect(vm.getState().wl?.translateEnabled).toBe(true);
-		expect(vm.getState().settingsError).toBe(errBefore);
 	});
 
 	test("itemToTweet more author branches", () => {
@@ -871,7 +777,7 @@ describe("createWatchlistDetailVm", () => {
 		expect(t2?.quoted_tweet).toBeUndefined();
 	});
 
-	test("load/loadMore/translate/remove errors + filter reload", async () => {
+	test("load/loadMore/remove errors + filter reload", async () => {
 		const api = {
 			fetchWatchlist: vi.fn().mockRejectedValueOnce(new Error("L")).mockResolvedValue(wl),
 			fetchMembers: vi.fn().mockResolvedValue([member]),
@@ -881,20 +787,12 @@ describe("createWatchlistDetailVm", () => {
 			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
 			deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi.fn().mockResolvedValue(wl),
-			translateWatchlist: vi
-				.fn()
-				.mockResolvedValueOnce({ results: [], timed_out: true })
-				.mockRejectedValueOnce(new Error("tr")),
 		};
 		const vm = createWatchlistDetailVm(api, 3);
 		await vm.load();
 		expect(vm.getState().error).toBe("L");
 		api.fetchWatchlist.mockResolvedValue(wl);
 		await vm.load();
-		await vm.translate();
-		expect(vm.getState().error).toContain("timed out");
-		await vm.translate();
-		expect(vm.getState().error).toBe("tr");
 		await vm.removeMember(1);
 		expect(vm.getState().error).toBe("rm");
 		vm.setActiveTab("members");
@@ -910,80 +808,6 @@ describe("createWatchlistDetailVm", () => {
 		await vm.loadMore();
 		expect(vm.getState().error).toBe("more");
 	});
-
-	test("load auto-translates when enabled and items are untranslated", async () => {
-		const untranslated = { ...item, aiStatus: "pending" };
-		const api = {
-			fetchWatchlist: vi.fn().mockResolvedValue(wl),
-			fetchMembers: vi.fn().mockResolvedValue([]),
-			fetchItems: vi.fn().mockResolvedValue({ items: [untranslated], next_cursor: null }),
-			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
-			deleteMember: vi.fn(),
-			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
-			deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
-			updateWatchlist: vi.fn(),
-			translateWatchlist: vi.fn().mockResolvedValue({ results: [], timed_out: false }),
-		};
-		const vm = createWatchlistDetailVm(api, 3);
-		await vm.load();
-		await vi.waitFor(() => expect(api.translateWatchlist).toHaveBeenCalledWith(3, { limit: 20 }));
-	});
-
-	test("load does not auto-translate when disabled or already translated", async () => {
-		const untranslated = { ...item, aiStatus: "not_requested" };
-		const succeeded = { ...item, aiStatus: "succeeded", translatedText: "你好" };
-		const disabledApi = {
-			fetchWatchlist: vi.fn().mockResolvedValue({ ...wl, translateEnabled: false }),
-			fetchMembers: vi.fn().mockResolvedValue([]),
-			fetchItems: vi.fn().mockResolvedValue({ items: [untranslated], next_cursor: null }),
-			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
-			deleteMember: vi.fn(),
-			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
-			deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
-			updateWatchlist: vi.fn(),
-			translateWatchlist: vi.fn(),
-		};
-		await createWatchlistDetailVm(disabledApi, 3).load();
-		expect(disabledApi.translateWatchlist).not.toHaveBeenCalled();
-
-		const doneApi = {
-			...disabledApi,
-			fetchWatchlist: vi.fn().mockResolvedValue(wl),
-			fetchItems: vi.fn().mockResolvedValue({ items: [succeeded], next_cursor: null }),
-			translateWatchlist: vi.fn(),
-		};
-		await createWatchlistDetailVm(doneApi, 3).load();
-		expect(doneApi.translateWatchlist).not.toHaveBeenCalled();
-
-		const silentApi = {
-			...disabledApi,
-			fetchWatchlist: vi.fn().mockResolvedValue(wl),
-			fetchItems: vi.fn().mockResolvedValue({ items: [untranslated], next_cursor: null }),
-			translateWatchlist: vi.fn(),
-		};
-		await createWatchlistDetailVm(silentApi, 3).load({ silent: true });
-		expect(silentApi.translateWatchlist).not.toHaveBeenCalled();
-	});
-
-	test("turning auto-translate on starts a batch", async () => {
-		const untranslated = { ...item, aiStatus: "not_requested" };
-		const api = {
-			fetchWatchlist: vi.fn().mockResolvedValue({ ...wl, translateEnabled: false }),
-			fetchMembers: vi.fn().mockResolvedValue([]),
-			fetchItems: vi.fn().mockResolvedValue({ items: [untranslated], next_cursor: null }),
-			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
-			deleteMember: vi.fn(),
-			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
-			deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
-			updateWatchlist: vi.fn().mockResolvedValue(wl),
-			translateWatchlist: vi.fn().mockResolvedValue({ results: [], timed_out: false }),
-		};
-		const vm = createWatchlistDetailVm(api, 3);
-		await vm.load();
-		expect(api.translateWatchlist).not.toHaveBeenCalled();
-		await vm.setTranslateEnabled(true);
-		await vi.waitFor(() => expect(api.translateWatchlist).toHaveBeenCalledWith(3, { limit: 20 }));
-	});
 });
 
 test("refresh retains the feed while source changes discard stale loads and pagination", async () => {
@@ -996,7 +820,6 @@ test("refresh retains the feed while source changes discard stale loads and pagi
 		deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
 		deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
 		updateWatchlist: vi.fn(),
-		translateWatchlist: vi.fn(),
 	};
 	const vm = createWatchlistDetailVm(api, 3);
 	await vm.load();
@@ -1069,7 +892,6 @@ test("timeRangeToDays, setTimeRange, loadMore with days, and resetFilters", asyn
 		deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
 		deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
 		updateWatchlist: vi.fn(),
-		translateWatchlist: vi.fn(),
 	};
 	const vm = createWatchlistDetailVm(api, 3);
 	await vm.load();
@@ -1114,37 +936,6 @@ test("timeRangeToDays, setTimeRange, loadMore with days, and resetFilters", asyn
 	expect(vm.getState().sourceFilter).toBe("all");
 	expect(vm.getState().timeRange).toBe("all");
 	expect(api.fetchItems).toHaveBeenLastCalledWith(3, { limit: 50 });
-});
-
-test("translate tracks translating flag and ignores overlapping translate calls", async () => {
-	let finishTranslate = (_value: { results: never[]; timed_out: boolean }) => {};
-	const api = {
-		fetchWatchlist: vi.fn().mockResolvedValue({ ...wl, translateEnabled: false }),
-		fetchMembers: vi.fn().mockResolvedValue([]),
-		fetchItems: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
-		fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
-		deleteMember: vi.fn(),
-		deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
-		deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
-		updateWatchlist: vi.fn(),
-		translateWatchlist: vi.fn().mockImplementationOnce(
-			() =>
-				new Promise((resolve) => {
-					finishTranslate = resolve;
-				}),
-		),
-	};
-	const vm = createWatchlistDetailVm(api, 3);
-	expect(vm.getState().translating).toBe(false);
-
-	const first = vm.translate();
-	expect(vm.getState().translating).toBe(true);
-	await vm.translate();
-	expect(api.translateWatchlist).toHaveBeenCalledTimes(1);
-
-	finishTranslate({ results: [], timed_out: false });
-	await first;
-	expect(vm.getState().translating).toBe(false);
 });
 
 test("itemToTweet maps entities for main and quoted tweets", () => {
@@ -1240,7 +1031,6 @@ test("removeItem deletes via API, awaits exit hook, evicts item, and handles fai
 			deleteItem,
 			deleteWatchlist: vi.fn().mockResolvedValue({ deleted: true }),
 			updateWatchlist: vi.fn(),
-			translateWatchlist: vi.fn(),
 		},
 		3,
 	);
@@ -1282,7 +1072,6 @@ test("updateDetails and deleteCurrentWatchlist handle success and error paths", 
 			deleteItem: vi.fn(),
 			deleteWatchlist,
 			updateWatchlist,
-			translateWatchlist: vi.fn(),
 		},
 		3,
 	);
@@ -1314,7 +1103,6 @@ test("onItemPreview updates matching item preview in store", async () => {
 			deleteItem: vi.fn(),
 			deleteWatchlist: vi.fn(),
 			updateWatchlist: vi.fn(),
-			translateWatchlist: vi.fn(),
 		},
 		3,
 	);

@@ -4,7 +4,6 @@ import app from "../index.js";
 import { externalBinding } from "../test/external-binding.js";
 import { identityHeaders, localIdentityBindings } from "../test/signed-identity.js";
 import { createSqliteD1 } from "../test/sqlite-d1.js";
-import { chatCompletion, translateAndSummarize } from "./ai-client.js";
 import { externalFetch } from "./external.js";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -49,108 +48,33 @@ describe("external response boundary", () => {
 		expect(publicFetch).toHaveBeenCalledWith("https://provider.example.com/path", init);
 	});
 
-	test("translation and summary construct provider requests and parse actual responses", async () => {
-		vi.stubGlobal("fetch", () => {
-			throw new Error("Unexpected public egress");
-		});
-		const requests: Request[] = [];
+	test("removed cloud AI endpoints return JSON 404 instead of SPA HTML", async () => {
 		const env = {
-			XRAY_EXTERNAL: externalBinding(async (input, init) => {
-				const request = new Request(input, init);
-				requests.push(request.clone());
-				return Response.json({
-					choices: [
-						{
-							message: {
-								content: requests.length === 1 ? "[翻译]\n正文\n[引用翻译]\n引用" : "Summary",
-							},
-						},
-					],
-				});
-			}),
+			DB: createSqliteD1(),
+			ENVIRONMENT: "test",
+			...localIdentityBindings,
+			ASSETS: externalBinding(async () => new Response("<html>SPA</html>", { status: 200 })),
 		};
-		const signal = new AbortController().signal;
-		const result = await translateAndSummarize(
-			{
-				text: "Post",
-				quotedText: "Reference",
-				apiKey: "fixture-key",
-				model: "fixture-model",
-				summaryPrompt: "Summarize",
-				signal,
-			},
-			env,
-		);
-		expect(result).toEqual({
-			translatedText: "正文",
-			quotedTranslatedText: "引用",
-			summaryText: "Summary",
-		});
-		expect(requests).toHaveLength(2);
-		for (const request of requests) {
-			expect(request.url).toBe("https://api.openai.com/v1/chat/completions");
-			expect(request.method).toBe("POST");
-			expect(request.headers.get("authorization")).toBe("Bearer fixture-key");
-			expect(await request.json()).toMatchObject({
-				model: "fixture-model",
-				messages: [
-					{ role: "system" },
-					{ role: "user", content: "POST:\nPost\n\nREFERENCED:\nReference" },
-				],
-			});
-		}
-		await expect(
-			chatCompletion(
-				{ apiKey: "fixture", messages: [] },
-				{
-					XRAY_EXTERNAL: externalBinding(
-						async () => new Response("model unavailable", { status: 503 }),
-					),
-				},
-			),
-		).rejects.toThrow("upstream 503: model unavailable");
-	});
-
-	test("AI test uses signed identity and reports external status and malformed responses", async () => {
-		vi.stubGlobal("fetch", () => {
-			throw new Error("Unexpected public egress");
-		});
-		for (const [response, expected] of [
-			[Response.json({ choices: [{ message: { content: "ok" } }] }), { ok: true, status: 200 }],
-			[
-				new Response("rate limited", { status: 429 }),
-				{ ok: false, status: 429, error: "rate limited" },
-			],
-			[new Response("not JSON"), { ok: false, error: "upstream response is not JSON" }],
+		for (const [method, path] of [
+			["GET", "/api/ai-config"],
+			["PUT", "/api/ai-config"],
+			["POST", "/api/ai-config/test"],
+			["POST", "/api/watchlists/1/translate"],
 		] as const) {
-			const env = {
-				DB: createSqliteD1(),
-				ENVIRONMENT: "test",
-				...localIdentityBindings,
-				XRAY_EXTERNAL: externalBinding(async (input, init) => {
-					const request = new Request(input, init);
-					expect(request.headers.get("authorization")).toBe("Bearer draft-key");
-					expect(await request.json()).toMatchObject({ model: "draft-model", max_tokens: 8 });
-					expect(init?.signal).toBeInstanceOf(AbortSignal);
-					return response;
-				}),
-			};
-			const result = await app.request(
-				"/api/ai-config/test",
+			const res = await app.request(
+				path,
 				{
-					method: "POST",
+					method,
 					headers: {
 						host: "localhost",
 						origin: "http://localhost",
 						...identityHeaders(),
-						"content-type": "application/json",
 					},
-					body: JSON.stringify({ provider: "openai", apiKey: "draft-key", model: "draft-model" }),
 				},
 				env,
 			);
-			expect(result.status).toBe(200);
-			expect(await result.json()).toMatchObject({ data: expected });
+			expect(res.status, `${method} ${path}`).toBe(404);
+			expect(await res.json()).toEqual({ error: "Not found" });
 		}
 	});
 

@@ -27,7 +27,6 @@
 		"gate:routes": "bun run scripts/check-route-coverage.ts",
 		"release": "bun scripts/release.ts",
 		"test:l3": "bun run build && bun scripts/test-l3.ts",
-		"test:ai": "bun test --cwd packages/worker src/routes/ai-zheto-dashboard.test.ts src/lib/secrets-crypto.test.ts",
 		"preview": "bun run build && bun scripts/envs.ts dev --built",
 		"login:prod": "cloudflared access login https://xray.hexly.ai > /dev/null",
 		"env:db": "bun scripts/envs.ts",

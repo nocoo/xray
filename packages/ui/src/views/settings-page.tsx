@@ -2,33 +2,26 @@ import { Button, Field, Input, LayerCard } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { SectionRule } from "@nocoo/basalt/components/section-rule";
-import { SensitiveInput } from "@nocoo/basalt/components/sensitive-input";
-import { Textarea } from "@nocoo/basalt/components/textarea";
-import { Bot, PlugZap, Save, Settings2, UserRound } from "@nocoo/basalt/icons";
+import { Save, Settings2, UserRound } from "@nocoo/basalt/icons";
 import { useEffect, useMemo } from "react";
 
-import * as aiApi from "@/api/ai";
 import * as settingsApi from "@/api/settings";
 import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { FormSkeleton } from "@/components/loading-skeletons";
 import { SectionLabel } from "@/components/section-label";
 import { useUnsavedDraft } from "@/hooks/use-unsaved-draft";
-import { createAiSettingsVm } from "@/viewmodels/ai-settings-vm";
 import { createSettingsVm } from "@/viewmodels/settings-vm";
 import { useVm } from "@/viewmodels/use-vm";
 
 export function SettingsPage() {
 	usePageBreadcrumbs([{ label: "Settings" }]);
 	const accountVm = useMemo(() => createSettingsVm(settingsApi), []);
-	const aiVm = useMemo(() => createAiSettingsVm(aiApi), []);
 	const account = useVm(accountVm);
-	const ai = useVm(aiVm);
-	useUnsavedDraft(accountVm.isDirty() || aiVm.isDirty());
+	useUnsavedDraft(accountVm.isDirty());
 
 	useEffect(() => {
 		void accountVm.load();
-		void aiVm.load();
-	}, [accountVm, aiVm]);
+	}, [accountVm]);
 
 	return (
 		<div className="min-w-0 space-y-basalt-layout-lg">
@@ -38,7 +31,7 @@ export function SettingsPage() {
 						Settings
 					</SectionLabel>
 				}
-				description="Account preferences and AI configuration."
+				description="Account preferences."
 			/>
 
 			<SectionRule id="account" title={<SectionLabel icon={UserRound}>Account</SectionLabel>}>
@@ -79,111 +72,6 @@ export function SettingsPage() {
 									</div>
 								</form>
 							</>
-						)}
-					</LayerCard.Body>
-				</LayerCard>
-			</SectionRule>
-
-			<SectionRule
-				id="ai"
-				title={
-					<SectionLabel icon={Bot} tone="green">
-						AI
-					</SectionLabel>
-				}
-			>
-				<LayerCard padding="none">
-					<LayerCard.Body>
-						{ai.loading ? (
-							<FormSkeleton label="Loading AI settings" fields={4} paragraphs={2} />
-						) : (
-							<form
-								className="grid min-w-0 gap-4 sm:grid-cols-2"
-								onSubmit={(ev) => {
-									ev.preventDefault();
-									void aiVm.save();
-								}}
-							>
-								<Field label="Provider">
-									<Input
-										value={ai.provider}
-										onChange={(e) => aiVm.patchForm({ provider: e.target.value })}
-										required
-									/>
-								</Field>
-								<Field label="Model">
-									<Input
-										value={ai.model}
-										onChange={(e) => aiVm.patchForm({ model: e.target.value })}
-									/>
-								</Field>
-								<Field label="Base URL (optional)">
-									<Input
-										value={ai.baseUrl}
-										onChange={(e) => aiVm.patchForm({ baseUrl: e.target.value })}
-										placeholder="https://api.openai.com/v1"
-									/>
-								</Field>
-								<Field
-									label={`API key${ai.cfg?.hasApiKey ? ` (stored ${ai.cfg.apiKeyMasked})` : ""}`}
-								>
-									<SensitiveInput
-										value={ai.apiKey}
-										onChange={(e) => aiVm.patchForm({ apiKey: e.target.value })}
-										placeholder={ai.cfg?.hasApiKey ? "leave blank to keep" : "sk-…"}
-										autoComplete="off"
-										revealLabel="Show API key"
-										hideLabel="Hide API key"
-									/>
-								</Field>
-								<Field label="Translation prompt" className="min-w-0 sm:col-span-2">
-									<Textarea
-										rows={3}
-										value={ai.translationPrompt}
-										onChange={(e) => aiVm.patchForm({ translationPrompt: e.target.value })}
-									/>
-								</Field>
-								<Field label="Summary prompt (optional)" className="min-w-0 sm:col-span-2">
-									<Textarea
-										rows={2}
-										value={ai.summaryPrompt}
-										onChange={(e) => aiVm.patchForm({ summaryPrompt: e.target.value })}
-										placeholder="Instructions for summarizing each translated item"
-									/>
-								</Field>
-								<div className="flex flex-wrap items-center justify-end gap-2 border-t border-basalt-border pt-4 sm:col-span-2">
-									<Button type="submit" size="sm" loading={ai.saving}>
-										<Save className="size-4" strokeWidth={1.5} aria-hidden="true" />
-										{ai.saving ? "Saving…" : "Save"}
-									</Button>
-									<Button
-										type="button"
-										size="sm"
-										variant="outline"
-										disabled={!ai.cfg?.hasApiKey && !ai.apiKey.trim()}
-										loading={ai.testing}
-										onClick={() => void aiVm.test()}
-									>
-										<PlugZap className="size-4" strokeWidth={1.5} aria-hidden="true" />
-										{ai.testing ? "Testing…" : "Test connection"}
-									</Button>
-								</div>
-								{(ai.testMsg || ai.error || ai.saved) && (
-									<div className="space-y-2 sm:col-span-2" role="status" aria-live="polite">
-										{ai.testMsg && (
-											<Banner
-												tone={ai.testOk === false ? "danger" : "neutral"}
-												size="sm"
-												description={ai.testMsg}
-											/>
-										)}
-										{ai.error && <Banner tone="danger" size="sm" description={ai.error} />}
-										{ai.saved && !ai.error && (
-											<Banner tone="neutral" size="sm" description="Saved." />
-										)}
-									</div>
-								)}
-							</form>
 						)}
 					</LayerCard.Body>
 				</LayerCard>

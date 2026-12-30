@@ -4,7 +4,6 @@ import {
 	Field,
 	Input,
 	LayerCard,
-	Switch,
 	Tabs,
 	TabsContent,
 	TabsList,
@@ -29,7 +28,6 @@ import { Skeleton } from "@nocoo/basalt/components/skeleton";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import {
 	Eye,
-	Languages,
 	Plus,
 	RefreshCw,
 	ScrollText,
@@ -42,7 +40,6 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
-import * as aiApi from "@/api/ai";
 import type { Member, TimelineItem } from "@/api/watchlists";
 import * as watchlistsApi from "@/api/watchlists";
 import { ActionTooltip } from "@/components/action-tooltip";
@@ -112,7 +109,6 @@ export function WatchlistDetailPage() {
 					deleteItem: watchlistsApi.deleteItem,
 					deleteWatchlist: watchlistsApi.deleteWatchlist,
 					updateWatchlist: watchlistsApi.updateWatchlist,
-					translateWatchlist: aiApi.translateWatchlist,
 				},
 				watchlistId,
 			),
@@ -326,21 +322,6 @@ export function WatchlistDetailPage() {
 							</Button>
 						</form>
 						<div className="space-y-2 border-t border-basalt-border pt-4">
-							<p className="flex items-center gap-2 text-sm font-medium">
-								<Languages className="h-4 w-4 text-basalt-muted-foreground" />
-								Auto translate
-							</p>
-							<p className="text-xs text-basalt-muted-foreground">
-								Runs when you open this watchlist.
-							</p>
-							<Switch
-								aria-label="Auto translate"
-								checked={s.wl?.translateEnabled ?? false}
-								disabled={!s.wl || s.settingsSaving}
-								onCheckedChange={(next) => void vm.setTranslateEnabled(next === true)}
-							/>
-						</div>
-						<div className="space-y-2 border-t border-basalt-border pt-4">
 							<p className="text-sm font-medium text-basalt-danger">Danger zone</p>
 							<p className="text-xs text-basalt-muted-foreground">
 								Deleting removes all members and stored posts in this watchlist.
@@ -474,19 +455,6 @@ export function WatchlistDetailPage() {
 										<Plus className="h-4 w-4" aria-hidden="true" />
 										Add member
 									</Button>
-								)}
-								{s.activeTab === "posts" && (
-									<ActionTooltip label="Translate posts">
-										<Button
-											variant="ghost"
-											size="icon"
-											type="button"
-											loading={s.translating}
-											icon={<Languages className="h-4 w-4" aria-hidden="true" />}
-											onClick={() => void vm.translate()}
-											aria-label="Translate posts"
-										/>
-									</ActionTooltip>
 								)}
 							</>
 						}
@@ -670,15 +638,6 @@ export function WatchlistDetailPage() {
 														itemId={item.id}
 														initialPreview={item.preview}
 														onPreviewLoaded={(preview) => vm.onItemPreview(item.id, preview)}
-														initialTranslation={
-															item.translatedText
-																? {
-																		translatedText: item.translatedText,
-																		summaryText: item.summaryText,
-																	}
-																: undefined
-														}
-														onTranslated={(result) => vm.onItemTranslated(item.id, result)}
 														onRemove={() => setDeleteTarget(item)}
 													/>
 												</div>
@@ -706,16 +665,6 @@ export function WatchlistDetailPage() {
 													)}
 													initialPreview={item.preview}
 													onPreviewLoaded={(preview) => vm.onItemPreview(item.id, preview)}
-													initialTranslation={
-														item.translatedText
-															? {
-																	translatedText: item.translatedText,
-																	commentText: item.summaryText,
-																	quotedTranslatedText: item.quotedTranslatedText,
-																}
-															: undefined
-													}
-													onTranslated={(result) => vm.onItemTranslated(item.id, result)}
 													onOpenMedia={setLightboxMedia}
 													onRemove={() => setDeleteTarget(item)}
 												/>

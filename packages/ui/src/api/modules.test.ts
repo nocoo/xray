@@ -1,6 +1,5 @@
 import { afterEach, describe, test, vi } from "bun:test";
 
-import * as ai from "./ai";
 import * as dashboard from "./dashboard";
 import * as groups from "./groups";
 import * as me from "./me";
@@ -24,7 +23,7 @@ function okData<T>(data: T) {
 }
 
 describe("api modules hit real client", () => {
-	test("watchlists + groups + settings + dashboard + me + ai + zheto", async () => {
+	test("watchlists + groups + settings + dashboard + me + zheto", async () => {
 		okData([]);
 		await watchlists.fetchWatchlists();
 		await groups.fetchGroups();
@@ -80,25 +79,6 @@ describe("api modules hit real client", () => {
 			recentIngestLogs: [],
 		});
 		await dashboard.fetchDashboard();
-
-		okData({ configured: false });
-		await ai.fetchAiConfig();
-		okData({
-			provider: "openai",
-			model: null,
-			baseUrl: null,
-			apiKeyMasked: "",
-			hasApiKey: false,
-			apiKeyKeyVersion: 1,
-			translationPrompt: null,
-			summaryPrompt: null,
-			updatedAtMs: 1,
-		});
-		await ai.saveAiConfig({ provider: "openai" });
-		okData({ ok: true });
-		await ai.testAiConfig();
-		okData({ results: [], timed_out: false });
-		await ai.translateWatchlist(1, { limit: 1 });
 
 		okData({
 			configured: true,

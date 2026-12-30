@@ -54,7 +54,6 @@ describe("L2 tenant isolation (real HTTP, dual actor)", () => {
 			],
 			["GET", `/api/watchlists/${wlA.id}/items`, undefined],
 			["GET", `/api/watchlists/${wlA.id}/ingest-logs`, undefined],
-			["POST", `/api/watchlists/${wlA.id}/translate`, JSON.stringify({ limit: 1 })],
 		] as const) {
 			const res = await jsonFetch(path, {
 				method,
@@ -89,29 +88,7 @@ describe("L2 tenant isolation (real HTTP, dual actor)", () => {
 		}
 	});
 
-	test("AI + zhe.to secrets are per-user (B does not inherit A)", async () => {
-		const putA = await jsonFetch("/api/ai-config", {
-			method: "PUT",
-			headers: actorHeaders("a"),
-			body: JSON.stringify({
-				provider: "openai",
-				model: "gpt-actor-a-only",
-				apiKey: "sk-actor-a-secret",
-			}),
-		});
-		expect([200, 201]).toContain(putA.status);
-		const cfgA = dataOf<{ hasApiKey: boolean; model: string | null }>(putA.body);
-		expect(cfgA.hasApiKey).toBe(true);
-		expect(cfgA.model).toBe("gpt-actor-a-only");
-
-		const getB = await jsonFetch("/api/ai-config", { headers: actorHeaders("b") });
-		expect(getB.status).toBe(200);
-		const cfgB = dataOf<{ hasApiKey?: boolean; model?: string | null; configured?: boolean }>(
-			getB.body,
-		);
-		expect(cfgB.model === "gpt-actor-a-only").toBe(false);
-		expect(cfgB.hasApiKey === true && cfgB.model === "gpt-actor-a-only").toBe(false);
-
+	test("zhe.to secrets are per-user (B does not inherit A)", async () => {
 		const zheA = await jsonFetch("/api/integrations/zheto", {
 			method: "PUT",
 			headers: actorHeaders("a"),

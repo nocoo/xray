@@ -3,22 +3,6 @@ export type RateLimit = {
 	limit: (opts: { key: string }) => Promise<{ success: boolean }>;
 };
 
-export type TranslateFn = (input: {
-	text: string;
-	quotedText?: string | null;
-	apiKey: string;
-	provider: string;
-	model: string | null;
-	baseUrl: string | null;
-	translationPrompt: string | null;
-	summaryPrompt: string | null;
-	signal: AbortSignal;
-}) => Promise<{
-	translatedText: string;
-	quotedTranslatedText?: string | null;
-	summaryText?: string | null;
-}>;
-
 export type Bindings = {
 	DB: D1Database;
 	ENVIRONMENT?: string;

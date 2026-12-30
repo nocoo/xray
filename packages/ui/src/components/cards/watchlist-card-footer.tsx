@@ -8,7 +8,6 @@ import {
 	DropdownMenuTrigger,
 } from "@nocoo/basalt/components/dropdown-menu";
 import {
-	ArrowLeftRight,
 	ArrowUpRight,
 	Bookmark,
 	BookOpen,
@@ -19,7 +18,6 @@ import {
 	ExternalLink,
 	Eye,
 	Heart,
-	Languages,
 	Link2,
 	LinkIcon,
 	MessageCircle,
@@ -73,7 +71,6 @@ export function WatchlistCardFooter({
 	url,
 	metrics,
 	details,
-	translation,
 	save,
 	onOpenDetail,
 	onRemove,
@@ -81,7 +78,6 @@ export function WatchlistCardFooter({
 	url?: string | null;
 	metrics?: TweetMetrics;
 	details?: PostFooterDetails;
-	translation?: { showing?: "original" | "translated"; loading: boolean; onClick: () => void };
 	save?: { state: ZhetoSaveState; onClick: () => void };
 	onOpenDetail?: (opener: HTMLElement) => void;
 	onRemove?: () => void;
@@ -98,16 +94,7 @@ export function WatchlistCardFooter({
 	const hasCopyOrNav = Boolean(copyText || url || hasAuthorLink);
 	const hasMore = Boolean(hasTopPanel || hasCopyOrNav || onRemove);
 
-	if (!url && !translation && !save && !onOpenDetail && !hasMore && !validDate) return null;
-
-	const showing = translation?.showing;
-	const translateLabel =
-		showing === "translated"
-			? "Show original"
-			: showing === "original"
-				? "Show translation"
-				: "Translate";
-	const TranslationIcon = showing ? ArrowLeftRight : Languages;
+	if (!url && !save && !onOpenDetail && !hasMore && !validDate) return null;
 
 	return (
 		<div
@@ -144,20 +131,6 @@ export function WatchlistCardFooter({
 						>
 							<BookOpen aria-hidden="true" />
 						</Button>
-					</ActionTooltip>
-				)}
-				{translation && (
-					<ActionTooltip label={translateLabel}>
-						<Button
-							variant={showing === "translated" ? "secondary" : "ghost"}
-							size="icon-sm"
-							className={toolClass}
-							aria-label={translateLabel}
-							aria-pressed={showing === "translated"}
-							loading={translation.loading}
-							icon={<TranslationIcon aria-hidden="true" />}
-							onClick={translation.onClick}
-						/>
 					</ActionTooltip>
 				)}
 				{save && (

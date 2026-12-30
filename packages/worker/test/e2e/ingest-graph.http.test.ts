@@ -122,7 +122,6 @@ describe("GET /api/v1/ingest/graph", () => {
 			["GET", "/api/push-tokens"],
 			["POST", "/api/push-tokens"],
 			["GET", "/api/groups"],
-			["GET", "/api/ai-config"],
 			["GET", "/api/settings"],
 			["GET", "/"],
 		] as const) {

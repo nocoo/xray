@@ -7,9 +7,7 @@ import { encryptSecret, parseKek } from "../lib/secrets-crypto.js";
 import { externalBinding } from "../test/external-binding.js";
 import { createSqliteD1, seedUsers } from "../test/sqlite-d1.js";
 import type { AppEnv, AuthUser } from "../types.js";
-import { getAiConfigRoute, putAiConfigRoute } from "./ai.js";
 import { getDashboardRoute } from "./dashboard.js";
-import { translateWatchlistRoute } from "./translate.js";
 import { getZhetoSettingsRoute, putZhetoSettingsRoute, zhetoSaveRoute } from "./zheto.js";
 
 const KEK = "0123456789abcdef0123456789abcdef";
@@ -28,22 +26,6 @@ async function makeTestDb() {
 	return db;
 }
 
-async function seedWlAndItem(db: D1Database, text: string, aiStatus = "not_requested") {
-	const wl = await db
-		.prepare(
-			"INSERT INTO watchlists (user_id, name, translate_enabled, created_at_ms) VALUES ('u1', 'WL', 1, 1) RETURNING id",
-		)
-		.first<{ id: number }>();
-	const wlId = wl?.id ?? 1;
-	const item = await db
-		.prepare(
-			"INSERT INTO items (user_id, watchlist_id, source_type, external_id, text, created_at_ms, ingested_at_ms, payload_json, ai_status) VALUES ('u1', ?, 'custom', ?, ?, ?, ?, '{}', ?) RETURNING id",
-		)
-		.bind(wlId, `ext-${Date.now()}-${Math.random()}`, text, Date.now(), Date.now(), aiStatus)
-		.first<{ id: number }>();
-	return { wlId, itemId: item?.id ?? 1 };
-}
-
 function app(db: D1Database, envExtra: Record<string, unknown> = {}) {
 	const h = new Hono<AppEnv>();
 	h.use("*", async (c, next) => {
@@ -59,85 +41,12 @@ function app(db: D1Database, envExtra: Record<string, unknown> = {}) {
 		c.set("authUser", user);
 		return next();
 	});
-	h.get("/api/ai-config", getAiConfigRoute);
-	h.put("/api/ai-config", putAiConfigRoute);
-	h.post("/api/watchlists/:id/translate", translateWatchlistRoute);
 	h.get("/api/integrations/zheto", getZhetoSettingsRoute);
 	h.put("/api/integrations/zheto", putZhetoSettingsRoute);
 	h.post("/api/integrations/zheto/save", zhetoSaveRoute);
 	h.get("/api/dashboard", getDashboardRoute);
 	return h;
 }
-
-describe("AI config + translate (shipped handlers)", () => {
-	test("stores ciphertext not plaintext and translates batch", async () => {
-		const db = await makeTestDb();
-		const { wlId, itemId } = await seedWlAndItem(db, "hello world");
-		const a = app(db, {
-			XRAY_EXTERNAL: externalBinding(async (input, init) => {
-				const body = (await new Request(input, init).json()) as { messages: { content: string }[] };
-				return Response.json({
-					choices: [{ message: { content: `译:${body.messages[1]?.content}` } }],
-				});
-			}),
-		});
-
-		const put = await a.request("/api/ai-config", {
-			method: "PUT",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({
-				provider: "openai",
-				model: "gpt-test",
-				apiKey: "sk-secret-never-store-plain",
-			}),
-		});
-		expect(put.status).toBe(200);
-		const pub = (await put.json()) as {
-			data: { hasApiKey: boolean; apiKeyMasked: string; provider: string };
-		};
-		expect(pub.data.hasApiKey).toBe(true);
-		expect(pub.data.apiKeyMasked).toContain("•");
-		expect(pub.data.provider).toBe("openai");
-
-		const stored = await db
-			.prepare("SELECT api_key_ciphertext FROM ai_configs WHERE user_id = 'u1'")
-			.first<{ api_key_ciphertext: Uint8Array }>();
-		expect(stored).toBeTruthy();
-		if (!stored) throw new Error("no config");
-		const cipher = stored.api_key_ciphertext;
-		expect(cipher).toBeInstanceOf(Uint8Array);
-		expect(new TextDecoder().decode(cipher).includes("sk-secret")).toBe(false);
-
-		const tr = await a.request(`/api/watchlists/${wlId}/translate`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ limit: 5 }),
-		});
-		expect(tr.status).toBe(200);
-		const body = (await tr.json()) as {
-			data: { results: Array<{ id: number; ai_status: string; translatedText?: string }> };
-		};
-		expect(body.data.results.length).toBe(1);
-		expect(body.data.results[0]?.ai_status).toBe("succeeded");
-		expect(body.data.results[0]?.translatedText).toBe("译:hello world");
-		const item = await db
-			.prepare("SELECT ai_status, translated_text FROM items WHERE id = ?")
-			.bind(itemId)
-			.first<{ ai_status: string; translated_text: string }>();
-		expect(item?.ai_status).toBe("succeeded");
-		expect(item?.translated_text).toBe("译:hello world");
-	});
-
-	test("ingest path helper never imports translate enqueue — items stay not_requested until translate", async () => {
-		const db = await makeTestDb();
-		const { itemId } = await seedWlAndItem(db, "x", "not_requested");
-		const row = await db
-			.prepare("SELECT ai_status FROM items WHERE id = ?")
-			.bind(itemId)
-			.first<{ ai_status: string }>();
-		expect(row?.ai_status).toBe("not_requested");
-	});
-});
 
 describe("zhe.to save (shipped handlers)", () => {
 	test("success and missing secret fail closed", async () => {
@@ -231,71 +140,16 @@ describe("dashboard aggregates", () => {
 	});
 });
 
-describe("secrets crypto used by AI path", () => {
+describe("secrets crypto used by zhe.to path", () => {
 	test("encrypt uses KEK envelope", async () => {
 		const kek = parseKek(KEK, 1);
-		const blob = await encryptSecret("x", kek, "u1:ai.api_key");
+		const blob = await encryptSecret("x", kek, "u1:zheto.webhook");
 		expect(blob[0]).toBe(1);
 		expect(blob.byteLength).toBeGreaterThan(20);
 	});
 });
 
-describe("AI/zheto error paths", () => {
-	test("ai config rejects missing provider and missing key", async () => {
-		const db = await makeTestDb();
-		const a = app(db);
-		expect(
-			(
-				await a.request("/api/ai-config", {
-					method: "PUT",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify({ provider: "" }),
-				})
-			).status,
-		).toBe(400);
-		expect(
-			(
-				await a.request("/api/ai-config", {
-					method: "PUT",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify({ provider: "openai" }),
-				})
-			).status,
-		).toBe(400);
-	});
-
-	test("translate without config returns 400", async () => {
-		const db = await makeTestDb();
-		const { wlId } = await seedWlAndItem(db, "x");
-		const res = await app(db).request(`/api/watchlists/${wlId}/translate`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({}),
-		});
-		expect(res.status).toBe(400);
-	});
-
-	test("translate marks failed when translator throws", async () => {
-		const db = await makeTestDb();
-		const { wlId, itemId } = await seedWlAndItem(db, "boom");
-		const a = app(db, {
-			XRAY_EXTERNAL: externalBinding(async () => new Response("model down", { status: 503 })),
-		});
-		await a.request("/api/ai-config", {
-			method: "PUT",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ provider: "openai", apiKey: "sk-x" }),
-		});
-		const tr = await a.request(`/api/watchlists/${wlId}/translate`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ item_ids: [itemId] }),
-		});
-		expect(tr.status).toBe(200);
-		const body = (await tr.json()) as { data: { results: Array<{ ai_status: string }> } };
-		expect(body.data.results[0]?.ai_status).toBe("failed");
-	});
-
+describe("zheto error paths", () => {
 	test("zheto rejects bad webhook host and handles empty configs", async () => {
 		const db = await makeTestDb();
 		const a = app(db);
@@ -308,34 +162,31 @@ describe("AI/zheto error paths", () => {
 				})
 			).status,
 		).toBe(400);
-		expect((await a.request("/api/ai-config")).status).toBe(200);
 		const z = await a.request("/api/integrations/zheto");
 		expect(z.status).toBe(200);
 		expect(((await z.json()) as { data: { configured: boolean } }).data.configured).toBe(false);
 	});
-});
 
-describe("more coverage", () => {
-	test("ai put without KEK or malformed KEK returns 500", async () => {
+	test("zheto put without KEK or malformed KEK returns 500", async () => {
 		const db = await makeTestDb();
-		const res1 = await app(db, { XRAY_SECRETS_KEK: undefined }).request("/api/ai-config", {
+		const res1 = await app(db, { XRAY_SECRETS_KEK: undefined }).request("/api/integrations/zheto", {
 			method: "PUT",
 			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ provider: "openai", apiKey: "sk" }),
+			body: JSON.stringify({ webhookUrl: "https://example.com/api/webhook/t" }),
 		});
 		expect(res1.status).toBe(500);
 		expect(((await res1.json()) as { error?: string }).error).toMatch(/KEK not configured/i);
 
-		const res2 = await app(db, { XRAY_SECRETS_KEK: "YWJj" }).request("/api/ai-config", {
+		const res2 = await app(db, { XRAY_SECRETS_KEK: "YWJj" }).request("/api/integrations/zheto", {
 			method: "PUT",
 			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ provider: "openai", apiKey: "sk" }),
+			body: JSON.stringify({ webhookUrl: "https://example.com/api/webhook/t" }),
 		});
 		expect(res2.status).toBe(500);
 		expect(((await res2.json()) as { error?: string }).error).toMatch(/KEK invalid/i);
 	});
 
-	test("zheto save upstream 200 isExisting and translate invalid watchlist", async () => {
+	test("zheto save upstream 200 isExisting", async () => {
 		const db = await makeTestDb();
 		const a = app(db, {
 			XRAY_EXTERNAL: externalBinding(async () =>
@@ -354,12 +205,5 @@ describe("more coverage", () => {
 		});
 		expect(save.status).toBe(200);
 		expect(((await save.json()) as { data: { isExisting: boolean } }).data.isExisting).toBe(true);
-
-		const tr = await a.request("/api/watchlists/999/translate", {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({}),
-		});
-		expect(tr.status).toBe(404);
 	});
 });

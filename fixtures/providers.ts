@@ -1,5 +1,5 @@
 import { MOTION_BASE64, SVG_MEDIA } from "./media.js";
-import { AI_BASE_URL, FIXTURE_ANCHOR_MS, MEDIA_URLS, ZHETO_WEBHOOK_URL } from "./primitives.js";
+import { FIXTURE_ANCHOR_MS, MEDIA_URLS, ZHETO_WEBHOOK_URL } from "./primitives.js";
 import { type FixtureProviderEnv, PREVIEW_DOCUMENTS, PROVIDER_SCENARIOS } from "./protocol.js";
 
 const DNS_HOSTS = new Set([
@@ -59,7 +59,6 @@ async function fixtureFetch(request: Request, env: FixtureProviderEnv = {}): Pro
 	if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash) {
 		return Response.json({ error: "Fixture egress denied" }, { status: 502 });
 	}
-	const ai = url.href === `${AI_BASE_URL}/chat/completions` && request.method === "POST";
 	const profile =
 		url.origin === "https://lizheng.blog" &&
 		url.pathname === "/api/authors/profile" &&
@@ -97,7 +96,6 @@ async function fixtureFetch(request: Request, env: FixtureProviderEnv = {}): Pro
 		!url.search &&
 		/^\/xray-demo-(preview-unavailable-v1|missing-\d+-\d+)$/.test(url.pathname);
 	if (
-		!ai &&
 		!profile &&
 		!zheto &&
 		!dns &&
@@ -121,7 +119,7 @@ async function fixtureFetch(request: Request, env: FixtureProviderEnv = {}): Pro
 	if (scenario === "malformed") {
 		return new Response("{malformed fixture", { headers: { "Content-Type": "application/json" } });
 	}
-	if (ai || zheto) {
+	if (zheto) {
 		let body: Record<string, unknown>;
 		try {
 			const raw: unknown = await request.json();
@@ -130,52 +128,13 @@ async function fixtureFetch(request: Request, env: FixtureProviderEnv = {}): Pro
 		} catch {
 			return Response.json({ error: "Invalid provider JSON" }, { status: 400 });
 		}
-		if (zheto) {
-			if (typeof body.url !== "string" || !URL.canParse(body.url)) {
-				return Response.json({ error: "URL required" }, { status: 400 });
-			}
-			return Response.json(
-				{ data: { shortUrl: "https://zhe.to/fixture", slug: "fixture", originalUrl: body.url } },
-				{ status: scenario === "existing" ? 200 : 201 },
-			);
+		if (typeof body.url !== "string" || !URL.canParse(body.url)) {
+			return Response.json({ error: "URL required" }, { status: 400 });
 		}
-		if (
-			!request.headers.get("authorization")?.startsWith("Bearer ") ||
-			typeof body.model !== "string" ||
-			!Array.isArray(body.messages) ||
-			!body.messages.length ||
-			!body.messages.every(
-				(message) =>
-					message &&
-					typeof message === "object" &&
-					["system", "user", "assistant"].includes(message.role) &&
-					typeof message.content === "string",
-			)
-		) {
-			return Response.json({ error: "Invalid completion request" }, { status: 400 });
-		}
-		const system = body.messages
-			.filter((message) => message.role === "system")
-			.map((message) => message.content)
-			.join("\n");
-		const content =
-			scenario === "oversized"
-				? "x".repeat(40_000)
-				: system === "Reply with the single word: ok"
-					? "ok"
-					: /summari[sz]e|summary|摘要/i.test(system)
-						? "先保留原始资料，再验证观察结果。"
-						: system.includes("[引用翻译]")
-							? "[翻译]\n将来源保留在观察记录旁，围绕一个明确问题展开实验。\n[引用翻译]\n复核结果时，始终保留最初的问题。"
-							: "将来源保留在观察记录旁，围绕一个明确问题展开实验。";
-		return Response.json({
-			id: "fixture-completion",
-			object: "chat.completion",
-			created: FIXTURE_ANCHOR_MS / 1000,
-			model: body.model,
-			choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
-			usage: { prompt_tokens: 24, completion_tokens: 16, total_tokens: 40 },
-		});
+		return Response.json(
+			{ data: { shortUrl: "https://zhe.to/fixture", slug: "fixture", originalUrl: body.url } },
+			{ status: scenario === "existing" ? 200 : 201 },
+		);
 	}
 	if (profile) return Response.json({ name: "Demo Owner", avatar: MEDIA_URLS.avatar });
 	if (dns) {

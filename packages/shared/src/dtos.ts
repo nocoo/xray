@@ -77,18 +77,6 @@ export type IngestLogDto = {
 	createdAtMs: number;
 };
 
-export type AiConfigPublic = {
-	provider: string;
-	model: string | null;
-	baseUrl: string | null;
-	apiKeyMasked: string;
-	hasApiKey: boolean;
-	apiKeyKeyVersion: number;
-	translationPrompt: string | null;
-	summaryPrompt: string | null;
-	updatedAtMs: number;
-};
-
 export type ZhetoSettingsPublic = {
 	configured: boolean;
 	webhookUrlMasked: string;

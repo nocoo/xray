@@ -14,7 +14,6 @@ import {
 	MEDIA_URLS,
 } from "../../../../fixtures/primitives.js";
 import {
-	AI_BASE_URL,
 	PREVIEW_DOCUMENTS,
 	PROVIDER_SCENARIOS,
 	ZHETO_WEBHOOK_URL,
@@ -195,6 +194,7 @@ test("every payload including the 28 old rows is canonical, anchored and coheren
 			galleries.add(item.body.tweet.attachments?.media_keys?.length ?? 0);
 		}
 	}
+	// Demo SQL preserves historical legacy ai_status values for compatibility coverage.
 	expect([...statuses].sort()).toEqual(["failed", "not_requested", "pending", "succeeded"]);
 	expect([...media].sort()).toEqual(["animated_gif", "photo", "video"]);
 	expect([...refs].sort()).toEqual(["quoted", "replied_to"]);
@@ -267,24 +267,7 @@ test("focused E2E primitives are fresh, canonical and limited to approved extern
 	).toBe(true);
 });
 
-const completion = (
-	messages = [
-		{ role: "system", content: "Reply with the single word: ok" },
-		{ role: "user", content: "ping" },
-	],
-) =>
-	new Request(`${AI_BASE_URL}/chat/completions`, {
-		method: "POST",
-		headers: { authorization: "Bearer fixture-local-key", "content-type": "application/json" },
-		body: JSON.stringify({ model: "xray-fixture", messages }),
-	});
-
-test("provider speaks completion, profile and zhe.to protocols and rejects unknown egress", async () => {
-	const ping = await fixtureFetch(completion());
-	expect(await ping.json()).toMatchObject({
-		object: "chat.completion",
-		choices: [{ message: { content: "ok" } }],
-	});
+test("provider speaks profile and zhe.to protocols and rejects unknown egress", async () => {
 	const profile = await fixtureFetch(
 		new Request(`https://lizheng.blog/api/authors/profile?hash=${"a".repeat(64)}`),
 	);
@@ -304,7 +287,7 @@ test("provider speaks completion, profile and zhe.to protocols and rejects unkno
 	}
 	for (const url of [
 		"https://unknown.example/path",
-		`${AI_BASE_URL}/models`,
+		"https://api.openai.com/v1/chat/completions",
 		"https://lizheng.blog/api/authors/profile?hash=invalid",
 		`${MEDIA_URLS.desk}&extra=1`,
 		"https://cloudflare-dns.com/dns-query?name=unlisted.com&type=A",
@@ -314,19 +297,17 @@ test("provider speaks completion, profile and zhe.to protocols and rejects unkno
 	expect(
 		(await fixtureFetch(new Request(ZHETO_WEBHOOK_URL, { method: "POST", body: "{" }))).status,
 	).toBe(400);
-	expect(
-		(
-			await fixtureFetch(
-				new Request(`${AI_BASE_URL}/chat/completions`, { method: "POST", body: "{}" }),
-			)
-		).status,
-	).toBe(400);
-	expect((await fixtureFetch(completion(), { XRAY_FIXTURE_SCENARIO: "typo" })).status).toBe(500);
+	const zhetoReq = () =>
+		new Request(ZHETO_WEBHOOK_URL, {
+			method: "POST",
+			body: JSON.stringify({ url: "https://github.com/tw93/Kami" }),
+		});
+	expect((await fixtureFetch(zhetoReq(), { XRAY_FIXTURE_SCENARIO: "typo" })).status).toBe(500);
 	for (const [scenario, status] of [
 		["upstream-error", 503],
 		["rate-limit", 429],
 	] as const)
-		expect((await fixtureFetch(completion(), { XRAY_FIXTURE_SCENARIO: scenario })).status).toBe(
+		expect((await fixtureFetch(zhetoReq(), { XRAY_FIXTURE_SCENARIO: scenario })).status).toBe(
 			status,
 		);
 });
@@ -365,10 +346,9 @@ describe("native fixture service and unmodified external business chain", () => 
 		});
 		const app = await build({
 			stdin: {
-				contents: `import {translateAndSummarize} from './src/lib/ai-client.ts';
-import {fetchLinkPreview} from './src/lib/link-preview.ts';
+				contents: `import {fetchLinkPreview} from './src/lib/link-preview.ts';
 export default {async fetch(request,env){const input=await request.json();
-try {return Response.json(input.ai ? await translateAndSummarize({text:'Keep the source.',quotedText:'Keep the question.',apiKey:'fixture-local-key',summaryPrompt:'Summarize in one sentence.'},env) : await fetchLinkPreview(input.url,env));}
+try {return Response.json(await fetchLinkPreview(input.url,env));}
 catch(error){return Response.json({error:error.message},{status:502});}}};`,
 				resolveDir: process.cwd(),
 				loader: "ts",
@@ -412,17 +392,6 @@ catch(error){return Response.json({error:error.message},{status:502});}}};`,
 		const worker = await runtime.getWorker(`app-${scenario}`);
 		return worker.fetch("https://worker.test", { method: "POST", body: JSON.stringify(input) });
 	}
-	test("translation, quoted translation and summary parse through the real client", async () => {
-		const response = await call("success", { ai: true });
-		expect(response.status).toBe(200);
-		expect(await response.json()).toEqual({
-			translatedText: "将来源保留在观察记录旁，围绕一个明确问题展开实验。",
-			quotedTranslatedText: "复核结果时，始终保留最初的问题。",
-			summaryText: "先保留原始资料，再验证观察结果。",
-		});
-		for (const scenario of ["upstream-error", "rate-limit", "malformed", "oversized"])
-			expect((await call(scenario, { ai: true })).status).toBe(502);
-	});
 	test("DNS, redirects, HTML parser and response bounds remain active", async () => {
 		const url = "https://developers.cloudflare.com/workers/";
 		const result = await call("success", { url });

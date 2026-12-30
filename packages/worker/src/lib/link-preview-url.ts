@@ -1,5 +1,5 @@
-import { isLocalHostName, isPrivateIpv4, readResponseBounded } from "./ai-endpoint.js";
 import { type ExternalEnv, externalFetch } from "./external.js";
+import { isLocalHostName, isPrivateIpv4, readResponseBounded } from "./net.js";
 
 export function publicPreviewUrl(raw: string, base?: string): URL | null {
 	try {

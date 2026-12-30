@@ -2,8 +2,6 @@ import type { Page } from "@playwright/test";
 
 import { MOTION_BASE64, SVG_MEDIA } from "./media.js";
 import {
-	AI_BASE_URL,
-	AI_MODEL,
 	canonicalArticle,
 	canonicalPost,
 	FIXTURE_ANCHOR_ISO,
@@ -54,14 +52,6 @@ export function e2eCatalog(runId: string) {
 			summary: "A reproducible reading and research workflow.",
 			author: "Demo Research Desk",
 			markdown: `## Research notes\n\nRead the source, record the result.\n\n- [Workers](https://developers.cloudflare.com/workers/)\n- [Unavailable source](https://example.com/xray-demo-preview-unavailable-v1)\n\n![Research desk](${MEDIA_URLS.desk})`,
-		},
-		ai: {
-			provider: "openai",
-			model: AI_MODEL,
-			baseUrl: AI_BASE_URL,
-			apiKey: "fixture-local-key",
-			translationPrompt: "Translate to Simplified Chinese.",
-			summaryPrompt: "Summarize in one sentence.",
 		},
 		zheto: { webhookUrl: ZHETO_WEBHOOK_URL, folder: "Fixture reading" },
 	};

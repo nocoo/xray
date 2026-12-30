@@ -1,6 +1,5 @@
 import type { ItemPreview, SourceType, XMedia, XTweet, XUser } from "@xray/shared";
 
-import type { TranslateResult } from "@/api/ai";
 import type { IngestLog, Member, TimelineItem, Watchlist } from "@/api/watchlists";
 import type { Tweet, TweetEntities, TweetMedia } from "@/lib/tweet-types";
 
@@ -36,12 +35,6 @@ function buildItemOpts(
 	};
 }
 
-function itemNeedsTranslate(item: TimelineItem): boolean {
-	return (
-		item.aiStatus === "not_requested" || item.aiStatus === "failed" || item.aiStatus === "pending"
-	);
-}
-
 export type WatchlistDetailApi = {
 	fetchWatchlist: (id: number) => Promise<Watchlist>;
 	fetchMembers: (id: number) => Promise<Member[]>;
@@ -62,10 +55,6 @@ export type WatchlistDetailApi = {
 			translateEnabled: boolean;
 		}>,
 	) => Promise<Watchlist>;
-	translateWatchlist: (
-		watchlistId: number,
-		body?: { limit?: number; item_ids?: number[] },
-	) => Promise<TranslateResult>;
 };
 
 export type WatchlistDetailState = {
@@ -82,7 +71,6 @@ export type WatchlistDetailState = {
 	logsError: string | null;
 	loading: boolean;
 	loadingMore: boolean;
-	translating: boolean;
 	error: string | null;
 	settingsSaving: boolean;
 	settingsError: string | null;
@@ -387,14 +375,11 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 		logsError: null,
 		loading: false,
 		loadingMore: false,
-		translating: false,
 		error: null,
 		settingsSaving: false,
 		settingsError: null,
 	});
 
-	/** Monotonic token so late translate failures only roll back their own optimistic flip. */
-	let translateMutationSeq = 0;
 	/** Monotonic token so late loadLogs responses cannot clobber fresher results. */
 	let logsLoadSeq = 0;
 	let loadSeq = 0;
@@ -445,9 +430,6 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 					loading: false,
 				});
 				void vm.loadLogs();
-				if (!opts?.silent && w.translateEnabled && it.items.some(itemNeedsTranslate)) {
-					void vm.translate();
-				}
 			} catch (e) {
 				if (seq !== loadSeq) return;
 				store.setState({ error: errMsg(e), loading: false });
@@ -465,35 +447,6 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 			} catch (e) {
 				if (seq !== logsLoadSeq) return;
 				store.setState({ logsLoading: false, logsError: errMsg(e) });
-			}
-		},
-		async setTranslateEnabled(enabled: boolean) {
-			const id = store.getState().watchlistId;
-			const prev = store.getState().wl;
-			if (!prev) return;
-			const seq = ++translateMutationSeq;
-			const prevEnabled = prev.translateEnabled;
-			store.setState({
-				settingsSaving: true,
-				settingsError: null,
-				wl: { ...prev, translateEnabled: enabled },
-			});
-			try {
-				const w = await api.updateWatchlist(id, { translateEnabled: enabled });
-				if (seq !== translateMutationSeq) return;
-				store.setState({ wl: w, settingsSaving: false });
-				if (enabled && store.getState().items.some(itemNeedsTranslate)) {
-					void vm.translate();
-				}
-			} catch (e) {
-				if (seq !== translateMutationSeq) return;
-				const current = store.getState().wl;
-				store.setState({
-					// Roll back only the toggled field so concurrent reloads keep fresher name/counts.
-					wl: current ? { ...current, translateEnabled: prevEnabled } : current,
-					settingsSaving: false,
-					settingsError: errMsg(e),
-				});
 			}
 		},
 		async updateDetails(input: { name: string; description: string | null; icon: string }) {
@@ -520,28 +473,6 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 				store.setState({ settingsSaving: false, settingsError: errMsg(e) });
 				return false;
 			}
-		},
-		onItemTranslated(
-			itemId: number,
-			patch: {
-				translatedText: string;
-				quotedTranslatedText?: string | null;
-				summaryText?: string | null;
-			},
-		) {
-			const { items } = store.getState();
-			store.setState({
-				items: items.map((it) =>
-					it.id === itemId
-						? {
-								...it,
-								translatedText: patch.translatedText,
-								quotedTranslatedText: patch.quotedTranslatedText ?? it.quotedTranslatedText,
-								summaryText: patch.summaryText ?? null,
-							}
-						: it,
-				),
-			});
 		},
 		onItemPreview(itemId: number, preview: ItemPreview) {
 			const { items } = store.getState();
@@ -573,20 +504,6 @@ export function createWatchlistDetailVm(api: WatchlistDetailApi, watchlistId: nu
 			} catch (e) {
 				if (seq !== loadSeq) return;
 				store.setState({ error: errMsg(e), loadingMore: false });
-			}
-		},
-		async translate() {
-			if (store.getState().translating) return;
-			const id = store.getState().watchlistId;
-			store.setState({ translating: true, error: null });
-			try {
-				const r = await api.translateWatchlist(id, { limit: 20 });
-				await vm.load({ silent: true });
-				if (r.timed_out) store.setState({ error: "Translate timed out (partial results applied)" });
-			} catch (e) {
-				store.setState({ error: errMsg(e) });
-			} finally {
-				store.setState({ translating: false });
 			}
 		},
 		async removeMember(memberId: number) {

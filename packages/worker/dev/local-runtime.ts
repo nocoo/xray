@@ -223,7 +223,7 @@ async function execSqlScript(db: D1Like, script: string): Promise<void> {
 	}
 }
 
-async function applyMigrations(db: D1Like, migrationsDir: string): Promise<void> {
+export async function applyMigrations(db: D1Like, migrationsDir: string): Promise<void> {
 	await db
 		.prepare(
 			"CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)",
@@ -235,8 +235,9 @@ async function applyMigrations(db: D1Like, migrationsDir: string): Promise<void>
 	for (const file of files) {
 		if (applied.has(file)) continue;
 		const content = await readFile(join(migrationsDir, file), "utf8");
-		await execSqlScript(db, content);
-		await db.prepare("INSERT INTO d1_migrations (name) VALUES (?)").bind(file).run();
+		const stmts = splitSqlStatements(content).map((stmt) => db.prepare(stmt));
+		stmts.push(db.prepare("INSERT INTO d1_migrations (name) VALUES (?)").bind(file));
+		await db.batch(stmts);
 	}
 }
 
@@ -538,10 +539,7 @@ export async function startLocalRuntime(
 		if (!state.owner.fixtureVersion) {
 			if (mode === "demo" || options.catalog === "demo") {
 				const catalog = e2eCatalog(instanceId);
-				for (const [path, body] of [
-					["/api/ai-config", catalog.ai],
-					["/api/integrations/zheto", catalog.zheto],
-				] as const) {
+				for (const [path, body] of [["/api/integrations/zheto", catalog.zheto]] as const) {
 					const settingResponse = await fetch(`${url}${path}`, {
 						method: "PUT",
 						headers: {

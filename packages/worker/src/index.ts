@@ -5,7 +5,6 @@ import { classifyHost } from "./lib/hosts.js";
 import { accessAuth } from "./middleware/access-auth.js";
 import { observability } from "./middleware/observability.js";
 import { originCheck } from "./middleware/origin-check.js";
-import * as ai from "./routes/ai.js";
 import * as channels from "./routes/channels.js";
 import { getDashboardRoute } from "./routes/dashboard.js";
 import * as groups from "./routes/groups.js";
@@ -30,7 +29,6 @@ import { queryRoute } from "./routes/query.js";
 import { getSettingsRoute, patchSettingsRoute } from "./routes/settings.js";
 import * as tags from "./routes/tags.js";
 import * as tokens from "./routes/tokens.js";
-import { translateWatchlistRoute } from "./routes/translate.js";
 import * as watchlists from "./routes/watchlists.js";
 import * as zheto from "./routes/zheto.js";
 import type { AppEnv } from "./types.js";
@@ -110,11 +108,6 @@ app.patch("/api/settings", patchSettingsRoute);
 
 app.get("/api/dashboard", getDashboardRoute);
 
-app.get("/api/ai-config", ai.getAiConfigRoute);
-app.put("/api/ai-config", ai.putAiConfigRoute);
-app.post("/api/ai-config/test", ai.testAiConfigRoute);
-app.post("/api/watchlists/:id/translate", translateWatchlistRoute);
-
 app.get("/api/integrations/zheto", zheto.getZhetoSettingsRoute);
 app.put("/api/integrations/zheto", zheto.putZhetoSettingsRoute);
 app.post("/api/integrations/zheto/save", zheto.zhetoSaveRoute);
@@ -164,6 +157,8 @@ app.patch("/api/v1/ingest/articles/:articleId", ingestPatchArticleRoute);
 app.delete("/api/v1/ingest/articles/:articleId", ingestDeleteArticleRoute);
 app.get("/api/v1/query", queryRoute);
 app.get("/api/v1/query/sources", queryRoute);
+
+app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));
 
 app.all("*", async (c) => {
 	const kind = classifyHost(c.req.header("host") || "");

@@ -1,10 +1,10 @@
 import type { LinkPreview } from "@xray/shared";
 import { decodeHTML, decodeHTMLAttribute } from "entities";
 
-import { readResponseBounded } from "./ai-endpoint.js";
 import { bytesToHex } from "./encoding.js";
 import { type ExternalEnv, externalFetch } from "./external.js";
 import { hasPublicDns, publicPreviewUrl } from "./link-preview-url.js";
+import { readResponseBounded } from "./net.js";
 
 export const PREVIEW_MAX_BYTES = 512 * 1024;
 export const PREVIEW_TIMEOUT_MS = 5000;

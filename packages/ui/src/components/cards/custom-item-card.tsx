@@ -13,7 +13,7 @@ import {
 } from "@/lib/expandable-text";
 import { compactPostText, isRedundantPreviewTitle } from "@/lib/tweet-presentation";
 
-import { PostCardShell, type TranslationResult, usePostCardActions } from "./post-card-shell";
+import { PostCardShell, usePostCardActions } from "./post-card-shell";
 import { CustomItemDetailDialog } from "./post-detail-dialog";
 import { RichPostText } from "./tweet-parts";
 
@@ -31,11 +31,6 @@ export type CustomItemCardProps = {
 	onRemove?: () => void;
 	watchlistId?: number;
 	itemId?: number;
-	initialTranslation?: {
-		translatedText: string;
-		summaryText?: string | null;
-	};
-	onTranslated?: (result: TranslationResult) => void;
 };
 
 /** Custom / push item card — source_type=custom, distinct from x.com tweet cards. */
@@ -53,8 +48,6 @@ export function CustomItemCard({
 	onRemove,
 	watchlistId,
 	itemId,
-	initialTranslation,
-	onTranslated,
 }: CustomItemCardProps) {
 	const [detailOpen, setDetailOpen] = useState(false);
 	const detailOpenerRef = useRef<HTMLElement | null>(null);
@@ -77,17 +70,10 @@ export function CustomItemCard({
 	);
 
 	const actions = usePostCardActions({
-		watchlistId,
-		itemId,
-		initialTranslation,
-		missingContextMessage: "Translate requires watchlist context.",
 		saveUrl: url,
 		saveNote: title || body.slice(0, 200),
-		onTranslated,
 	});
-	const isTranslated = actions.lang === "zh" && actions.hasTranslation;
-	const displayBody = isTranslated ? (actions.translatedText ?? body) : body;
-	const compactBody = useMemo(() => compactPostText(displayBody), [displayBody]);
+	const compactBody = useMemo(() => compactPostText(body), [body]);
 
 	const needsPreviewFetch =
 		watchlistId != null && itemId != null && !loadedPreview && Boolean(url?.startsWith("https://"));
@@ -131,16 +117,6 @@ export function CustomItemCard({
 		setDetailOpen(true);
 	}, []);
 
-	const translationControl =
-		watchlistId != null || actions.hasTranslation
-			? {
-					showing: actions.hasTranslation
-						? ((actions.lang === "zh" ? "translated" : "original") as "translated" | "original")
-						: undefined,
-					loading: actions.translating,
-					onClick: actions.toggleTranslation,
-				}
-			: undefined;
 	const saveControl = actions.canSave
 		? { state: actions.zhetoStatus, onClick: () => void actions.save() }
 		: undefined;
@@ -151,16 +127,11 @@ export function CustomItemCard({
 				cardRef={bindRefs}
 				data-testid="custom-item-card"
 				sourceType={sourceType}
-				translateError={actions.translateError}
-				hasTranslation={actions.hasTranslation}
-				showInsight={isTranslated && Boolean(actions.summaryText)}
-				insightText={actions.summaryText}
 				url={url}
 				details={{
 					createdAt,
-					copyText: title ? `${title}\n\n${displayBody}` : displayBody,
+					copyText: title ? `${title}\n\n${body}` : body,
 				}}
-				translation={translationControl}
 				save={saveControl}
 				onOpenDetail={openDetail}
 				onRemove={onRemove}
@@ -173,11 +144,6 @@ export function CustomItemCard({
 						)}
 					</div>
 					<div className="flex shrink-0 items-center gap-2">
-						{isTranslated && (
-							<span className="rounded-basalt-xs bg-basalt-muted px-2 py-1 text-basalt-xs font-medium leading-none text-basalt-muted-foreground">
-								Translated
-							</span>
-						)}
 						<SourceChip sourceType={sourceType} variant="subtle" />
 					</div>
 				</div>
@@ -208,14 +174,12 @@ export function CustomItemCard({
 					onOpenChange={setDetailOpen}
 					returnFocusRef={detailOpenerRef}
 					title={title}
-					body={displayBody}
+					body={body}
 					createdAt={createdAt}
 					authorName={authorName}
 					producer={producer}
 					url={url}
 					preview={loadedPreview}
-					insightText={actions.summaryText}
-					translation={translationControl}
 					save={saveControl}
 				/>
 			)}

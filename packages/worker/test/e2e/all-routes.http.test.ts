@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { AI_BASE_URL, AI_MODEL, ZHETO_WEBHOOK_URL } from "../../../../fixtures/primitives.js";
+import { ZHETO_WEBHOOK_URL } from "../../../../fixtures/primitives.js";
 import {
 	BASE,
 	browserHeaders,
@@ -385,99 +385,17 @@ describe("L2 real HTTP — all API routes", () => {
 		}
 	});
 
-	test("ai-config get/put/test + translate", async () => {
-		{
-			const { status } = await jsonFetch("/api/ai-config");
-			expect(status).toBe(200);
+	test("removed legacy cloud AI routes return JSON 404", async () => {
+		for (const [method, path] of [
+			["GET", "/api/ai-config"],
+			["PUT", "/api/ai-config"],
+			["POST", "/api/ai-config/test"],
+			["POST", "/api/watchlists/1/translate"],
+		] as const) {
+			const res = await jsonFetch(path, { method });
+			expect(res.status, `${method} ${path}`).toBe(404);
+			expect(res.body).toEqual({ error: "Not found" });
 		}
-		{
-			const { status, body } = await jsonFetch("/api/ai-config", {
-				method: "PUT",
-				body: JSON.stringify({
-					provider: "openai",
-					model: AI_MODEL,
-					baseUrl: AI_BASE_URL,
-					apiKey: "sk-l2-test-key-not-real",
-					translationPrompt: "translate",
-				}),
-			});
-			expect(status).toBe(200);
-			const cfg = dataOf<{ hasApiKey: boolean; provider: string }>(body);
-			expect(cfg.hasApiKey).toBe(true);
-			expect(cfg.provider).toBe("openai");
-		}
-		{
-			const { status, body } = await jsonFetch("/api/ai-config/test", {
-				method: "POST",
-				body: JSON.stringify({}),
-			});
-			expect(status).toBe(200);
-			expect(dataOf(body)).toMatchObject({
-				ok: true,
-				status: 200,
-				provider: "openai",
-				model: AI_MODEL,
-			});
-		}
-
-		const wl = await createWatchlist(`l2-tr-${Date.now()}`);
-		expect(
-			(
-				await jsonFetch(`/api/watchlists/${wl.id}`, {
-					method: "PATCH",
-					body: JSON.stringify({ translateEnabled: true }),
-				})
-			).status,
-		).toBe(200);
-		const token = await mintToken(`translation-${wl.id}`);
-		const pushed = await rawHttp("/api/v1/ingest/push", {
-			method: "POST",
-			headers: ingestHeaders(token.token),
-			body: JSON.stringify({
-				watchlist_id: wl.id,
-				items: [
-					{
-						source_type: "custom",
-						external_id: `translate-${crypto.randomUUID()}`,
-						created_at: new Date().toISOString(),
-						body: { kind: "custom", text: "Keep a source beside each observation." },
-					},
-				],
-			}),
-		});
-		expect(pushed.status).toBe(200);
-		expect(JSON.parse(pushed.text)).toMatchObject({ ok: true, accepted: 1 });
-		const before = dataOf<{ items: { aiStatus: string }[] }>(
-			(await jsonFetch(`/api/watchlists/${wl.id}/items`)).body,
-		);
-		expect(before.items[0]?.aiStatus).toBe("not_requested");
-		const { status, body } = await jsonFetch(`/api/watchlists/${wl.id}/translate`, {
-			method: "POST",
-			body: JSON.stringify({ limit: 5 }),
-		});
-		expect(status).toBe(200);
-		expect(dataOf(body)).toMatchObject({
-			timed_out: false,
-			results: [
-				{
-					ai_status: "succeeded",
-					translatedText: "将来源保留在观察记录旁，围绕一个明确问题展开实验。",
-				},
-			],
-		});
-		const after = dataOf<{ items: { aiStatus: string; translatedText: string }[] }>(
-			(await jsonFetch(`/api/watchlists/${wl.id}/items`)).body,
-		);
-		expect(after.items[0]).toMatchObject({
-			aiStatus: "succeeded",
-			translatedText: "将来源保留在观察记录旁，围绕一个明确问题展开实验。",
-		});
-		const denied = await jsonFetch("/api/ai-config/test", {
-			method: "POST",
-			body: JSON.stringify({ baseUrl: "https://api.openai.com/unconfigured" }),
-		});
-		expect(denied.status).toBe(200);
-		expect(dataOf(denied.body)).toMatchObject({ ok: false, status: 502 });
 	});
 
 	test("zheto get/put/save", async () => {

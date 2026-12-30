@@ -26,8 +26,6 @@ export const MEDIA_URLS = {
 		"https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80",
 	motion: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
 } as const;
-export const AI_BASE_URL = "https://api.openai.com/v1";
-export const AI_MODEL = "xray-fixture";
 export const ZHETO_WEBHOOK_URL =
 	"https://zhe.to/api/link/create/00000000-0000-4000-8000-000000000001";
 

@@ -34,13 +34,14 @@ async function item(
 	watchlistId = userId === "u1" ? 1 : 2,
 	source = "custom",
 	status = "not_requested",
+	translatedText: string | null = null,
 ) {
 	await db
 		.prepare(
-			`INSERT INTO items (user_id,watchlist_id,source_type,external_id,text,created_at_ms,ingested_at_ms,payload_json,ai_status)
- VALUES (?,?,?,?,?,0,?,'{}',?)`,
+			`INSERT INTO items (user_id,watchlist_id,source_type,external_id,text,created_at_ms,ingested_at_ms,payload_json,ai_status,translated_text)
+ VALUES (?,?,?,?,?,0,?,'{}',?,?)`,
 		)
-		.bind(userId, watchlistId, source, id, id, received, status)
+		.bind(userId, watchlistId, source, id, id, received, status, translatedText)
 		.run();
 }
 
@@ -66,7 +67,7 @@ describe("dashboard aggregates", () => {
 		await item(db, "x", now, "u1", 1, "x.com");
 		await item(db, "custom", now - day);
 		await item(db, "disabled", now, "u1", 3);
-		await item(db, "translated", now, "u1", 1, "custom", "succeeded");
+		await item(db, "translated", now, "u1", 1, "custom", "succeeded", "已翻译");
 		await report(db, "report", now);
 		await item(db, "foreign", now, "u2");
 		await report(db, "foreign", now, "u2");
@@ -212,6 +213,19 @@ describe("dashboard aggregates", () => {
 			watchlistId: null,
 			createdAtMs: 13,
 		});
+	});
+
+	test("pendingAi counts untranslated items only for translate_enabled watchlists owned by tenant", async () => {
+		const db = await seededDb();
+		await item(db, "untranslated-default", now, "u1", 1, "custom", "not_requested", null);
+		await item(db, "untranslated-failed", now, "u1", 1, "custom", "failed", null);
+		await item(db, "untranslated-pending", now, "u1", 1, "custom", "pending", null);
+		await item(db, "mismatch-no-text", now, "u1", 1, "custom", "succeeded", null);
+		await item(db, "mismatch-has-text", now, "u1", 1, "custom", "failed", "已翻译");
+		await item(db, "disabled-wl", now, "u1", 3, "custom", "not_requested", null);
+		await item(db, "foreign-wl", now, "u2", 2, "custom", "not_requested", null);
+		const result = await getDashboardAggregates(db, "u1", now);
+		expect(result.pendingAi).toBe(4);
 	});
 
 	test("fillUtcDays pads missing days in UTC", () => {

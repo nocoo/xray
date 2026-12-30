@@ -1,4 +1,4 @@
-export { AI_BASE_URL, AI_MODEL, MEDIA_URLS, ZHETO_WEBHOOK_URL } from "./primitives.js";
+export { MEDIA_URLS, ZHETO_WEBHOOK_URL } from "./primitives.js";
 
 export const PROVIDER_SCENARIOS = [
 	"success",

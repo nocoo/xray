@@ -44,7 +44,6 @@ export type {
 export { ARTICLE_LIMITS, parseArticleInput, parseArticlePageQuery } from "./channels.js";
 export type { ContentDayPoint, DashboardAggregates, DashboardLog } from "./dashboard.js";
 export type {
-	AiConfigPublic,
 	ColoredTag,
 	GroupDto,
 	GroupMemberDto,

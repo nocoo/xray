@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 	await installExternalMedia(page);
 });
 
-test.describe("L3 tokens + settings + AI + zheto shells", () => {
+test.describe("L3 tokens + settings + zheto shells", () => {
 	test("settings excludes global tokens while producer API remains available", async ({
 		page,
 		request,
@@ -33,7 +33,7 @@ test.describe("L3 tokens + settings + AI + zheto shells", () => {
 		).toHaveCount(0);
 	});
 
-	test("AI settings and zheto pages load", async ({ page, request }) => {
+	test("settings and zheto pages load", async ({ page, request }) => {
 		await requireWorker(request);
 
 		await page.goto(`${BROWSER}/settings`);
@@ -42,7 +42,7 @@ test.describe("L3 tokens + settings + AI + zheto shells", () => {
 		).toBeVisible({
 			timeout: 15_000,
 		});
-		await expect(page.getByText(/Provider/i).first()).toBeVisible();
+		await expect(page.getByText(/Ingest window hours/i).first()).toBeVisible();
 
 		await page.goto(`${BROWSER}/integrations/zheto`);
 		await expect(

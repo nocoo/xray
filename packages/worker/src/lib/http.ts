@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 
 import type { AppEnv, AuthUser } from "../types.js";
-import { readStreamBounded } from "./ai-endpoint.js";
+import { readStreamBounded } from "./net.js";
 
 export function requireUser(c: Context<AppEnv>): AuthUser | Response {
 	const user = c.get("authUser");

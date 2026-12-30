@@ -1,7 +1,4 @@
-/** Shared OpenAI-compatible base URL validation & SSRF / bounded-stream helpers. */
-
-export type EndpointOk = { ok: true; base: string; chatCompletionsUrl: string };
-export type EndpointErr = { ok: false; error: string };
+/** Shared network host classification & bounded stream reading helpers. */
 
 const decoder = new TextDecoder();
 
@@ -27,52 +24,6 @@ export function isPrivateIpv4(host: string): boolean {
 		(a === 192 && b === 168) ||
 		(a === 172 && b >= 16 && b <= 31)
 	);
-}
-
-function isBlockedIpv6(host: string): boolean {
-	if (!host.includes(":")) return false;
-	const h = host.toLowerCase();
-	if (h === "::" || h === "::1") return true;
-	const mappedDot = h.match(/:ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i);
-	if (mappedDot?.[1] && isPrivateIpv4(mappedDot[1])) return true;
-	const mappedHex = h.match(/:ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
-	if (mappedHex) {
-		const hi = Number.parseInt(mappedHex[1] ?? "0", 16);
-		const lo = Number.parseInt(mappedHex[2] ?? "0", 16);
-		if (isPrivateIpv4(`${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`)) {
-			return true;
-		}
-	}
-	const first = h.split(":")[0] ?? "";
-	return /^f[cd][0-9a-f]{0,2}$/i.test(first) || /^fe[89ab][0-9a-f]?$/i.test(first);
-}
-
-/** Require https and reject loopback / link-local / RFC1918 / ULA / local domains. */
-export function resolveAiBaseUrl(raw: string | null | undefined): EndpointOk | EndpointErr {
-	const trimmed = (raw?.trim() || "https://api.openai.com/v1").replace(/\/$/, "");
-	let u: URL;
-	try {
-		u = new URL(trimmed.includes("://") ? trimmed : `https://${trimmed}`);
-	} catch {
-		return { ok: false, error: "invalid baseUrl" };
-	}
-	if (u.protocol !== "https:") return { ok: false, error: "baseUrl must be https" };
-
-	const host = u.hostname
-		.toLowerCase()
-		.replace(/^\[|\]$/g, "")
-		.replace(/\.+$/, "");
-	if (
-		host === "0.0.0.0" ||
-		isLocalHostName(host) ||
-		isPrivateIpv4(host) ||
-		(host.includes(":") && isBlockedIpv6(host))
-	) {
-		return { ok: false, error: "baseUrl host not allowed" };
-	}
-
-	const base = `${u.origin}${u.pathname}`.replace(/\/$/, "");
-	return { ok: true, base, chatCompletionsUrl: `${base}/chat/completions` };
 }
 
 /** Read a ReadableStream up to maxBytes. Either truncates on cap or flags overflow. */

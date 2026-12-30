@@ -84,7 +84,7 @@ export async function getDashboardAggregates(
        JOIN watchlists w ON w.id = i.watchlist_id AND w.user_id = i.user_id
        WHERE i.user_id = ?
          AND w.translate_enabled = 1
-         AND i.ai_status IN ('pending', 'not_requested')`,
+         AND i.translated_text IS NULL`,
 		)
 		.bind(userId)
 		.first<{ c: number }>();
