@@ -1109,4 +1109,181 @@ describe("translator/batch-flusher", () => {
 		hMem2.release();
 		expect(getSharedFlusherRegistrySizeForTest()).toBe(0);
 	});
+
+	test("F2/F4/F5/F6: WAL overflow retains flusher, paused merge resumes, cross-item keepalive stays single-flight, and failed child WAL preserves parent", async () => {
+		// F2: 51 paused items exceed 50-record WAL cap -> hasActiveWork stays true -> registry retains all 51 in memory!
+		const overflowStorage = makeMemoryStorage();
+		let overflowFail = true;
+		const overflowFlushed = new Set<number>();
+		const kOverflow = flusherScopeKey("hosted", "u1", 301);
+		const hOver = acquireSharedFlusher(kOverflow, () =>
+			createTranslationFlusher({
+				storage: overflowStorage,
+				dbScope: "hosted",
+				userId: "u1",
+				watchlistId: 301,
+				debounceMs: 5,
+				maxRetries: 0,
+				putBatch: async (items) => {
+					if (overflowFail) throw new HttpError(500, "offline");
+					for (const it of items) overflowFlushed.add(it.id);
+					return {
+						updated: items.map((i) => ({ id: i.id, translationVersion: 1 })),
+						rejectedIds: [],
+					};
+				},
+			}),
+		);
+		for (let i = 1; i <= 51; i++) hOver.flusher.enqueue(rec(i, `ov-${i}`));
+		await hOver.flusher.flush();
+		hOver.flusher.flushKeepalive();
+		expect(hOver.flusher.hasActiveWork()).toBe(true);
+		hOver.release();
+		expect(getSharedFlusherRegistrySizeForTest()).toBe(1);
+		overflowFail = false;
+		const hOver2 = acquireSharedFlusher(kOverflow, () => {
+			throw new Error("must retain overflow flusher");
+		});
+		await hOver2.flusher.flush();
+		expect(overflowFlushed.size).toBe(51);
+		hOver2.release();
+		expect(getSharedFlusherRegistrySizeForTest()).toBe(0);
+
+		// F4: Merging quote_only into a paused queued child resumes both parent and merged child automatically!
+		let f4Fail = true;
+		const f4Sent: Array<[string, string | null]> = [];
+		const f4First = deferred<never>();
+		let f4Seq = 0;
+		const f4 = createTranslationFlusher({
+			debounceMs: 5,
+			maxRetries: 0,
+			createMutationId: () => `f4-merged-${++f4Seq}`,
+			putBatch: async (items) => {
+				for (const it of items) f4Sent.push([it.mutationId, it.quotedTranslatedText ?? null]);
+				if (f4Fail && items[0]?.mutationId === "f4-a") return f4First.promise;
+				return {
+					updated: items.map((i) => ({
+						id: i.id,
+						translationVersion: i.baseTranslationVersion + 1,
+					})),
+					rejectedIds: [],
+				};
+			},
+		});
+		f4.enqueue(rec(71, "f4-a", { mode: "force", baseTranslationVersion: 0 }));
+		const pF4 = f4.flush();
+		await Promise.resolve();
+		f4.enqueue(rec(71, "f4-b", { mode: "force", baseTranslationVersion: 0 }));
+		f4First.reject(new HttpError(500, "down"));
+		await pF4;
+		// Network recovers and quote_only merges into paused f4-b -> both f4-a and merged f4-b drain automatically!
+		f4Fail = false;
+		f4.enqueue(
+			rec(71, "f4-q", { mode: "quote_only", translatedText: null, quotedTranslatedText: "引文" }),
+		);
+		await vi.waitFor(() => expect(f4.getSnapshot().pendingCount).toBe(0));
+		expect(f4Sent).toEqual([
+			["f4-a", null],
+			["f4-a", null],
+			["f4-merged-1", "引文"],
+		]);
+
+		// F5: Global single-flight across keepalive item A and newly enqueued normal item B (maxInFlight === 1)
+		let inFlight = 0;
+		let maxInFlight = 0;
+		const kaGate = deferred<{
+			updated: Array<{ id: number; translationVersion: number }>;
+			rejectedIds: number[];
+		}>();
+		const f5Order: Array<[number, boolean]> = [];
+		const f5 = createTranslationFlusher({
+			debounceMs: 5,
+			putBatch: async (items, opts) => {
+				inFlight++;
+				maxInFlight = Math.max(maxInFlight, inFlight);
+				for (const it of items) f5Order.push([it.id, Boolean(opts?.keepalive)]);
+				try {
+					if (opts?.keepalive) return await kaGate.promise;
+					return {
+						updated: items.map((i) => ({ id: i.id, translationVersion: 1 })),
+						rejectedIds: [],
+					};
+				} finally {
+					inFlight--;
+				}
+			},
+		});
+		f5.enqueue(rec(81, "sf-a"));
+		expect(f5.flushKeepalive()).toBe(1);
+		f5.enqueue(rec(82, "sf-b"));
+		await new Promise((r) => setTimeout(r, 25));
+		expect(maxInFlight).toBe(1);
+		expect(f5Order).toEqual([[81, true]]);
+		kaGate.resolve({ updated: [{ id: 81, translationVersion: 1 }], rejectedIds: [] });
+		await vi.waitFor(() => expect(f5.getSnapshot().pendingCount).toBe(0));
+		expect(maxInFlight).toBe(1);
+		expect(f5Order).toEqual([
+			[81, true],
+			[82, false],
+		]);
+
+		// F6: If saving advanced child B to WAL fails on parent A ACK, keep parent A in WAL so crash reload replays A -> B!
+		const backing = makeMemoryStorage();
+		let failChildWrite = false;
+		const flakyStorage: StorageLike = {
+			get length() {
+				return backing.length;
+			},
+			key: (i) => backing.key(i),
+			getItem: (k) => backing.getItem(k),
+			removeItem: (k) => backing.removeItem(k),
+			setItem: (k, v) => {
+				if (failChildWrite && k.endsWith("f6-b")) throw new Error("QuotaExceededError");
+				backing.setItem(k, v);
+			},
+		};
+		const dA = deferred<{
+			updated: Array<{ id: number; translationVersion: number }>;
+			rejectedIds: number[];
+		}>();
+		const dB = deferred<{
+			updated: Array<{ id: number; translationVersion: number }>;
+			rejectedIds: number[];
+		}>();
+		const f6 = createTranslationFlusher({
+			storage: flakyStorage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 306,
+			debounceMs: 500,
+			putBatch: async (items) => (items[0]?.mutationId === "f6-a" ? dA.promise : dB.promise),
+		});
+		f6.enqueue(rec(91, "f6-a", { mode: "force", baseTranslationVersion: 0 }));
+		void f6.flush();
+		await Promise.resolve();
+		f6.enqueue(rec(91, "f6-b", { mode: "force", baseTranslationVersion: 0 }));
+		f6.flushKeepalive();
+
+		failChildWrite = true;
+		dA.resolve({ updated: [{ id: 91, translationVersion: 1 }], rejectedIds: [] });
+		await Promise.resolve();
+		await Promise.resolve();
+
+		// Both f6-a and f6-b (parent=f6-a) remain in WAL so reload replays f6-a -> advances f6-b to base=1!
+		const persisted = createPendingStore({
+			storage: backing,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 306,
+		}).loadAll();
+		expect(
+			persisted.map((r) => [r.mutationId, r.parentMutationId, r.record.baseTranslationVersion]),
+		).toEqual([
+			["f6-a", null, 0],
+			["f6-b", "f6-a", 0],
+		]);
+		// Once f6-b completes in the live session, deferred parent WAL key f6-a is also cleaned up!
+		dB.resolve({ updated: [{ id: 91, translationVersion: 2 }], rejectedIds: [] });
+		await vi.waitFor(() => expect(backing.map.size).toBe(0));
+	});
 });

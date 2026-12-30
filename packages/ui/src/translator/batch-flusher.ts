@@ -84,6 +84,7 @@ function isRetryableStatus(status: number): boolean {
 type MutationEntry = {
 	mutationId: string;
 	parentMutationId: string | null;
+	deferredParentWalId?: string | null;
 	seq: number;
 	createdAtMs: number;
 	record: NormalizedTranslationWriteItem;
@@ -388,6 +389,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		reason: "conflict" | "client_error" | "parent_failed",
 	) {
 		pendingStore?.remove(entry.mutationId);
+		if (entry.deferredParentWalId) pendingStore?.remove(entry.deferredParentWalId);
 		keepaliveDispatchedIds.delete(entry.mutationId);
 		if (reason === "conflict") notifyWaiters("rejected", itemId);
 		else notifyWaiters("failed", itemId);
@@ -413,25 +415,36 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		);
 
 		// Crash-safe ordering: advance & persist queued child BEFORE removing confirmed parent key.
+		let retainParentWal = false;
 		if (lane.inFlight === active && lane.queued?.parentMutationId === active.mutationId) {
 			const sameContent = lane.queued.record.contentVersion === active.record.contentVersion;
-			lane.queued = {
+			const nextQueued: MutationEntry = {
 				...lane.queued,
 				parentMutationId: null,
 				record: sameContent
 					? { ...lane.queued.record, baseTranslationVersion: translationVersion }
 					: lane.queued.record,
 			};
-			if (lane.queued.persisted) {
-				saveEntry(lane.queued);
+			if (nextQueued.persisted) {
+				const saved = saveEntry(nextQueued);
+				if (!saved && sameContent) {
+					retainParentWal = true;
+					nextQueued.deferredParentWalId = active.mutationId;
+				}
 			}
+			lane.queued = nextQueued;
 		}
 
 		if (lane.inFlight === active) lane.inFlight = null;
 		else if (lane.queued === active) lane.queued = null;
 		cleanupLane(itemId);
 
-		pendingStore?.remove(active.mutationId);
+		if (!retainParentWal) {
+			pendingStore?.remove(active.mutationId);
+		}
+		if (active.deferredParentWalId) {
+			pendingStore?.remove(active.deferredParentWalId);
+		}
 		keepaliveDispatchedIds.delete(active.mutationId);
 		notifyWaiters("confirmed", itemId);
 		emit({
@@ -526,7 +539,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 	}
 
 	function scheduleNext(forceImmediate = false) {
-		if (transportInFlight) return;
+		if (transportInFlight || keepaliveInFlightCount > 0) return;
 		clearTimer();
 		const candidates = collectRootCandidates();
 		if (candidates.length === 0) {
@@ -612,6 +625,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 
 	async function runDrain(explicitFlush: boolean): Promise<void> {
 		if (transportInFlight) return currentDrainPromise ?? undefined;
+		if (keepaliveInFlightCount > 0) return undefined;
 
 		const drain = (async () => {
 			transportInFlight = true;
@@ -753,8 +767,9 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 			lanes.set(workingRecord.id, lane);
 		}
 
-		// Resume paused in-flight entry if new activity occurs on the same item.
+		// Resume paused entries on new activity for the same item.
 		resumeEntry(lane.inFlight, currentMs);
+		resumeEntry(lane.queued, currentMs);
 
 		let finalMutationId = workingRecord.mutationId;
 
@@ -772,14 +787,17 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 				...lane.queued,
 				mutationId: finalMutationId,
 				seq: ++seqCounter,
+				paused: false,
+				attempts: 0,
+				nextEligibleAtMs: currentMs,
 				record: {
 					...lane.queued.record,
 					mutationId: finalMutationId,
 					quotedTranslatedText: workingRecord.quotedTranslatedText,
 				},
 			};
-			if (wasPersisted) saveEntry(lane.queued);
-			pendingStore?.remove(prevId);
+			const saved = wasPersisted ? saveEntry(lane.queued) : true;
+			if (!wasPersisted || saved) pendingStore?.remove(prevId);
 			keepaliveDispatchedIds.delete(prevId);
 		} else if (lane.queued) {
 			// Replacing an unsent queued mutation inherits causal parent only for matching contentVersion.
@@ -790,10 +808,12 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 				lane.inFlight.record.contentVersion === workingRecord.contentVersion
 					? lane.queued.parentMutationId
 					: null;
+			const prevDeferredParent = lane.queued.deferredParentWalId;
 			const wasPersisted = lane.queued.persisted;
 			lane.queued = createEntry(workingRecord, inheritedParent, currentMs, wasPersisted);
-			if (wasPersisted) saveEntry(lane.queued);
-			pendingStore?.remove(prevId);
+			if (prevDeferredParent) lane.queued.deferredParentWalId = prevDeferredParent;
+			const saved = wasPersisted ? saveEntry(lane.queued) : true;
+			if (!wasPersisted || saved) pendingStore?.remove(prevId);
 			keepaliveDispatchedIds.delete(prevId);
 		} else {
 			// Link causal parentMutationId only when in-flight write targets the same contentVersion.
@@ -873,11 +893,14 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		if (!lane) return;
 		if (lane.inFlight) {
 			pendingStore?.remove(lane.inFlight.mutationId);
+			if (lane.inFlight.deferredParentWalId)
+				pendingStore?.remove(lane.inFlight.deferredParentWalId);
 			keepaliveDispatchedIds.delete(lane.inFlight.mutationId);
 			keepaliveInFlightIds.delete(lane.inFlight.mutationId);
 		}
 		if (lane.queued) {
 			pendingStore?.remove(lane.queued.mutationId);
+			if (lane.queued.deferredParentWalId) pendingStore?.remove(lane.queued.deferredParentWalId);
 			keepaliveDispatchedIds.delete(lane.queued.mutationId);
 			keepaliveInFlightIds.delete(lane.queued.mutationId);
 		}
@@ -931,11 +954,11 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 				resolve,
 			};
 			flushWaiters.add(waiter);
-			if (!transportInFlight) {
+			if (!transportInFlight && keepaliveInFlightCount === 0) {
 				const eligible = candidates.some((e) => e.nextEligibleAtMs <= now());
 				if (eligible) {
 					void runDrain(true);
-				} else if (!waitForBackoff && keepaliveInFlightCount === 0) {
+				} else if (!waitForBackoff) {
 					settleFlushWaiters();
 				} else if (candidates.length > 0) {
 					scheduleNext(false);
@@ -956,8 +979,8 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 			saveEntry(entry);
 		}
 
-		// 2. Preserve single-flight: never spawn a competing keepalive PUT while normal PUT is in flight.
-		if (transportInFlight) return 0;
+		// 2. Preserve global single-flight: never overlap normal PUT or another keepalive PUT.
+		if (transportInFlight || keepaliveInFlightCount > 0) return 0;
 
 		// 3. Deduplicate repeated unload events (hidden -> pagehide -> dispose).
 		const rootCandidates = collectRootCandidates().filter(
@@ -965,87 +988,86 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		);
 		if (rootCandidates.length === 0) return 0;
 
-		// 4. Pack chunks respecting the shared page-wide 48 KiB keepalive budget.
-		let dispatchedCount = 0;
-		let remaining = [...rootCandidates];
-		while (remaining.length > 0) {
-			const budgetLeft = keepaliveBudgetBytes - pageKeepaliveInFlightBytes;
-			if (budgetLeft <= 0) break;
+		// 4. Pack a single bounded chunk respecting the shared page-wide 48 KiB keepalive budget;
+		//    overflow entries remain persisted in WAL and drain once this transport settles.
+		const budgetLeft = keepaliveBudgetBytes - pageKeepaliveInFlightBytes;
+		if (budgetLeft <= 0) return 0;
 
-			const chunk: MutationEntry[] = [];
-			const wireChunk: ItemTranslationWriteInput[] = [];
-			const nextRemaining: MutationEntry[] = [];
-			let chunkBytes = ITEMS_WRAPPER_BYTES;
+		const chunk: MutationEntry[] = [];
+		const wireChunk: ItemTranslationWriteInput[] = [];
+		let chunkBytes = ITEMS_WRAPPER_BYTES;
 
-			for (const entry of remaining) {
-				if (chunk.length >= batchSize) {
-					nextRemaining.push(entry);
-					continue;
-				}
-				const wire = toWireInput(entry.record);
-				const entryBytes = wireEntryByteLength(wire);
-				const nextBytes =
-					chunk.length === 0 ? ITEMS_WRAPPER_BYTES + entryBytes : chunkBytes + 1 + entryBytes;
-				if (nextBytes <= budgetLeft) {
-					chunk.push(entry);
-					wireChunk.push(wire);
-					chunkBytes = nextBytes;
-				} else {
-					nextRemaining.push(entry);
-				}
+		for (const entry of rootCandidates) {
+			if (chunk.length >= batchSize) break;
+			const wire = toWireInput(entry.record);
+			const entryBytes = wireEntryByteLength(wire);
+			const nextBytes =
+				chunk.length === 0 ? ITEMS_WRAPPER_BYTES + entryBytes : chunkBytes + 1 + entryBytes;
+			if (nextBytes <= budgetLeft) {
+				chunk.push(entry);
+				wireChunk.push(wire);
+				chunkBytes = nextBytes;
 			}
-
-			if (chunk.length === 0) break;
-
-			pageKeepaliveInFlightBytes += chunkBytes;
-			keepaliveInFlightCount += 1;
-			dispatchedCount += chunk.length;
-
-			for (const entry of chunk) {
-				keepaliveDispatchedIds.add(entry.mutationId);
-				keepaliveInFlightIds.add(entry.mutationId);
-				const lane = lanes.get(entry.record.id);
-				if (lane && lane.queued === entry) {
-					lane.inFlight = entry;
-					lane.queued = null;
-				}
-			}
-
-			void opts
-				.putBatch(wireChunk, { keepalive: true })
-				.then((res) => {
-					applyBatchResponse(chunk, res, false);
-				})
-				.catch(() => {
-					// Already persisted in pending-store; leave for replay on next session.
-				})
-				.finally(() => {
-					for (const entry of chunk) {
-						keepaliveInFlightIds.delete(entry.mutationId);
-					}
-					pageKeepaliveInFlightBytes = Math.max(0, pageKeepaliveInFlightBytes - chunkBytes);
-					keepaliveInFlightCount = Math.max(0, keepaliveInFlightCount - 1);
-					settleFlushWaiters();
-					if (collectRootCandidates().length > 0) {
-						scheduleNext(false);
-					}
-					notifyIdleIfQuiescent();
-				});
-
-			remaining = nextRemaining;
 		}
 
-		return dispatchedCount;
+		if (chunk.length === 0) return 0;
+
+		pageKeepaliveInFlightBytes += chunkBytes;
+		keepaliveInFlightCount += 1;
+
+		for (const entry of chunk) {
+			keepaliveDispatchedIds.add(entry.mutationId);
+			keepaliveInFlightIds.add(entry.mutationId);
+			const lane = lanes.get(entry.record.id);
+			if (lane && lane.queued === entry) {
+				lane.inFlight = entry;
+				lane.queued = null;
+			}
+		}
+
+		void opts
+			.putBatch(wireChunk, { keepalive: true })
+			.then((res) => {
+				applyBatchResponse(chunk, res, false);
+			})
+			.catch(() => {
+				// Already persisted in pending-store; leave for replay on next session.
+			})
+			.finally(() => {
+				for (const entry of chunk) {
+					keepaliveInFlightIds.delete(entry.mutationId);
+				}
+				pageKeepaliveInFlightBytes = Math.max(0, pageKeepaliveInFlightBytes - chunkBytes);
+				keepaliveInFlightCount = Math.max(0, keepaliveInFlightCount - 1);
+				settleFlushWaiters();
+				if (collectRootCandidates().length > 0) {
+					scheduleNext(false);
+				}
+				notifyIdleIfQuiescent();
+			});
+
+		return chunk.length;
 	}
 
 	function hasActiveWork(): boolean {
 		if (transportInFlight || keepaliveInFlightCount > 0) return true;
+		if (lanes.size === 0) return false;
+		const pausedIds: string[] = [];
 		for (const lane of lanes.values()) {
-			// Safely persisted paused entries hand off to WAL on unmount; keep in memory if unpaused or unpersisted.
-			if (lane.inFlight && (!lane.inFlight.paused || !lane.inFlight.persistedOk)) return true;
-			if (lane.queued && (!lane.queued.paused || !lane.queued.persistedOk)) return true;
+			// Retain in memory whenever any entry is unpaused or not persisted.
+			if (lane.inFlight) {
+				if (!lane.inFlight.paused || !lane.inFlight.persistedOk) return true;
+				pausedIds.push(lane.inFlight.mutationId);
+			}
+			if (lane.queued) {
+				if (!lane.queued.paused || !lane.queued.persistedOk) return true;
+				pausedIds.push(lane.queued.mutationId);
+			}
 		}
-		return false;
+		if (!pendingStore) return true;
+		// Verify every paused entry is still present in WAL (guards against 50-record capacity eviction/expiry).
+		const storedIds = new Set(pendingStore.loadAll().map((r) => r.mutationId));
+		return pausedIds.some((id) => !storedIds.has(id));
 	}
 
 	function subscribe(listener: FlusherListener): () => void {
