@@ -1619,4 +1619,148 @@ describe("translator/batch-flusher", () => {
 		expect(r4.getSnapshot().pendingCount).toBe(0);
 		expect(wal4.map.size).toBe(0);
 	});
+
+	test("dual-tab independent WAL roots stay intact across local seq counters while superseded same-parent siblings clean up", async () => {
+		const sharedStorage = makeMemoryStorage();
+		const baseNow = Date.now();
+		let clock = baseNow;
+
+		// Tab A already processed an earlier item (local seq=1), then persists stale old-a (seq=2, base=0)
+		const tabA = createTranslationFlusher({
+			storage: sharedStorage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 601,
+			debounceMs: 60_000,
+			now: () => clock,
+			putBatch: async () => new Promise(() => {}),
+		});
+		tabA.enqueue(rec(99, "other-item-seq1"));
+		tabA.removeItem(99);
+		clock = baseNow + 1_000;
+		tabA.enqueue(rec(1, "old-a", { mode: "force", baseTranslationVersion: 0 }));
+		tabA.flushKeepalive();
+
+		// Tab B has a smaller local seq=1 but newer baseTranslationVersion=1 matching server v1
+		const tabB = createTranslationFlusher({
+			storage: sharedStorage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 601,
+			debounceMs: 60_000,
+			now: () => clock,
+			putBatch: async () => new Promise(() => {}),
+		});
+		clock = baseNow + 2_000;
+		tabB.enqueue(rec(1, "new-b", { mode: "force", baseTranslationVersion: 1 }));
+		tabB.flushKeepalive();
+
+		const persisted = createPendingStore({
+			storage: sharedStorage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 601,
+			now: () => clock,
+		}).loadAll();
+		expect(persisted.map((r) => [r.mutationId, r.seq, r.record.baseTranslationVersion])).toEqual([
+			["new-b", 1, 1],
+			["old-a", 2, 0],
+		]);
+
+		// Reload against CAS server currently at v1 -> old-a conflicts, new-b succeeds to v2!
+		const srv = { version: 1, lastMutationId: "prior-v1" };
+		const sent: Array<[string, number]> = [];
+		const reload = createTranslationFlusher({
+			storage: sharedStorage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 601,
+			debounceMs: 5,
+			now: () => clock,
+			putBatch: async (items) => {
+				const updated: Array<{ id: number; translationVersion: number }> = [];
+				const rejectedIds: number[] = [];
+				for (const it of items) {
+					sent.push([it.mutationId, it.baseTranslationVersion]);
+					if (srv.lastMutationId === it.mutationId) {
+						updated.push({ id: it.id, translationVersion: srv.version });
+					} else if (srv.version === it.baseTranslationVersion) {
+						srv.version += 1;
+						srv.lastMutationId = it.mutationId;
+						updated.push({ id: it.id, translationVersion: srv.version });
+					} else {
+						rejectedIds.push(it.id);
+					}
+				}
+				return { updated, rejectedIds };
+			},
+		});
+		expect(reload.recoverPendingOnce()).toBe(2);
+		const res = await reload.flush();
+		expect(sent).toEqual([
+			["old-a", 0],
+			["new-b", 1],
+		]);
+		expect(srv).toEqual({ version: 2, lastMutationId: "new-b" });
+		expect(res.confirmedIds).toEqual([1]);
+		expect(res.pendingIds).toEqual([]);
+		expect(sharedStorage.map.size).toBe(0);
+
+		// Same-parent superseded sibling (e.g. crash between saving replacement C and removing B) still purges B
+		const siblingStorage = makeMemoryStorage();
+		const store = createPendingStore({
+			storage: siblingStorage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 602,
+			now: () => clock,
+		});
+		store.save({
+			mutationId: "sib-a",
+			parentMutationId: null,
+			seq: 1,
+			createdAtMs: baseNow,
+			record: rec(2, "sib-a", { mode: "force", baseTranslationVersion: 0 }),
+		});
+		store.save({
+			mutationId: "sib-b-old",
+			parentMutationId: "sib-a",
+			seq: 2,
+			createdAtMs: baseNow + 1_000,
+			record: rec(2, "sib-b-old", { mode: "force", baseTranslationVersion: 0 }),
+		});
+		store.save({
+			mutationId: "sib-c-new",
+			parentMutationId: "sib-a",
+			seq: 3,
+			createdAtMs: baseNow + 2_000,
+			record: rec(2, "sib-c-new", { mode: "force", baseTranslationVersion: 0 }),
+		});
+		const sibSent: Array<[string, number]> = [];
+		const sibReload = createTranslationFlusher({
+			storage: siblingStorage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 602,
+			debounceMs: 5,
+			now: () => clock,
+			putBatch: async (items) => {
+				for (const it of items) sibSent.push([it.mutationId, it.baseTranslationVersion]);
+				return {
+					updated: items.map((i) => ({
+						id: i.id,
+						translationVersion: i.baseTranslationVersion + 1,
+					})),
+					rejectedIds: [],
+				};
+			},
+		});
+		expect(sibReload.recoverPendingOnce()).toBe(2);
+		await sibReload.flush();
+		expect(sibSent).toEqual([
+			["sib-a", 0],
+			["sib-c-new", 1],
+		]);
+		expect(siblingStorage.map.size).toBe(0);
+	});
 });

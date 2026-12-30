@@ -913,29 +913,54 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 
 		let restoredCount = 0;
 		for (const [id, list] of byItem.entries()) {
-			const latest = list[list.length - 1];
-			if (!latest) continue;
+			if (list.length === 0) continue;
 
-			// Trace the full causal ancestor chain ending at `latest` so multi-level WAL chains
-			// (e.g. A -> B -> C after repeated partial WAL writes) replay intact without losing ancestors.
+			// Build explicit causal chains per item while keeping ALL independent roots intact
+			// (e.g. concurrent tabs sharing localStorage with independent local seqCounters).
+			// Only an earlier sibling sharing the exact same parentMutationId is superseded.
 			const byId = new Map(list.map((r) => [r.mutationId, r]));
-			const chain: PersistedMutationRecord[] = [];
+			const childByParent = new Map<string, PersistedMutationRecord>();
+			const roots: PersistedMutationRecord[] = [];
+			for (const rec of list) {
+				if (rec.parentMutationId !== null && byId.has(rec.parentMutationId)) {
+					const existing = childByParent.get(rec.parentMutationId);
+					if (
+						!existing ||
+						rec.createdAtMs > existing.createdAtMs ||
+						(rec.createdAtMs === existing.createdAtMs && rec.seq >= existing.seq)
+					) {
+						childByParent.set(rec.parentMutationId, rec);
+					}
+				} else {
+					roots.push(rec);
+				}
+			}
+
+			roots.sort(
+				(a, b) =>
+					a.record.contentVersion - b.record.contentVersion ||
+					a.record.baseTranslationVersion - b.record.baseTranslationVersion ||
+					a.createdAtMs - b.createdAtMs ||
+					a.seq - b.seq,
+			);
+
+			const ordered: PersistedMutationRecord[] = [];
 			const visited = new Set<string>();
-			let cursor: PersistedMutationRecord | undefined = latest;
-			while (cursor && !visited.has(cursor.mutationId)) {
-				visited.add(cursor.mutationId);
-				chain.push(cursor);
-				cursor = cursor.parentMutationId ? byId.get(cursor.parentMutationId) : undefined;
+			for (const root of roots) {
+				let cursor: PersistedMutationRecord | undefined = root;
+				while (cursor && !visited.has(cursor.mutationId)) {
+					visited.add(cursor.mutationId);
+					ordered.push(cursor);
+					cursor = childByParent.get(cursor.mutationId);
+				}
 			}
-			chain.reverse();
 
-			const keepIds = new Set(chain.map((r) => r.mutationId));
 			for (const stale of list) {
-				if (!keepIds.has(stale.mutationId)) pendingStore.remove(stale.mutationId);
+				if (!visited.has(stale.mutationId)) pendingStore.remove(stale.mutationId);
 			}
 
-			const entries = chain.map((rec, idx) => {
-				const prev = idx > 0 ? chain[idx - 1] : undefined;
+			const entries = ordered.map((rec, idx) => {
+				const prev = idx > 0 ? ordered[idx - 1] : undefined;
 				const parentId =
 					prev && rec.parentMutationId === prev.mutationId ? rec.parentMutationId : null;
 				return createEntry(rec.record, parentId, currentMs, true, {
