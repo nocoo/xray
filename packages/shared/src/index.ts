@@ -104,4 +104,12 @@ export {
 	TRANSLATION_WRITE_MAX,
 	TRANSLATIONS_BODY_MAX_BYTES,
 } from "./translations.js";
+export {
+	findUnknownKey,
+	isHttpsUrl,
+	isRecord,
+	isSafeNonNegativeInt,
+	isSafePositiveInt,
+	parseOptionalBoundedText,
+} from "./validate.js";
 export { XRAY_VERSION } from "./version.js";

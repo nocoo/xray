@@ -1,3 +1,4 @@
+import { isRecord } from "@xray/shared";
 import type { Context } from "hono";
 
 import type { AppEnv, AuthUser } from "../types.js";
@@ -27,8 +28,31 @@ export function parseIdParam(raw: string | undefined): number | null {
 	return Number.isInteger(n) && n > 0 ? n : null;
 }
 
+export async function readJson(c: Context<AppEnv>): Promise<unknown> {
+	try {
+		return await c.req.json();
+	} catch {
+		return null;
+	}
+}
+
 export async function readJsonObject(c: Context<AppEnv>): Promise<Record<string, unknown> | null> {
-	return asObject(await c.req.json().catch(() => null));
+	const raw = await readJson(c);
+	return isRecord(raw) ? raw : null;
+}
+
+export async function readBoundedJson(
+	c: Context<AppEnv>,
+	maxBytes: number,
+	invalidJsonMsg = "invalid json",
+): Promise<{ ok: true; value: unknown } | { ok: false; status: 400 | 413; error: string }> {
+	const body = await readBoundedBody(c, maxBytes);
+	if (!body.ok) return body;
+	try {
+		return { ok: true, value: JSON.parse(body.text) };
+	} catch {
+		return { ok: false, status: 400, error: invalidJsonMsg };
+	}
 }
 
 export function isUniqueError(e: unknown): boolean {
@@ -54,11 +78,6 @@ const MAX_TAGS = 50;
 
 export type ParseFail = { ok: false; error: string };
 export type ParseOk<T> = { ok: true; value: T };
-
-function asObject(raw: unknown): Record<string, unknown> | null {
-	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-	return raw as Record<string, unknown>;
-}
 
 function optString(
 	v: unknown,
@@ -109,8 +128,8 @@ function parseNamedBody(
 			translateEnabled?: boolean;
 	  }>
 	| ParseFail {
-	const o = asObject(raw);
-	if (!o) return { ok: false, error: "invalid body" };
+	if (!isRecord(raw)) return { ok: false, error: "invalid body" };
+	const o = raw;
 	const name = optString(o.name, "name", MAX_NAME, { allowEmpty: false });
 	if (!name.ok) return name;
 	const description = optString(o.description, "description", MAX_DESC, {
@@ -173,6 +192,28 @@ export const parseChannelBody = (
 ): ParseOk<{ name?: string; description?: string | null }> | ParseFail =>
 	parseNamedBody(raw, mode, {});
 
+function parseMemberFields(o: Record<string, unknown>):
+	| ParseOk<{
+			displayName?: string | null;
+			note?: string | null;
+			tagIds?: number[];
+	  }>
+	| ParseFail {
+	const displayName = optString(o.displayName, "displayName", MAX_NAME, {
+		allowNull: true,
+		allowEmpty: true,
+	});
+	if (!displayName.ok) return displayName;
+	const note = optString(o.note, "note", MAX_NOTE, { allowNull: true, allowEmpty: true });
+	if (!note.ok) return note;
+	const tagIds = optTagIds(o.tagIds);
+	if (!tagIds.ok) return tagIds;
+	return {
+		ok: true,
+		value: { displayName: displayName.value, note: note.value, tagIds: tagIds.value },
+	};
+}
+
 export function parseMemberCreateBody(raw: unknown):
 	| ParseOk<{
 			sourceType: string;
@@ -183,35 +224,25 @@ export function parseMemberCreateBody(raw: unknown):
 			tagIds?: number[];
 	  }>
 	| ParseFail {
-	const o = asObject(raw);
-	if (!o) return { ok: false, error: "invalid body" };
-	if (typeof o.sourceType !== "string") return { ok: false, error: "sourceType required" };
-	const handle = optString(o.handle, "handle", MAX_HANDLE);
+	if (!isRecord(raw)) return { ok: false, error: "invalid body" };
+	if (typeof raw.sourceType !== "string") return { ok: false, error: "sourceType required" };
+	const handle = optString(raw.handle, "handle", MAX_HANDLE);
 	if (!handle.ok) return handle;
 	if (!handle.value) return { ok: false, error: "handle required" };
-	const displayName = optString(o.displayName, "displayName", MAX_NAME, {
-		allowNull: true,
-		allowEmpty: true,
-	});
-	if (!displayName.ok) return displayName;
-	const note = optString(o.note, "note", MAX_NOTE, { allowNull: true, allowEmpty: true });
-	if (!note.ok) return note;
-	const externalAuthorId = optString(o.externalAuthorId, "externalAuthorId", 128, {
+	const externalAuthorId = optString(raw.externalAuthorId, "externalAuthorId", 128, {
 		allowNull: true,
 		allowEmpty: true,
 	});
 	if (!externalAuthorId.ok) return externalAuthorId;
-	const tagIds = optTagIds(o.tagIds);
-	if (!tagIds.ok) return tagIds;
+	const shared = parseMemberFields(raw);
+	if (!shared.ok) return shared;
 	return {
 		ok: true,
 		value: {
-			sourceType: o.sourceType,
+			sourceType: raw.sourceType,
 			handle: handle.value,
-			displayName: displayName.value,
-			note: note.value,
 			externalAuthorId: externalAuthorId.value,
-			tagIds: tagIds.value,
+			...shared.value,
 		},
 	};
 }
@@ -223,33 +254,22 @@ export function parseMemberPatchBody(raw: unknown):
 			tagIds?: number[];
 	  }>
 	| ParseFail {
-	const o = asObject(raw);
-	if (!o) return { ok: false, error: "invalid body" };
-	const displayName = optString(o.displayName, "displayName", MAX_NAME, {
-		allowNull: true,
-		allowEmpty: true,
-	});
-	if (!displayName.ok) return displayName;
-	const note = optString(o.note, "note", MAX_NOTE, { allowNull: true, allowEmpty: true });
-	if (!note.ok) return note;
-	const tagIds = optTagIds(o.tagIds);
-	if (!tagIds.ok) return tagIds;
-	if (displayName.value === undefined && note.value === undefined && tagIds.value === undefined) {
+	if (!isRecord(raw)) return { ok: false, error: "invalid body" };
+	const shared = parseMemberFields(raw);
+	if (!shared.ok) return shared;
+	const { displayName, note, tagIds } = shared.value;
+	if (displayName === undefined && note === undefined && tagIds === undefined) {
 		return { ok: false, error: "empty update" };
 	}
-	return {
-		ok: true,
-		value: { displayName: displayName.value, note: note.value, tagIds: tagIds.value },
-	};
+	return shared;
 }
 
 export function parseTagBody(raw: unknown): ParseOk<{ name: string; color: string }> | ParseFail {
-	const o = asObject(raw);
-	if (!o) return { ok: false, error: "invalid body" };
-	const name = optString(o.name, "name", 64);
+	if (!isRecord(raw)) return { ok: false, error: "invalid body" };
+	const name = optString(raw.name, "name", 64);
 	if (!name.ok) return name;
 	if (!name.value) return { ok: false, error: "name required" };
-	const color = optString(o.color, "color", 64, { allowEmpty: true });
+	const color = optString(raw.color, "color", 64, { allowEmpty: true });
 	if (!color.ok) return color;
 	return { ok: true, value: { name: name.value, color: color.value || "hsl(210, 70%, 45%)" } };
 }

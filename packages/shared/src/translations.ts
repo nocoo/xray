@@ -1,3 +1,14 @@
+import {
+	findUnknownKey,
+	isRecord,
+	isSafeNonNegativeInt,
+	isSafePositiveInt,
+	parseOptionalBoundedText,
+	type ValidationResult,
+} from "./validate.js";
+
+export type { ValidationResult };
+
 export const SETTINGS_PROMPT_MAX = 4_000;
 export const TRANSLATION_WRITE_MAX = 25;
 export const TRANSLATION_TEXT_MAX = 20_000;
@@ -22,10 +33,7 @@ export type SettingsDto = {
 
 export type SettingsPatchInput = {
 	ingest?: { windowHours?: number };
-	ai?: {
-		translationPrompt?: string | null;
-		summaryPrompt?: string | null;
-	};
+	ai?: { translationPrompt?: string | null; summaryPrompt?: string | null };
 };
 
 export type SettingsPatchResult = {
@@ -66,33 +74,6 @@ export type ParsedSettingsPatch = {
 	summaryPrompt?: string | null;
 };
 
-export type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string };
-
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-	return Boolean(v) && typeof v === "object" && !Array.isArray(v);
-}
-
-function isSafePositiveInt(v: unknown): v is number {
-	return typeof v === "number" && Number.isSafeInteger(v) && v > 0;
-}
-
-function isSafeNonNegativeInt(v: unknown): v is number {
-	return typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
-}
-
-function parseOptionalBoundedText(
-	v: unknown,
-	field: string,
-	maxLen: number,
-): ValidationResult<string | null> {
-	if (v === undefined || v === null) return { ok: true, value: null };
-	if (typeof v !== "string") return { ok: false, error: `${field} must be string or null` };
-	const trimmed = v.trim();
-	if (!trimmed) return { ok: true, value: null };
-	if (trimmed.length > maxLen) return { ok: false, error: `${field} exceeds ${maxLen} chars` };
-	return { ok: true, value: trimmed };
-}
-
 const VALID_MODES = new Set<TranslationWriteMode>(["initial", "force", "quote_only"]);
 const ALLOWED_WRITE_KEYS = new Set([
 	"id",
@@ -108,66 +89,44 @@ const ALLOWED_WRITE_KEYS = new Set([
 export function normalizeTranslationWriteItem(
 	raw: unknown,
 ): ValidationResult<NormalizedTranslationWriteItem> {
-	if (!isPlainObject(raw)) return { ok: false, error: "item must be an object" };
-	for (const key of Object.keys(raw)) {
-		if (!ALLOWED_WRITE_KEYS.has(key)) return { ok: false, error: `unknown field: ${key}` };
-	}
-
+	if (!isRecord(raw)) return { ok: false, error: "item must be an object" };
+	const unknown = findUnknownKey(raw, ALLOWED_WRITE_KEYS);
+	if (unknown) return { ok: false, error: `unknown field: ${unknown}` };
 	if (!isSafePositiveInt(raw.id)) return { ok: false, error: "id must be a positive integer" };
-
 	if (typeof raw.mutationId !== "string") return { ok: false, error: "mutationId required" };
 	const mutationId = raw.mutationId.trim();
 	if (!mutationId || mutationId.length > TRANSLATION_MUTATION_ID_MAX) {
 		return { ok: false, error: "mutationId invalid" };
 	}
-
 	if (typeof raw.mode !== "string" || !VALID_MODES.has(raw.mode as TranslationWriteMode)) {
 		return { ok: false, error: "mode must be initial, force, or quote_only" };
 	}
 	const mode = raw.mode as TranslationWriteMode;
-
 	if (!isSafePositiveInt(raw.contentVersion)) {
 		return { ok: false, error: "contentVersion must be a positive integer" };
 	}
 	if (!isSafeNonNegativeInt(raw.baseTranslationVersion)) {
 		return { ok: false, error: "baseTranslationVersion must be a non-negative integer" };
 	}
-
 	const translated = parseOptionalBoundedText(
 		raw.translatedText,
 		"translatedText",
 		TRANSLATION_TEXT_MAX,
 	);
 	if (!translated.ok) return translated;
-
 	const quoted = parseOptionalBoundedText(
 		raw.quotedTranslatedText,
 		"quotedTranslatedText",
 		TRANSLATION_TEXT_MAX,
 	);
 	if (!quoted.ok) return quoted;
-
 	const summary = parseOptionalBoundedText(raw.summaryText, "summaryText", TRANSLATION_SUMMARY_MAX);
 	if (!summary.ok) return summary;
 
-	if (mode === "quote_only") {
-		if (!quoted.value) return { ok: false, error: "quotedTranslatedText required for quote_only" };
-		return {
-			ok: true,
-			value: {
-				id: raw.id,
-				mutationId,
-				mode,
-				contentVersion: raw.contentVersion,
-				baseTranslationVersion: raw.baseTranslationVersion,
-				translatedText: null,
-				quotedTranslatedText: quoted.value,
-				summaryText: null,
-			},
-		};
+	if (mode === "quote_only" && !quoted.value) {
+		return { ok: false, error: "quotedTranslatedText required for quote_only" };
 	}
-
-	if (!translated.value) {
+	if (mode !== "quote_only" && !translated.value) {
 		return { ok: false, error: "translatedText required" };
 	}
 	return {
@@ -178,9 +137,9 @@ export function normalizeTranslationWriteItem(
 			mode,
 			contentVersion: raw.contentVersion,
 			baseTranslationVersion: raw.baseTranslationVersion,
-			translatedText: translated.value,
+			translatedText: mode === "quote_only" ? null : translated.value,
 			quotedTranslatedText: quoted.value,
-			summaryText: summary.value,
+			summaryText: mode === "quote_only" ? null : summary.value,
 		},
 	};
 }
@@ -188,10 +147,9 @@ export function normalizeTranslationWriteItem(
 export function parseTranslationWriteBatch(
 	raw: unknown,
 ): ValidationResult<NormalizedTranslationWriteItem[]> {
-	if (!isPlainObject(raw)) return { ok: false, error: "invalid body" };
-	for (const key of Object.keys(raw)) {
-		if (key !== "items") return { ok: false, error: `unknown field: ${key}` };
-	}
+	if (!isRecord(raw)) return { ok: false, error: "invalid body" };
+	const unknown = findUnknownKey(raw, ["items"]);
+	if (unknown) return { ok: false, error: `unknown field: ${unknown}` };
 	if (!Array.isArray(raw.items)) return { ok: false, error: "items array required" };
 	if (raw.items.length < 1 || raw.items.length > TRANSLATION_WRITE_MAX) {
 		return { ok: false, error: `items must contain 1–${TRANSLATION_WRITE_MAX} entries` };
@@ -206,23 +164,19 @@ export function parseTranslationWriteBatch(
 }
 
 export function parseSettingsPatch(raw: unknown): ValidationResult<ParsedSettingsPatch> {
-	if (!isPlainObject(raw)) return { ok: false, error: "invalid body" };
-	const topKeys = Object.keys(raw);
-	if (topKeys.length === 0) return { ok: false, error: "empty update" };
-	for (const key of topKeys) {
-		if (key !== "ingest" && key !== "ai") return { ok: false, error: `unknown field: ${key}` };
-	}
+	if (!isRecord(raw)) return { ok: false, error: "invalid body" };
+	if (Object.keys(raw).length === 0) return { ok: false, error: "empty update" };
+	const unknown = findUnknownKey(raw, ["ingest", "ai"]);
+	if (unknown) return { ok: false, error: `unknown field: ${unknown}` };
 
 	const out: ParsedSettingsPatch = {};
 	let hasAny = false;
 
 	if (raw.ingest !== undefined) {
-		if (!isPlainObject(raw.ingest)) return { ok: false, error: "ingest must be object" };
-		const ingestKeys = Object.keys(raw.ingest);
-		if (ingestKeys.length === 0) return { ok: false, error: "ingest update empty" };
-		for (const key of ingestKeys) {
-			if (key !== "windowHours") return { ok: false, error: `unknown field: ingest.${key}` };
-		}
+		if (!isRecord(raw.ingest)) return { ok: false, error: "ingest must be object" };
+		if (Object.keys(raw.ingest).length === 0) return { ok: false, error: "ingest update empty" };
+		const unk = findUnknownKey(raw.ingest, ["windowHours"]);
+		if (unk) return { ok: false, error: `unknown field: ingest.${unk}` };
 		const wh = raw.ingest.windowHours;
 		if (typeof wh !== "number" || !Number.isInteger(wh) || wh < 1 || wh > 168) {
 			return { ok: false, error: "windowHours must be 1–168" };
@@ -232,36 +186,19 @@ export function parseSettingsPatch(raw: unknown): ValidationResult<ParsedSetting
 	}
 
 	if (raw.ai !== undefined) {
-		if (!isPlainObject(raw.ai)) return { ok: false, error: "ai must be object" };
-		const aiKeys = Object.keys(raw.ai);
-		if (aiKeys.length === 0) return { ok: false, error: "ai update empty" };
-		for (const key of aiKeys) {
-			if (key !== "translationPrompt" && key !== "summaryPrompt") {
-				return { ok: false, error: `unknown field: ai.${key}` };
+		if (!isRecord(raw.ai)) return { ok: false, error: "ai must be object" };
+		if (Object.keys(raw.ai).length === 0) return { ok: false, error: "ai update empty" };
+		const unk = findUnknownKey(raw.ai, ["translationPrompt", "summaryPrompt"]);
+		if (unk) return { ok: false, error: `unknown field: ai.${unk}` };
+		for (const field of ["translationPrompt", "summaryPrompt"] as const) {
+			if (field in raw.ai) {
+				const parsed = parseOptionalBoundedText(raw.ai[field], `ai.${field}`, SETTINGS_PROMPT_MAX);
+				if (!parsed.ok) return parsed;
+				out[field] = parsed.value;
+				hasAny = true;
 			}
-		}
-		if ("translationPrompt" in raw.ai) {
-			const tp = parseOptionalBoundedText(
-				raw.ai.translationPrompt,
-				"ai.translationPrompt",
-				SETTINGS_PROMPT_MAX,
-			);
-			if (!tp.ok) return tp;
-			out.translationPrompt = tp.value;
-			hasAny = true;
-		}
-		if ("summaryPrompt" in raw.ai) {
-			const sp = parseOptionalBoundedText(
-				raw.ai.summaryPrompt,
-				"ai.summaryPrompt",
-				SETTINGS_PROMPT_MAX,
-			);
-			if (!sp.ok) return sp;
-			out.summaryPrompt = sp.value;
-			hasAny = true;
 		}
 	}
 
-	if (!hasAny) return { ok: false, error: "empty update" };
-	return { ok: true, value: out };
+	return hasAny ? { ok: true, value: out } : { ok: false, error: "empty update" };
 }

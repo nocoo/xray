@@ -1,5 +1,7 @@
 /** Channels: Markdown report contracts (docs/11-channels.md). */
 
+import { findUnknownKey, isRecord } from "./validate.js";
+
 export type Tag = { id: number; name: string };
 
 export type Channel = {
@@ -125,39 +127,33 @@ const encoder = new TextEncoder();
 export function parseArticleInput(
 	raw: unknown,
 ): { ok: true; value: ParsedArticle } | ArticleParseFail {
-	if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-		return { ok: false, status: 400, error: "body must be object" };
-	}
-	const o = raw as Record<string, unknown>;
-	for (const key of Object.keys(o)) {
-		if (!ARTICLE_FIELDS.includes(key)) {
-			return { ok: false, status: 400, error: `unknown field: ${key}` };
-		}
-	}
-	const externalId = reqString(o.external_id, "external_id", ARTICLE_LIMITS.externalId);
+	if (!isRecord(raw)) return { ok: false, status: 400, error: "body must be object" };
+	const unknown = findUnknownKey(raw, ARTICLE_FIELDS);
+	if (unknown) return { ok: false, status: 400, error: `unknown field: ${unknown}` };
+	const externalId = reqString(raw.external_id, "external_id", ARTICLE_LIMITS.externalId);
 	if (!externalId.ok) return externalId;
-	const title = reqString(o.title, "title", ARTICLE_LIMITS.title);
+	const title = reqString(raw.title, "title", ARTICLE_LIMITS.title);
 	if (!title.ok) return title;
-	if (typeof o.report_date !== "string" || !isValidReportDate(o.report_date)) {
+	if (typeof raw.report_date !== "string" || !isValidReportDate(raw.report_date)) {
 		return { ok: false, status: 400, error: "report_date must be a valid YYYY-MM-DD date" };
 	}
-	if (typeof o.markdown !== "string" || !o.markdown.trim()) {
+	if (typeof raw.markdown !== "string" || !raw.markdown.trim()) {
 		return { ok: false, status: 400, error: "markdown required" };
 	}
-	if (encoder.encode(o.markdown).length > ARTICLE_LIMITS.markdownBytes) {
+	if (encoder.encode(raw.markdown).length > ARTICLE_LIMITS.markdownBytes) {
 		return { ok: false, status: 413, error: "markdown too large" };
 	}
-	const summary = optString(o.summary, "summary", ARTICLE_LIMITS.summary);
+	const summary = optString(raw.summary, "summary", ARTICLE_LIMITS.summary);
 	if (!summary.ok) return summary;
-	const author = optString(o.author, "author", ARTICLE_LIMITS.author);
+	const author = optString(raw.author, "author", ARTICLE_LIMITS.author);
 	if (!author.ok) return author;
 	return {
 		ok: true,
 		value: {
 			externalId: externalId.value,
 			title: title.value,
-			reportDate: o.report_date,
-			markdown: o.markdown,
+			reportDate: raw.report_date,
+			markdown: raw.markdown,
 			summary: summary.value,
 			author: author.value,
 		},
