@@ -6,6 +6,7 @@ import {
 	deleteMember,
 	listMembers,
 	MemberConflictError,
+	MemberNotFoundError,
 	MemberValidationError,
 	updateMember,
 } from "./members.js";
@@ -122,5 +123,10 @@ describe("members repo", () => {
 		const afterFailedSwap = (await listMembers(db, "u1", wl1.id)).find((m) => m.id === tagged.id);
 		expect(afterFailedSwap?.note).toBe("N");
 		expect(afterFailedSwap?.tags.map((t) => t.name)).toEqual(["Alpha", "zulu"]);
+
+		// Missing/deleted parent watchlist triggers MemberNotFoundError (404), NOT MemberConflictError (409)
+		await expect(
+			addMember(db, "u1", 99999, { sourceType: "x.com", handle: "orphan" }),
+		).rejects.toBeInstanceOf(MemberNotFoundError);
 	});
 });

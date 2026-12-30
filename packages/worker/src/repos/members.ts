@@ -78,6 +78,11 @@ function isTagConstraintError(err: unknown): boolean {
 	return /NOT NULL constraint failed:.*watchlist_member_tags\.tag_id/i.test(msg);
 }
 
+function isForeignKeyError(err: unknown): boolean {
+	const msg = err instanceof Error ? err.message : String(err);
+	return /FOREIGN KEY constraint failed|SQLITE_CONSTRAINT_FOREIGNKEY/i.test(msg);
+}
+
 export async function addMember(
 	db: D1Database,
 	userId: string,
@@ -135,6 +140,7 @@ export async function addMember(
 		results = await db.batch<MemberRow>(stmts);
 	} catch (e) {
 		if (isTagConstraintError(e)) throw new MemberValidationError("invalid tagIds");
+		if (isForeignKeyError(e)) throw new MemberNotFoundError("watchlist not found");
 		if (isUniqueError(e)) throw new MemberConflictError("member already exists");
 		throw e;
 	}
@@ -271,5 +277,12 @@ export class MemberConflictError extends Error {
 	constructor(message: string) {
 		super(message);
 		this.name = "MemberConflictError";
+	}
+}
+
+export class MemberNotFoundError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = "MemberNotFoundError";
 	}
 }

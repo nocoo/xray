@@ -17,6 +17,7 @@ import {
 	deleteMember,
 	listMembers,
 	MemberConflictError,
+	MemberNotFoundError,
 	MemberValidationError,
 	updateMember,
 } from "../repos/members.js";
@@ -119,6 +120,7 @@ export async function handleAddMember(
 		return jsonOk(c, data, 201);
 	} catch (e) {
 		if (e instanceof MemberValidationError) return jsonErr(c, e.message, 400);
+		if (e instanceof MemberNotFoundError) return jsonErr(c, "Not found", 404);
 		if (e instanceof MemberConflictError) return jsonErr(c, e.message, 409);
 		throw e;
 	}

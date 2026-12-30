@@ -57,7 +57,9 @@ export async function readBoundedJson(
 
 export function isUniqueError(e: unknown): boolean {
 	const msg = e instanceof Error ? e.message : String(e);
-	return /UNIQUE|unique|constraint/i.test(msg);
+	return /UNIQUE constraint failed|SQLITE_CONSTRAINT_UNIQUE|SQLITE_CONSTRAINT_PRIMARYKEY/i.test(
+		msg,
+	);
 }
 
 export function mapKekError(c: Context<AppEnv>, e: unknown): Response | null {

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+	isUniqueError,
 	parseChannelBody,
 	parseGroupBody,
 	parseIdParam,
@@ -14,6 +15,15 @@ describe("parseIdParam", () => {
 	test("accepts positive ints and rejects invalid inputs", () => {
 		expect(parseIdParam("12")).toBe(12);
 		for (const bad of [undefined, "0", "-1", "x"]) expect(parseIdParam(bad)).toBeNull();
+	});
+
+	test("isUniqueError matches only UNIQUE/PK constraints and excludes FK/NOT NULL", () => {
+		expect(isUniqueError(new Error("UNIQUE constraint failed: users.email"))).toBe(true);
+		expect(isUniqueError(new Error("SQLITE_CONSTRAINT_UNIQUE"))).toBe(true);
+		expect(isUniqueError(new Error("FOREIGN KEY constraint failed"))).toBe(false);
+		expect(
+			isUniqueError(new Error("NOT NULL constraint failed: watchlist_member_tags.tag_id")),
+		).toBe(false);
 	});
 });
 
