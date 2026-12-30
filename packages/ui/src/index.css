@@ -56,6 +56,23 @@
 	}
 }
 
+@keyframes translating-shimmer {
+	0%,
+	100% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0.58;
+	}
+}
+
+@utility animate-translating-pulse {
+	animation: translating-shimmer 1.5s ease-in-out infinite;
+	@media (prefers-reduced-motion: reduce) {
+		animation: none;
+	}
+}
+
 .channel-page {
 	--channel-side-width: calc(var(--spacing) * 72 * 1.2);
 	--channel-panel-duration: calc(var(--default-transition-duration) * 2);

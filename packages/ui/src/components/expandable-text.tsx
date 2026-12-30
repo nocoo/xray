@@ -6,11 +6,13 @@ import {
 	resolveClampMaxHeight,
 	textBlockOverflows,
 } from "@/lib/expandable-text";
+import { animateTextReveal } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export type ExpandableTextProps = {
 	lines: number;
 	contentKey?: string;
+	revealKey?: number;
 	className?: string;
 	onOpenDialog?: (opener: HTMLElement) => void;
 	moreLabel?: string;
@@ -21,6 +23,7 @@ export type ExpandableTextProps = {
 export function ExpandableText({
 	lines,
 	contentKey,
+	revealKey = 0,
 	className,
 	onOpenDialog,
 	moreLabel = "See more",
@@ -30,6 +33,14 @@ export function ExpandableText({
 	const ref = useRef<HTMLParagraphElement>(null);
 	const [expanded, setExpanded] = useState(false);
 	const [overflows, setOverflows] = useState(false);
+
+	useLayoutEffect(() => {
+		if (revealKey <= 0) return;
+		const anim = animateTextReveal(ref.current);
+		return () => {
+			anim?.cancel();
+		};
+	}, [revealKey]);
 
 	useLayoutEffect(() => {
 		void contentKey;

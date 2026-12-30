@@ -22,13 +22,14 @@ import {
 	Repeat2,
 } from "@nocoo/basalt/icons";
 import type { ItemPreview } from "@xray/shared";
-import type { RefObject } from "react";
+import { type RefObject, useLayoutEffect, useRef } from "react";
 
 import { ActionTooltip } from "@/components/action-tooltip";
 import { XVerified } from "@/components/icons/x-verified";
 import { hasRichPreview, LinkPreviewCard } from "@/components/link-preview-card";
 import { SourceChip } from "@/components/source-chip";
 import { XAvatar } from "@/components/x-avatar";
+import { animateTextReveal } from "@/lib/motion";
 import { getTweetPresentation, normalizeDetailText } from "@/lib/tweet-presentation";
 import type { Tweet } from "@/lib/tweet-types";
 import { cn, formatCount, formatLocalDateTime } from "@/lib/utils";
@@ -152,6 +153,9 @@ export function TweetDetailDialog({
 	preview,
 	nowMs,
 	insightText,
+	bodyRevealKey = 0,
+	quoteRevealKey = 0,
+	insightRevealKey = 0,
 	translateError,
 	translation,
 	onRetranslate,
@@ -165,6 +169,9 @@ export function TweetDetailDialog({
 	preview?: ItemPreview | null;
 	nowMs: number;
 	insightText?: string | null;
+	bodyRevealKey?: number;
+	quoteRevealKey?: number;
+	insightRevealKey?: number;
 	translateError?: string | null;
 	translation?: PostFooterTranslation;
 	onRetranslate?: () => void;
@@ -173,12 +180,21 @@ export function TweetDetailDialog({
 }) {
 	const presentation = getTweetPresentation(tweet);
 	const detailText = normalizeDetailText(presentation.text);
+	const bodyRef = useRef<HTMLParagraphElement>(null);
 	const initial = tweet.author.name[0]?.toUpperCase() ?? "X";
 	const parsedDate = new Date(tweet.created_at);
 	const fullDate = Number.isFinite(parsedDate.getTime())
 		? formatLocalDateTime(parsedDate)
 		: tweet.created_at;
 	const isTranslated = translation?.showing === "translated";
+
+	useLayoutEffect(() => {
+		if (!open || bodyRevealKey <= 0) return;
+		const anim = animateTextReveal(bodyRef.current);
+		return () => {
+			anim?.cancel();
+		};
+	}, [open, bodyRevealKey]);
 
 	const metrics = [
 		{ icon: Heart, label: "Likes", count: tweet.metrics.like_count },
@@ -287,7 +303,13 @@ export function TweetDetailDialog({
 					)}
 
 					{detailText && (
-						<p className="break-words text-sm leading-6 whitespace-pre-wrap text-basalt-foreground">
+						<p
+							ref={bodyRef}
+							className={cn(
+								"break-words text-sm leading-6 whitespace-pre-wrap text-basalt-foreground",
+								translation?.loading && "animate-translating-pulse",
+							)}
+						>
 							<RichPostText text={detailText} urlReplacements={presentation.urlReplacements} />
 						</p>
 					)}
@@ -309,12 +331,16 @@ export function TweetDetailDialog({
 							tweet={tweet.quoted_tweet}
 							compact={false}
 							nowMs={nowMs}
+							revealKey={quoteRevealKey}
+							translating={translation?.loading}
 							openTitle={tweet.is_quote ? "Open quoted post on X" : "Open original post on X"}
 							onOpenSlide={onOpenSlide}
 						/>
 					)}
 
-					{isTranslated && insightText && <AiInsightStrip text={insightText} compact={false} />}
+					{isTranslated && insightText && (
+						<AiInsightStrip text={insightText} compact={false} revealKey={insightRevealKey} />
+					)}
 
 					<section
 						aria-label="Post statistics"
@@ -363,6 +389,8 @@ export function CustomItemDetailDialog({
 	url,
 	preview,
 	insightText,
+	bodyRevealKey = 0,
+	insightRevealKey = 0,
 	translateError,
 	translation,
 	onRetranslate,
@@ -379,6 +407,8 @@ export function CustomItemDetailDialog({
 	url?: string | null;
 	preview?: ItemPreview | null;
 	insightText?: string | null;
+	bodyRevealKey?: number;
+	insightRevealKey?: number;
 	translateError?: string | null;
 	translation?: PostFooterTranslation;
 	onRetranslate?: () => void;
@@ -389,6 +419,15 @@ export function CustomItemDetailDialog({
 		? formatLocalDateTime(parsedDate)
 		: createdAt;
 	const isTranslated = translation?.showing === "translated";
+	const bodyRef = useRef<HTMLParagraphElement>(null);
+
+	useLayoutEffect(() => {
+		if (!open || bodyRevealKey <= 0) return;
+		const anim = animateTextReveal(bodyRef.current);
+		return () => {
+			anim?.cancel();
+		};
+	}, [open, bodyRevealKey]);
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -442,13 +481,21 @@ export function CustomItemDetailDialog({
 						/>
 					)}
 					{title && <h2 className="text-base font-semibold leading-6">{title}</h2>}
-					<p className="break-words text-sm leading-6 whitespace-pre-wrap text-basalt-foreground/90">
+					<p
+						ref={bodyRef}
+						className={cn(
+							"break-words text-sm leading-6 whitespace-pre-wrap text-basalt-foreground/90",
+							translation?.loading && "animate-translating-pulse",
+						)}
+					>
 						<RichPostText text={normalizeDetailText(body)} />
 					</p>
 					{url && hasRichPreview(preview) && preview && (
 						<LinkPreviewCard url={url} kind={preview.kind} preview={preview} variant="detail" />
 					)}
-					{isTranslated && insightText && <AiInsightStrip text={insightText} compact={false} />}
+					{isTranslated && insightText && (
+						<AiInsightStrip text={insightText} compact={false} revealKey={insightRevealKey} />
+					)}
 				</div>
 			</DialogContent>
 		</Dialog>

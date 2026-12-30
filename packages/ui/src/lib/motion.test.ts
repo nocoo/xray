@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { canAnimate, CARD_MOTION_EASING, destroyCard, staggerStyle } from "./motion";
+import {
+	animateInsightReveal,
+	animateTextReveal,
+	canAnimate,
+	CARD_MOTION_EASING,
+	destroyCard,
+	staggerStyle,
+} from "./motion";
 
 const originalWindow = globalThis.window;
 
@@ -34,6 +41,37 @@ describe("motion helpers", () => {
 
 		stubMatchMedia(true);
 		expect(canAnimate({ animate: () => ({}) } as unknown as HTMLElement)).toBe(false);
+	});
+
+	test("animateTextReveal and animateInsightReveal respect reduced motion and set animation ids", () => {
+		stubMatchMedia(true);
+		const reducedEl = { animate: () => ({ id: "" }) } as unknown as HTMLElement;
+		expect(animateTextReveal(null)).toBeNull();
+		expect(animateTextReveal(reducedEl)).toBeNull();
+		expect(animateInsightReveal(null)).toBeNull();
+		expect(animateInsightReveal(reducedEl)).toBeNull();
+
+		stubMatchMedia(false);
+		const calls: Array<{ keyframes: Keyframe[]; options: KeyframeAnimationOptions }> = [];
+		const el = {
+			animate: (keyframes: Keyframe[], options: KeyframeAnimationOptions) => {
+				calls.push({ keyframes, options });
+				return { id: "" } as Animation;
+			},
+		} as unknown as HTMLElement;
+
+		const textAnim = animateTextReveal(el);
+		expect(textAnim?.id).toBe("translation-text-reveal");
+		expect(calls[0]?.options).toEqual({ duration: 280, easing: CARD_MOTION_EASING });
+
+		const insightAnim = animateInsightReveal(el);
+		expect(insightAnim?.id).toBe("translation-insight-reveal");
+		expect(calls[1]?.options).toEqual({
+			duration: 300,
+			delay: 40,
+			easing: CARD_MOTION_EASING,
+			fill: "backwards",
+		});
 	});
 
 	test("destroyCard skips null or non-animatable elements", async () => {

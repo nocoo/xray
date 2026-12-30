@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 
 const STAGGER_CAP = 12;
 
-export const CARD_MOTION_EASING = "cubic-bezier(0.22, 0.75, 0.25, 1)";
+export const CARD_MOTION_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 export function canAnimate(element: HTMLElement): boolean {
 	return (
@@ -10,6 +10,34 @@ export function canAnimate(element: HTMLElement): boolean {
 		typeof window !== "undefined" &&
 		!window.matchMedia("(prefers-reduced-motion: reduce)").matches
 	);
+}
+
+/** Subtle blur-dissolve and upward settle when translated text replaces or toggles copy. */
+export function animateTextReveal(element: HTMLElement | null): Animation | null {
+	if (!element || !canAnimate(element)) return null;
+	const animation = element.animate(
+		[
+			{ opacity: 0.15, transform: "translateY(4px)", filter: "blur(2px)" },
+			{ opacity: 1, transform: "translateY(0)", filter: "blur(0px)" },
+		],
+		{ duration: 280, easing: CARD_MOTION_EASING },
+	);
+	animation.id = "translation-text-reveal";
+	return animation;
+}
+
+/** Soft unfold and fade when an AI Insight strip appears or updates. */
+export function animateInsightReveal(element: HTMLElement | null): Animation | null {
+	if (!element || !canAnimate(element)) return null;
+	const animation = element.animate(
+		[
+			{ opacity: 0, transform: "translateY(6px)" },
+			{ opacity: 1, transform: "translateY(0)" },
+		],
+		{ duration: 300, delay: 40, easing: CARD_MOTION_EASING, fill: "backwards" },
+	);
+	animation.id = "translation-insight-reveal";
+	return animation;
 }
 
 /** Keep the card in its layout slot until the exit animation finishes. */

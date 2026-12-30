@@ -22,9 +22,15 @@ import {
 	AlertDialogTitle,
 } from "@nocoo/basalt/components/alert-dialog";
 import { Banner } from "@nocoo/basalt/components/banner";
-import { Dock, DockBody } from "@nocoo/basalt/components/dock";
 import { InputGroup } from "@nocoo/basalt/components/input-group";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+} from "@nocoo/basalt/components/sheet";
 import { Skeleton } from "@nocoo/basalt/components/skeleton";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import {
@@ -38,7 +44,6 @@ import {
 	Square,
 	Trash2,
 	Users,
-	X,
 } from "@nocoo/basalt/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -63,7 +68,6 @@ import { SourceFilter } from "@/components/source-filter";
 import { TimeRangeFilter } from "@/components/time-range-filter";
 import { WatchlistIconPicker } from "@/components/watchlist-icon-picker";
 import { useAuthUserOptional } from "@/hooks/me-context";
-import { useRestoreDialogFocus } from "@/hooks/restore-dialog-focus";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { translationDbScope } from "@/lib/environment";
 import { destroyCard, staggerStyle } from "@/lib/motion";
@@ -97,7 +101,7 @@ export function WatchlistDetailPage() {
 	const [wlIcon, setWlIcon] = useState("eye");
 	const [lightboxMedia, setLightboxMedia] = useState<LightboxMediaItem | null>(null);
 	const [panel, setPanel] = useState<"settings" | "activity" | null>(null);
-	useRestoreDialogFocus(panel != null);
+	const [renderedPanel, setRenderedPanel] = useState<"settings" | "activity">("settings");
 	const isMobile = useIsMobile();
 	const cardRefs = useRef(new Map<number, HTMLDivElement>());
 	const postsScrollRef = useRef<HTMLDivElement>(null);
@@ -272,146 +276,137 @@ export function WatchlistDetailPage() {
 		);
 	};
 
-	const closePanel = () => setPanel(null);
-
-	const toggleActivity = () => {
-		setPanel((current) => (current === "activity" ? null : "activity"));
+	const openPanel = (next: "settings" | "activity") => {
+		setRenderedPanel(next);
+		setPanel((current) => (current === next ? null : next));
 	};
+
+	const toggleActivity = () => openPanel("activity");
 
 	useEffect(() => {
 		if (panel === "activity") void vm.loadLogs();
 	}, [panel, vm]);
 
-	useEffect(() => {
-		if (!panel) return;
-		const onKey = (event: KeyboardEvent) => {
-			if (event.key === "Escape") setPanel(null);
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [panel]);
-
 	const postsFeedActive = s.activeTab === "posts" && s.items.length > 0;
 	const title = s.wl?.name ?? "Watchlist";
-	const panelTitle = panel === "activity" ? "Activity" : "Settings";
+	const activePanel = panel ?? renderedPanel;
+	const panelTitle = activePanel === "activity" ? "Activity" : "Settings";
 	const stopTooltip =
 		s.translationTotal > 0
 			? `Translating (${s.translationCompleted}/${s.translationTotal}) · Click to stop`
 			: "Translating… · Click to stop";
 
-	const dock = (
-		<Dock
+	const panelSheet = (
+		<Sheet
 			open={panel != null}
-			mode="overlay"
-			width="min(20rem, 100%)"
-			onDismiss={closePanel}
-			aria-label={panelTitle}
-			className="h-full"
+			onOpenChange={(open) => {
+				if (!open) setPanel(null);
+			}}
 		>
-			<div className="flex shrink-0 items-center justify-between border-b border-basalt-border px-4 py-3">
-				<p className="text-sm font-semibold">{panelTitle}</p>
-				<Button
-					type="button"
-					variant="ghost"
-					size="icon-sm"
-					onClick={closePanel}
-					aria-label="Close panel"
-				>
-					<X className="h-4 w-4" />
-				</Button>
-			</div>
-			{panel === "settings" ? (
-				<DockBody>
-					<div className="space-y-6" data-testid="settings-panel">
-						{s.settingsError && (
-							<Banner role="alert" tone="danger" size="sm" description={s.settingsError} />
-						)}
-						<form className="space-y-4" onSubmit={(event) => void saveWlDetails(event)}>
-							<Field label="Name" required>
-								<Input
-									value={wlName}
-									onChange={(event) => setWlName(event.target.value)}
-									maxLength={80}
+			<SheetContent
+				side="right"
+				closeLabel="Close panel"
+				className="w-[min(22rem,100vw)] max-w-full gap-0 p-0 sm:p-0"
+			>
+				<SheetHeader className="shrink-0 border-b border-basalt-border px-4 py-3 pr-12">
+					<SheetTitle className="text-sm font-semibold">{panelTitle}</SheetTitle>
+					<SheetDescription className="sr-only">
+						{activePanel === "activity"
+							? "Recent watchlist ingest pushes and delivery logs."
+							: "Watchlist name, description, auto-translation, and deletion controls."}
+					</SheetDescription>
+				</SheetHeader>
+				{activePanel === "settings" ? (
+					<div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+						<div className="space-y-6" data-testid="settings-panel">
+							{s.settingsError && (
+								<Banner role="alert" tone="danger" size="sm" description={s.settingsError} />
+							)}
+							<form className="space-y-4" onSubmit={(event) => void saveWlDetails(event)}>
+								<Field label="Name" required>
+									<Input
+										value={wlName}
+										onChange={(event) => setWlName(event.target.value)}
+										maxLength={80}
+										disabled={!s.wl || s.settingsSaving}
+										placeholder="Watchlist name"
+									/>
+								</Field>
+								<Field label="Description">
+									<Textarea
+										value={wlDescription}
+										onChange={(event) => setWlDescription(event.target.value)}
+										rows={2}
+										maxLength={280}
+										disabled={!s.wl || s.settingsSaving}
+										placeholder="Optional note about this list"
+									/>
+								</Field>
+								<Field label="Icon">
+									<WatchlistIconPicker value={wlIcon} onValueChange={setWlIcon} />
+								</Field>
+								<Button
+									type="submit"
+									size="sm"
+									className="w-full"
+									loading={s.settingsSaving}
+									disabled={!s.wl || !wlName.trim() || !wlDetailsDirty || s.settingsSaving}
+								>
+									Save changes
+								</Button>
+							</form>
+							<div className="space-y-2 border-t border-basalt-border pt-4">
+								<p className="flex items-center gap-2 text-sm font-medium">
+									<Languages className="h-4 w-4 text-basalt-muted-foreground" aria-hidden="true" />
+									Auto translate
+								</p>
+								<p className="text-xs text-basalt-muted-foreground">
+									Translates untranslated posts locally via Magpie when opening or scrolling this
+									watchlist.
+								</p>
+								<Switch
+									aria-label="Auto translate"
+									checked={s.wl?.translateEnabled ?? false}
 									disabled={!s.wl || s.settingsSaving}
-									placeholder="Watchlist name"
+									onCheckedChange={(next) => void vm.setTranslateEnabled(next === true)}
 								/>
-							</Field>
-							<Field label="Description">
-								<Textarea
-									value={wlDescription}
-									onChange={(event) => setWlDescription(event.target.value)}
-									rows={2}
-									maxLength={280}
+							</div>
+							<div className="space-y-2 border-t border-basalt-border pt-4">
+								<p className="text-sm font-medium text-basalt-danger">Danger zone</p>
+								<p className="text-xs text-basalt-muted-foreground">
+									Deleting removes all members and stored posts in this watchlist.
+								</p>
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									className="w-full text-basalt-danger"
 									disabled={!s.wl || s.settingsSaving}
-									placeholder="Optional note about this list"
-								/>
-							</Field>
-							<Field label="Icon">
-								<WatchlistIconPicker value={wlIcon} onValueChange={setWlIcon} />
-							</Field>
-							<Button
-								type="submit"
-								size="sm"
-								className="w-full"
-								loading={s.settingsSaving}
-								disabled={!s.wl || !wlName.trim() || !wlDetailsDirty || s.settingsSaving}
-							>
-								Save changes
-							</Button>
-						</form>
-						<div className="space-y-2 border-t border-basalt-border pt-4">
-							<p className="flex items-center gap-2 text-sm font-medium">
-								<Languages className="h-4 w-4 text-basalt-muted-foreground" aria-hidden="true" />
-								Auto translate
-							</p>
-							<p className="text-xs text-basalt-muted-foreground">
-								Translates untranslated posts locally via Magpie when opening or scrolling this
-								watchlist.
-							</p>
-							<Switch
-								aria-label="Auto translate"
-								checked={s.wl?.translateEnabled ?? false}
-								disabled={!s.wl || s.settingsSaving}
-								onCheckedChange={(next) => void vm.setTranslateEnabled(next === true)}
-							/>
+									onClick={() => setConfirmDeleteWl(true)}
+								>
+									<Trash2 aria-hidden="true" strokeWidth={1.5} />
+									Delete watchlist
+								</Button>
+							</div>
 						</div>
-						<div className="space-y-2 border-t border-basalt-border pt-4">
-							<p className="text-sm font-medium text-basalt-danger">Danger zone</p>
-							<p className="text-xs text-basalt-muted-foreground">
-								Deleting removes all members and stored posts in this watchlist.
-							</p>
+					</div>
+				) : (
+					<div className="flex min-h-0 flex-1 flex-col" data-testid="activity-panel">
+						<div className="flex items-center justify-between border-b border-basalt-border px-4 py-2">
+							<p className="text-xs text-basalt-muted-foreground">Recent ingest pushes</p>
 							<Button
-								type="button"
-								size="sm"
 								variant="outline"
-								className="w-full text-basalt-danger"
-								disabled={!s.wl || s.settingsSaving}
-								onClick={() => setConfirmDeleteWl(true)}
+								size="sm"
+								type="button"
+								disabled={s.logsLoading}
+								onClick={() => void vm.loadLogs()}
+								title="Refresh logs"
 							>
-								<Trash2 aria-hidden="true" strokeWidth={1.5} />
-								Delete watchlist
+								<RefreshCw className={cn("h-3.5 w-3.5", s.logsLoading && "animate-spin")} />
+								Refresh
 							</Button>
 						</div>
-					</div>
-				</DockBody>
-			) : panel === "activity" ? (
-				<div className="flex min-h-0 flex-1 flex-col" data-testid="activity-panel">
-					<div className="flex items-center justify-between border-b border-basalt-border px-4 py-2">
-						<p className="text-xs text-basalt-muted-foreground">Recent ingest pushes</p>
-						<Button
-							variant="outline"
-							size="sm"
-							type="button"
-							disabled={s.logsLoading}
-							onClick={() => void vm.loadLogs()}
-							title="Refresh logs"
-						>
-							<RefreshCw className={cn("h-3.5 w-3.5", s.logsLoading && "animate-spin")} />
-							Refresh
-						</Button>
-					</div>
-					<DockBody className="gap-0 p-0">
-						<div data-testid="ingest-logs">
+						<div className="min-h-0 flex-1 overflow-y-auto" data-testid="ingest-logs">
 							{s.logsError && (
 								<Banner role="alert" tone="danger" size="sm" description={s.logsError} />
 							)}
@@ -443,10 +438,10 @@ export function WatchlistDetailPage() {
 								</ul>
 							)}
 						</div>
-					</DockBody>
-				</div>
-			) : null}
-		</Dock>
+					</div>
+				)}
+			</SheetContent>
+		</Sheet>
 	);
 
 	return (
@@ -497,9 +492,7 @@ export function WatchlistDetailPage() {
 										variant={panel === "settings" ? "secondary" : "ghost"}
 										size="icon"
 										type="button"
-										onClick={() =>
-											setPanel((current) => (current === "settings" ? null : "settings"))
-										}
+										onClick={() => openPanel("settings")}
 										aria-label="Open settings panel"
 										aria-pressed={panel === "settings"}
 									>
@@ -818,15 +811,8 @@ export function WatchlistDetailPage() {
 						)}
 					</TabsContent>
 				</Tabs>
-				<div
-					className={cn(
-						"absolute -inset-basalt-layout overflow-hidden md:-inset-basalt-layout-lg md:rounded-basalt-island lg:-inset-x-basalt-layout-xl",
-						panel == null && "pointer-events-none",
-					)}
-				>
-					{dock}
-				</div>
 			</div>
+			{panelSheet}
 			<MediaLightbox media={lightboxMedia} onClose={() => setLightboxMedia(null)} />
 			<AlertDialog
 				open={deleteTarget != null}

@@ -121,7 +121,7 @@ export function WatchlistCardFooter({
 	return (
 		<div
 			data-slot="card-footer"
-			className="mt-auto flex min-h-8 flex-nowrap items-center justify-between gap-2 border-t border-basalt-border/60 px-3 py-1"
+			className="mt-auto flex min-h-8 shrink-0 flex-nowrap items-center justify-between gap-2 border-t border-basalt-border/60 px-3 py-1"
 		>
 			{validDate && fullTimestamp && details?.createdAt ? (
 				<ActionTooltip label={`${fullTimestamp} · Click to copy`}>

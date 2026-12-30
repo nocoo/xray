@@ -1,11 +1,12 @@
 import { ArrowUpRight, FileText, Link2 } from "@nocoo/basalt/icons";
-import { Fragment } from "react";
+import { Fragment, useLayoutEffect, useRef } from "react";
 
 import { ExpandableText } from "@/components/expandable-text";
 import { XLogo } from "@/components/icons/x-logo";
 import { XVerified } from "@/components/icons/x-verified";
 import { XAvatar } from "@/components/x-avatar";
 import { POST_TEXT_CLAMP_LINES, shouldOpenTextInDialog } from "@/lib/expandable-text";
+import { animateTextReveal } from "@/lib/motion";
 import {
 	compactPostText,
 	getTweetPresentation,
@@ -169,6 +170,8 @@ export function QuotedTweetBlock({
 	compact = true,
 	nowMs,
 	hideMedia = false,
+	revealKey = 0,
+	translating = false,
 	openTitle = "Open quoted post on X",
 	onOpenSlide,
 	onOpenDetail,
@@ -177,6 +180,8 @@ export function QuotedTweetBlock({
 	compact?: boolean;
 	nowMs: number;
 	hideMedia?: boolean;
+	revealKey?: number;
+	translating?: boolean;
 	openTitle?: string;
 	onOpenSlide?: (items: LightboxSlide[], index: number, opener: HTMLElement) => void;
 	onOpenDetail?: (opener: HTMLElement) => void;
@@ -184,6 +189,15 @@ export function QuotedTweetBlock({
 	const presentation = getTweetPresentation(tweet);
 	const compactText = compact ? compactPostText(presentation.text) : "";
 	const initial = tweet.author.name[0]?.toUpperCase() ?? "?";
+	const detailTextRef = useRef<HTMLParagraphElement>(null);
+
+	useLayoutEffect(() => {
+		if (compact || revealKey <= 0) return;
+		const anim = animateTextReveal(detailTextRef.current);
+		return () => {
+			anim?.cancel();
+		};
+	}, [compact, revealKey]);
 
 	return (
 		<blockquote
@@ -257,17 +271,27 @@ export function QuotedTweetBlock({
 					<ExpandableText
 						lines={POST_TEXT_CLAMP_LINES}
 						contentKey={compactText}
+						revealKey={revealKey}
 						onOpenDialog={
 							onOpenDetail && shouldOpenTextInDialog({ text: compactText })
 								? onOpenDetail
 								: undefined
 						}
-						className="break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground/90"
+						className={cn(
+							"break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground/90",
+							translating && "animate-translating-pulse",
+						)}
 					>
 						<RichPostText text={compactText} urlReplacements={presentation.urlReplacements} />
 					</ExpandableText>
 				) : (
-					<p className="break-words text-sm leading-6 whitespace-pre-wrap text-basalt-foreground/90">
+					<p
+						ref={detailTextRef}
+						className={cn(
+							"break-words text-sm leading-6 whitespace-pre-wrap text-basalt-foreground/90",
+							translating && "animate-translating-pulse",
+						)}
+					>
 						<RichPostText
 							text={normalizeDetailText(presentation.text)}
 							urlReplacements={presentation.urlReplacements}

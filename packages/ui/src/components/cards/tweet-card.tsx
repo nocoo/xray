@@ -28,6 +28,7 @@ import {
 	referencedPostToTweet,
 } from "@/lib/tweet-presentation";
 import type { Tweet } from "@/lib/tweet-types";
+import { cn } from "@/lib/utils";
 
 import type { LightboxMediaItem, LightboxSlide } from "./media-lightbox";
 import { type CardTranslationData, PostCardShell, usePostCardActions } from "./post-card-shell";
@@ -247,9 +248,11 @@ export const TweetCard = memo(function TweetCard({
 				sourceType={sourceType}
 				className={className}
 				beforeActionBar={renderBeforeActionBar}
+				translating={translating}
 				translateError={translateError}
 				showInsight={actions.isTranslated && Boolean(translation?.summaryText)}
 				insightText={translation?.summaryText ?? null}
+				insightRevealKey={actions.insightRevealKey}
 				showFooter={showActionBar}
 				url={tweet.url}
 				metrics={tweet.metrics}
@@ -369,8 +372,12 @@ export const TweetCard = memo(function TweetCard({
 					<ExpandableText
 						lines={bodyClampLines}
 						contentKey={compactText}
+						revealKey={actions.bodyRevealKey}
 						onOpenDialog={openBodyInDialog ? openDetail : undefined}
-						className="break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground"
+						className={cn(
+							"break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground",
+							translating && "animate-translating-pulse",
+						)}
 					>
 						<RichPostText text={compactText} urlReplacements={presentation.urlReplacements} />
 					</ExpandableText>
@@ -422,6 +429,8 @@ export const TweetCard = memo(function TweetCard({
 						compact
 						nowMs={nowMs}
 						hideMedia={hasMainMedia}
+						revealKey={actions.quoteRevealKey}
+						translating={translating}
 						openTitle={
 							tweet.is_quote
 								? "Open quoted post on X"
@@ -444,6 +453,9 @@ export const TweetCard = memo(function TweetCard({
 					preview={effectivePreview}
 					nowMs={nowMs}
 					insightText={translation?.summaryText ?? null}
+					bodyRevealKey={actions.bodyRevealKey}
+					quoteRevealKey={actions.quoteRevealKey}
+					insightRevealKey={actions.insightRevealKey}
 					translateError={translateError}
 					translation={actions.translationControl}
 					onRetranslate={actions.retranslate}

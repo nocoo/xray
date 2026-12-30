@@ -16,6 +16,7 @@ import {
 	shouldOpenTextInDialog,
 } from "@/lib/expandable-text";
 import { compactPostText, isRedundantPreviewTitle } from "@/lib/tweet-presentation";
+import { cn } from "@/lib/utils";
 
 import { type CardTranslationData, PostCardShell, usePostCardActions } from "./post-card-shell";
 import { CustomItemDetailDialog } from "./post-detail-dialog";
@@ -146,9 +147,11 @@ export function CustomItemCard({
 				cardRef={bindRefs}
 				data-testid="custom-item-card"
 				sourceType={sourceType}
+				translating={translating}
 				translateError={translateError}
 				showInsight={actions.isTranslated && Boolean(translation?.summaryText)}
 				insightText={translation?.summaryText ?? null}
+				insightRevealKey={actions.insightRevealKey}
 				url={url}
 				details={{
 					createdAt,
@@ -176,8 +179,12 @@ export function CustomItemCard({
 				<ExpandableText
 					lines={loadedPreview?.imageUrl ? POST_TEXT_CLAMP_LINES : PURE_TEXT_CLAMP_LINES}
 					contentKey={compactBody}
+					revealKey={actions.bodyRevealKey}
 					onOpenDialog={shouldOpenTextInDialog({ text: compactBody }) ? openDetail : undefined}
-					className="break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground/90"
+					className={cn(
+						"break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground/90",
+						translating && "animate-translating-pulse",
+					)}
 				>
 					<RichPostText text={compactBody} />
 				</ExpandableText>
@@ -205,6 +212,8 @@ export function CustomItemCard({
 					url={url}
 					preview={loadedPreview}
 					insightText={translation?.summaryText ?? null}
+					bodyRevealKey={actions.bodyRevealKey}
+					insightRevealKey={actions.insightRevealKey}
 					translateError={translateError}
 					translation={actions.translationControl}
 					onRetranslate={actions.retranslate}
