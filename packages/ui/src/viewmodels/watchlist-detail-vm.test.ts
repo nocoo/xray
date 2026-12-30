@@ -2255,4 +2255,170 @@ describe("watchlist-detail translation orchestration", () => {
 		expect(vm.getState().items).toEqual([]);
 		vm.unmount();
 	});
+
+	test("delayed ACK v1 never overwrites newer server v2, and stale contentVersion=1 GET never receives v2 translation", async () => {
+		let resolveDelayedAck!: (res: ItemTranslationWriteResult) => void;
+		let putCalls = 0;
+		const putTranslations = vi.fn(
+			async (
+				_wlId: number,
+				batch: ItemTranslationWriteInput[],
+			): Promise<ItemTranslationWriteResult> => {
+				putCalls++;
+				if (putCalls === 1) {
+					return new Promise<ItemTranslationWriteResult>((resolve) => {
+						resolveDelayedAck = resolve;
+					});
+				}
+				return {
+					updated: batch.map((b) => ({
+						id: b.id,
+						translationVersion: b.baseTranslationVersion + 1,
+					})),
+					skipped: [],
+					rejected: [],
+				};
+			},
+		);
+
+		const api = {
+			fetchWatchlist: vi.fn().mockResolvedValue({ ...wl, translateEnabled: false }),
+			fetchMembers: vi.fn().mockResolvedValue([]),
+			fetchItems: vi
+				.fn()
+				// 1. Initial load: contentVersion 1, untranslated
+				.mockResolvedValueOnce({ items: [item], next_cursor: null })
+				// 2. Cross-tab reload arrives BEFORE local v1 ACK: server already at v2!
+				.mockResolvedValueOnce({
+					items: [
+						{
+							...item,
+							contentVersion: 1,
+							translationVersion: 2,
+							translatedText: "Newer tab v2",
+							summaryText: "Newer summary v2",
+						},
+					],
+					next_cursor: null,
+				})
+				// 3. Post edited to contentVersion 2 (untranslated)
+				.mockResolvedValueOnce({
+					items: [
+						{
+							...item,
+							contentVersion: 2,
+							text: "Edited v2 body",
+							translationVersion: 0,
+							translatedText: null,
+							summaryText: null,
+						},
+					],
+					next_cursor: null,
+				})
+				// 4. Stale GET returning old contentVersion 1 after v2 was translated
+				.mockResolvedValueOnce({
+					items: [
+						{
+							...item,
+							contentVersion: 1,
+							text: "Old v1 body",
+							translationVersion: 0,
+							translatedText: null,
+						},
+					],
+					next_cursor: null,
+				}),
+			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
+			deleteMember: vi.fn(),
+			deleteItem: vi.fn(),
+			deleteWatchlist: vi.fn(),
+			updateWatchlist: vi.fn(),
+		};
+
+		const vm = createWatchlistDetailVm(api, 3, {
+			storage: makeMemoryStorage(true),
+			dbScope: "e2e:cross-tab-ack-and-cv",
+			userId: "u1",
+			fetchSettings: vi.fn().mockResolvedValue({
+				email: "a@b.c",
+				name: null,
+				image: null,
+				ingest: { windowHours: 24 },
+				ai: { translationPrompt: null, summaryPrompt: null },
+			}),
+			putTranslations,
+			createModel: () => makeAutoTranslatingModel({ prefix: "LOCAL:" }),
+			flusherOptions: { debounceMs: 5, maxWaitMs: 20 },
+		});
+
+		vm.mount();
+		await vm.load();
+		await vi.waitFor(() => expect(vm.getState().promptsStatus).toBe("loaded"));
+
+		// Local translation starts PUT (in-flight, delayed)
+		await vm.translateItem(item.id);
+		await vi.waitFor(() => expect(putCalls).toBe(1));
+
+		// Simulate reload/remount sharing the in-flight flusher while another tab already committed v2
+		vm.unmount();
+		const vm2 = createWatchlistDetailVm(api, 3, {
+			storage: makeMemoryStorage(true),
+			dbScope: "e2e:cross-tab-ack-and-cv",
+			userId: "u1",
+			fetchSettings: vi.fn().mockResolvedValue({
+				email: "a@b.c",
+				name: null,
+				image: null,
+				ingest: { windowHours: 24 },
+				ai: { translationPrompt: null, summaryPrompt: null },
+			}),
+			putTranslations,
+			createModel: () => makeAutoTranslatingModel({ prefix: "LOCAL:" }),
+			flusherOptions: { debounceMs: 5, maxWaitMs: 20 },
+		});
+		vm2.mount();
+		await vm2.load();
+		await vi.waitFor(() => expect(vm2.getState().promptsStatus).toBe("loaded"));
+		expect(vm2.getState().items[0]).toMatchObject({
+			contentVersion: 1,
+			translationVersion: 2,
+			translatedText: "Newer tab v2",
+			summaryText: "Newer summary v2",
+		});
+
+		// Delayed v1 ACK arrives after v2 reload — must NOT overwrite v2 text or summary!
+		resolveDelayedAck({
+			updated: [{ id: item.id, translationVersion: 1 }],
+			skipped: [],
+			rejected: [],
+		});
+		await vi.waitFor(() => expect(vm2.getState().flushingCount).toBe(0));
+		expect(vm2.getState().items[0]).toMatchObject({
+			contentVersion: 1,
+			translationVersion: 2,
+			translatedText: "Newer tab v2",
+			summaryText: "Newer summary v2",
+		});
+
+		// Now item advances to contentVersion 2 and gets translated & confirmed at cv=2, tv=1
+		await vm2.load({ silent: true });
+		await vm2.translateItem(item.id);
+		await vi.waitFor(() =>
+			expect(vm2.getState().items[0]).toMatchObject({
+				contentVersion: 2,
+				translationVersion: 1,
+				translatedText: "LOCAL:Edited v2 body",
+			}),
+		);
+
+		// Stale GET with old contentVersion 1 must NOT paste cv=2 translation onto cv=1 text!
+		await vm2.load({ silent: true });
+		expect(vm2.getState().items[0]).toMatchObject({
+			contentVersion: 2,
+			text: "Edited v2 body",
+			translationVersion: 1,
+			translatedText: "LOCAL:Edited v2 body",
+		});
+		vm2.unmount();
+	});
 });

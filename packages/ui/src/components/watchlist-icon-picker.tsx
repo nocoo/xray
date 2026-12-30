@@ -11,9 +11,11 @@ const OPTIONS = Object.entries(WATCHLIST_ICONS).map(([value, Icon]) => ({
 export function WatchlistIconPicker({
 	value,
 	onValueChange,
+	disabled = false,
 }: {
 	value: string;
 	onValueChange: (value: string) => void;
+	disabled?: boolean;
 }) {
 	return (
 		<IconPicker
@@ -22,6 +24,7 @@ export function WatchlistIconPicker({
 			onValueChange={onValueChange}
 			options={OPTIONS}
 			placeholder="Choose icon"
+			disabled={disabled}
 		/>
 	);
 }

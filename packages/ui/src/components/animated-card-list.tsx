@@ -308,12 +308,12 @@ export class AnimatedCardList extends Component<Props, unknown, Positions | null
 		this.playFlip(snapshot, 360, false);
 	}
 
-	private stopAnimations() {
+	private stopAnimations(reobserve = true) {
 		for (const { anim } of this.flipAnimations.values()) anim.cancel();
 		this.flipAnimations.clear();
 		for (const [card, { anim }] of this.heightAnimations) {
 			anim.cancel();
-			if (card.isConnected) {
+			if (reobserve && card.isConnected) {
 				this.resizeObserver?.observe(card);
 			}
 		}
@@ -321,8 +321,9 @@ export class AnimatedCardList extends Component<Props, unknown, Positions | null
 	}
 
 	override componentWillUnmount() {
+		this.stopAnimations(false);
 		this.resizeObserver?.disconnect();
-		this.stopAnimations();
+		this.resizeObserver = undefined;
 		this.lastHeights.clear();
 	}
 

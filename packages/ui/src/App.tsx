@@ -1,10 +1,11 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 
 import { AppProviders } from "@/components/app-providers";
 import { ChannelsProvider } from "@/components/channels-context";
 import { CreateDialogsProvider } from "@/components/dialogs/create-dialogs-context";
 import { AppShell } from "@/components/layout/app-shell";
+import { RouteErrorBoundary, RouteLoadingFallback } from "@/components/route-error-boundary";
 import { SessionGate } from "@/components/session-gate";
 import { TagsProvider } from "@/components/tags-context";
 
@@ -41,15 +42,18 @@ const SettingsPage = lazy(() =>
 );
 
 function ShellLayout() {
+	const location = useLocation();
 	return (
 		<SessionGate>
 			<TagsProvider>
 				<ChannelsProvider>
 					<CreateDialogsProvider>
 						<AppShell>
-							<Suspense fallback={null}>
-								<Outlet />
-							</Suspense>
+							<RouteErrorBoundary resetKey={`${location.pathname}${location.search}`}>
+								<Suspense fallback={<RouteLoadingFallback />}>
+									<Outlet />
+								</Suspense>
+							</RouteErrorBoundary>
 						</AppShell>
 					</CreateDialogsProvider>
 				</ChannelsProvider>

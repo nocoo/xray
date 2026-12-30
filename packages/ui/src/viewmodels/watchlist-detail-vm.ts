@@ -664,16 +664,23 @@ export function createWatchlistDetailVm(
 	}
 
 	function mergeIncomingItem(incoming: TimelineItem): TimelineItem {
+		const existing = store.getState().items.find((it) => it.id === incoming.id);
+		if (existing && incoming.contentVersion < existing.contentVersion) {
+			return existing;
+		}
+
 		const confirmed = confirmedHighWater.get(incoming.id);
 		let base = incoming;
 		if (confirmed) {
 			if (incoming.contentVersion > confirmed.contentVersion) {
 				confirmedHighWater.delete(incoming.id);
-			} else if (incoming.translationVersion < confirmed.translationVersion) {
-				base = applyTranslationPatch(incoming, confirmed);
-			} else if (!pendingOverlays.has(incoming.id)) {
-				// Server caught up to confirmed high-water version and no local overlay remains.
-				confirmedHighWater.delete(incoming.id);
+			} else if (incoming.contentVersion === confirmed.contentVersion) {
+				if (incoming.translationVersion < confirmed.translationVersion) {
+					base = applyTranslationPatch(incoming, confirmed);
+				} else if (!pendingOverlays.has(incoming.id)) {
+					// Server caught up to confirmed high-water version and no local overlay remains.
+					confirmedHighWater.delete(incoming.id);
+				}
 			}
 		}
 
@@ -681,6 +688,9 @@ export function createWatchlistDetailVm(
 		if (!pending) return base;
 		if (incoming.contentVersion > pending.contentVersion) {
 			pendingOverlays.delete(incoming.id);
+			return base;
+		}
+		if (incoming.contentVersion < pending.contentVersion) {
 			return base;
 		}
 		if (pending.mode === "quote_only") {
@@ -761,6 +771,18 @@ export function createWatchlistDetailVm(
 			const prevConfirmed = confirmedHighWater.get(itemId);
 
 			const isQuoteOnly = record.mode === "quote_only";
+			const staleAgainstItem =
+				existingItem !== undefined &&
+				(record.contentVersion < existingItem.contentVersion ||
+					(record.contentVersion === existingItem.contentVersion &&
+						translationVersion < existingItem.translationVersion));
+			const staleAgainstConfirmed =
+				prevConfirmed !== undefined &&
+				(record.contentVersion < prevConfirmed.contentVersion ||
+					(record.contentVersion === prevConfirmed.contentVersion &&
+						translationVersion < prevConfirmed.translationVersion));
+			const isStaleAck = staleAgainstItem || staleAgainstConfirmed;
+
 			const confirmedTranslated = isQuoteOnly
 				? (existingItem?.translatedText ?? prevConfirmed?.translatedText ?? null)
 				: record.translatedText;
@@ -768,7 +790,7 @@ export function createWatchlistDetailVm(
 				? (existingItem?.summaryText ?? prevConfirmed?.summaryText ?? null)
 				: record.summaryText;
 
-			if (!prevConfirmed || translationVersion >= prevConfirmed.translationVersion) {
+			if (!isStaleAck) {
 				confirmedHighWater.set(itemId, {
 					contentVersion: record.contentVersion,
 					translationVersion,
@@ -786,7 +808,7 @@ export function createWatchlistDetailVm(
 			flusherItemErrors.delete(itemId);
 			if (flusherItemErrors.size === 0) flusherError = null;
 
-			if (existingItem && existingItem.contentVersion === record.contentVersion) {
+			if (!isStaleAck && existingItem && existingItem.contentVersion === record.contentVersion) {
 				store.setState({
 					items: curItems.map((it) => {
 						if (it.id !== itemId) return it;

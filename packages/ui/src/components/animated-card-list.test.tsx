@@ -317,4 +317,25 @@ describe("AnimatedCardList masonry motion", () => {
 		);
 		expect(removalFlip.length).toBeGreaterThanOrEqual(2);
 	});
+
+	test("unmounting during an active height animation never re-observes disconnected ResizeObserver", () => {
+		const env = setupMasonryEnv({ a: 100, b: 120 });
+		const { container, unmount } = render(
+			<AnimatedCardList data-testid="masonry">
+				<div key="a" data-card="a" />
+				<div key="b" data-card="b" />
+			</AnimatedCardList>,
+		);
+		const root = container.firstElementChild as HTMLElement;
+		const cardA = root.querySelector('[data-card="a"]') as HTMLElement;
+
+		env.setHeight("a", 220);
+		env.triggerResize();
+		const heightAnimA = env.recorded.find((r) => r.el === cardA && r.id === "card-height");
+		expect(heightAnimA?.cancelled).toBe(false);
+
+		unmount();
+		expect(heightAnimA?.cancelled).toBe(true);
+		expect(env.observed.size).toBe(0);
+	});
 });

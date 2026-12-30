@@ -51,7 +51,7 @@ export function EntityDetailsFields({
 				/>
 			</Field>
 			<Field label="Icon">
-				<WatchlistIconPicker value={icon} onValueChange={onIconChange} />
+				<WatchlistIconPicker value={icon} onValueChange={onIconChange} disabled={disabled} />
 			</Field>
 		</>
 	);
