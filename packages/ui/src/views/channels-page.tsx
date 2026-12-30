@@ -330,7 +330,6 @@ export function ChannelsPage() {
 				<AppHeader
 					sticky
 					density="compact"
-					className="channel-mobile-header"
 					onFocusCapture={(event) => {
 						headerFocus.current = event.target;
 					}}
@@ -368,7 +367,7 @@ export function ChannelsPage() {
 				>
 					<PageHeader
 						title={
-							<span className="channel-title flex items-center gap-2" title={channel?.name}>
+							<span className="flex items-center gap-2" title={channel?.name}>
 								<SectionLabel icon={Radio} tone="rose">
 									{channel?.name ?? "Channel"}
 								</SectionLabel>
@@ -376,7 +375,7 @@ export function ChannelsPage() {
 						}
 						actions={
 							<>
-								<div className="channel-action-group flex items-center gap-2">
+								<div className="flex items-center gap-2">
 									<CopyTextButton
 										key={`${channelId}/${articleId}`}
 										label="Copy full article"
@@ -436,7 +435,7 @@ export function ChannelsPage() {
 										</Button>
 									</ActionTooltip>
 								)}
-								<div className="channel-action-group flex items-center gap-2">
+								<div className="flex items-center gap-2">
 									<fieldset
 										className="flex min-w-0 items-center gap-2"
 										aria-label="Reading preferences"
@@ -769,9 +768,9 @@ export function ChannelsPage() {
 						data-has-links={hasLinks && !stackedLinks}
 					>
 						{isMobile ? (
-							<div className="channel-list-column channel-side-panel">{listPaneContent}</div>
+							<div className="channel-list-column">{listPaneContent}</div>
 						) : (
-							<LayerCard outlined padding="none" className="channel-list-column channel-side-panel">
+							<LayerCard outlined padding="none" className="channel-list-column">
 								{listPaneContent}
 							</LayerCard>
 						)}

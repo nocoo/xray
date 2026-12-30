@@ -3,17 +3,13 @@
 
 :root {
 	--font-inter: "Inter", system-ui, -apple-system, sans-serif;
-	--motion-fast: 150ms;
 	--motion-base: 250ms;
-	--motion-slow: 400ms;
 	--motion-stagger: 80ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
 	:root {
-		--motion-fast: 0ms;
 		--motion-base: 0ms;
-		--motion-slow: 0ms;
 		--motion-stagger: 0ms;
 	}
 }
@@ -252,7 +248,7 @@
 	margin-inline: auto;
 }
 .channel-prose a {
-	color: hsl(var(--basalt-primary));
+	color: hsl(var(--basalt-link));
 	text-decoration: underline;
 }
 .channel-prose pre {
@@ -262,7 +258,7 @@
 	border-radius: var(--basalt-radius-md);
 }
 .channel-prose code {
-	font-family: ui-monospace, monospace;
+	font-family: var(--basalt-font-mono);
 	font-size: 0.85em;
 }
 .channel-table {

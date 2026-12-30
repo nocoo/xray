@@ -166,12 +166,6 @@ export function Sidebar({
 				/>
 			</SidebarHeader>
 
-			{collapsed && !inDrawer && (
-				<div className="flex justify-center pb-1">
-					<SidebarToggle mode="toggle" />
-				</div>
-			)}
-
 			{collapsed && !inDrawer ? (
 				<SidebarNav className="items-center gap-1 pt-1">
 					{flatItems.map((item: UiNavItem) => {

@@ -85,7 +85,7 @@ export function ArticleLinksPanel({
 				<LayerCard
 					outlined
 					padding="none"
-					className="channel-related-links channel-side-panel"
+					className="channel-related-links"
 					role="complementary"
 					aria-label="Related article links"
 				>
