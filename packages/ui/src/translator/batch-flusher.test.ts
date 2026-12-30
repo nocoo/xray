@@ -1286,4 +1286,158 @@ describe("translator/batch-flusher", () => {
 		dB.resolve({ updated: [{ id: 91, translationVersion: 2 }], rejectedIds: [] });
 		await vi.waitFor(() => expect(backing.map.size).toBe(0));
 	});
+
+	test("R3-01 & R3-02: deferred parent WAL cleans on subsequent save, and failed replacement/merge tracks superseded keys across abort & reload", async () => {
+		// R3-01: A ACK -> B WAL advancement fails -> storage recovers -> B in-flight + C queued ->
+		//        flushKeepalive saves B & C (purging stale A!) -> B commits v2 without ACK -> reload replays B -> advances C to base=2 -> confirms C!
+		const backing1 = makeMemoryStorage();
+		let failB = false;
+		const storage1: StorageLike = {
+			get length() {
+				return backing1.length;
+			},
+			key: (i) => backing1.key(i),
+			getItem: (k) => backing1.getItem(k),
+			removeItem: (k) => backing1.removeItem(k),
+			setItem: (k, v) => {
+				if (failB && k.endsWith("r3-b")) throw new Error("QuotaExceededError");
+				backing1.setItem(k, v);
+			},
+		};
+		const dA = deferred<{
+			updated: Array<{ id: number; translationVersion: number }>;
+			rejectedIds: number[];
+		}>();
+		const f1 = createTranslationFlusher({
+			storage: storage1,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 401,
+			debounceMs: 500,
+			putBatch: async (items) => {
+				if (items[0]?.mutationId === "r3-a") return dA.promise;
+				return new Promise(() => {}); // simulate lost ACK on B before reload
+			},
+		});
+		f1.enqueue(rec(1, "r3-a", { mode: "force", baseTranslationVersion: 0 }));
+		void f1.flush();
+		await Promise.resolve();
+		f1.enqueue(rec(1, "r3-b", { mode: "force", baseTranslationVersion: 0 }));
+		f1.flushKeepalive();
+
+		// A commits v1, B WAL save fails -> A stays retained for crash safety
+		failB = true;
+		dA.resolve({ updated: [{ id: 1, translationVersion: 1 }], rejectedIds: [] });
+		await Promise.resolve();
+		await Promise.resolve();
+
+		// Storage recovers, B is in-flight, user creates C, flushKeepalive saves B & C -> stale A is purged!
+		failB = false;
+		f1.enqueue(rec(1, "r3-c", { mode: "force", baseTranslationVersion: 1 }));
+		f1.flushKeepalive();
+
+		const walBeforeReload = createPendingStore({
+			storage: backing1,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 401,
+		}).loadAll();
+		expect(
+			walBeforeReload.map((r) => [
+				r.mutationId,
+				r.parentMutationId,
+				r.record.baseTranslationVersion,
+			]),
+		).toEqual([
+			["r3-b", null, 1],
+			["r3-c", "r3-b", 1],
+		]);
+
+		// Reload with simulated CAS server already at v2 (r3-b committed idempotently!)
+		const replayed: Array<[string, number]> = [];
+		const f1Reload = createTranslationFlusher({
+			storage: backing1,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 401,
+			debounceMs: 5,
+			putBatch: async (items) => {
+				for (const it of items) replayed.push([it.mutationId, it.baseTranslationVersion]);
+				const first = items[0];
+				if (first?.mutationId === "r3-b") {
+					return { updated: [{ id: 1, translationVersion: 2 }], rejectedIds: [] };
+				}
+				if (first?.mutationId === "r3-c" && first.baseTranslationVersion === 2) {
+					return { updated: [{ id: 1, translationVersion: 3 }], rejectedIds: [] };
+				}
+				return { updated: [], rejectedIds: [1] };
+			},
+		});
+		expect(f1Reload.recoverPendingOnce()).toBe(2);
+		const res1 = await f1Reload.flush();
+		expect(replayed).toEqual([
+			["r3-b", 1],
+			["r3-c", 2],
+		]);
+		expect(res1.confirmedIds).toEqual([1]);
+		expect(res1.rejectedIds).toEqual([]);
+		expect(backing1.map.size).toBe(0);
+
+		// R3-02: Replacement (and multi-replacement / quote_only merge) save failure tracks superseded keys ->
+		//        cleaned up on 401 parent_failed abort so stale B NEVER replays on reload!
+		const backing2 = makeMemoryStorage();
+		let failWrite = false;
+		const storage2: StorageLike = {
+			get length() {
+				return backing2.length;
+			},
+			key: (i) => backing2.key(i),
+			getItem: (k) => backing2.getItem(k),
+			removeItem: (k) => backing2.removeItem(k),
+			setItem: (k, v) => {
+				if (failWrite) throw new Error("QuotaExceededError");
+				backing2.setItem(k, v);
+			},
+		};
+		const d401 = deferred<never>();
+		let mSeq = 0;
+		const f2 = createTranslationFlusher({
+			storage: storage2,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 402,
+			debounceMs: 500,
+			createMutationId: () => `r3-q-${++mSeq}`,
+			putBatch: async () => d401.promise,
+		});
+		f2.enqueue(rec(2, "r32-a", { mode: "force", baseTranslationVersion: 0 }));
+		void f2.flush();
+		await Promise.resolve();
+		f2.enqueue(rec(2, "r32-b", { mode: "force", baseTranslationVersion: 0 }));
+		f2.flushKeepalive();
+
+		// Replacement C and subsequent quote_only merge both fail to persist -> old r32-b stays tracked in staleWalIds!
+		failWrite = true;
+		f2.enqueue(rec(2, "r32-c", { mode: "force", baseTranslationVersion: 0 }));
+		f2.enqueue(
+			rec(2, "r32-q", { mode: "quote_only", translatedText: null, quotedTranslatedText: "引文" }),
+		);
+
+		// Storage recovers, then A fails permanently with 401 -> A + child abort AND stale r32-b is purged from WAL!
+		failWrite = false;
+		d401.reject(new HttpError(401, "unauth"));
+		await vi.waitFor(() => expect(f2.getSnapshot().pendingCount).toBe(0));
+		expect(backing2.map.size).toBe(0);
+
+		const f2Reload = createTranslationFlusher({
+			storage: backing2,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 402,
+			putBatch: async () => {
+				throw new Error("should not replay stale replaced mutation");
+			},
+		});
+		expect(f2Reload.recoverPendingOnce()).toBe(0);
+	});
 });
