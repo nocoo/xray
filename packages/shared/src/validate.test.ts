@@ -22,8 +22,10 @@ describe("shared validate helpers", () => {
 	test("findUnknownKey checks against arrays and Sets", () => {
 		expect(findUnknownKey({ a: 1, b: 2 }, ["a", "b"])).toBeNull();
 		expect(findUnknownKey({ a: 1, c: 3 }, ["a", "b"])).toBe("c");
+		expect(findUnknownKey({ "": 0, other: 1, a: 1 }, ["a"])).toBe("");
 		expect(findUnknownKey({ a: 1 }, new Set(["a"]))).toBeNull();
 		expect(findUnknownKey({ a: 1, x: 2 }, new Set(["a"]))).toBe("x");
+		expect(findUnknownKey({ "": 0, extra: 2, a: 1 }, new Set(["a"]))).toBe("");
 	});
 
 	test("integer and https URL predicates validate bounds strictly", () => {

@@ -83,6 +83,7 @@ async function fetchAllowlisted(
 		const res = await externalFetch(env, current.toString(), { ...init, redirect: "manual" });
 		if (res.status >= 300 && res.status < 400) {
 			const loc = res.headers.get("location");
+			await res.body?.cancel().catch(() => {});
 			// URL.canParse avoids a try/catch branch that is hard to hit consistently across runtimes.
 			if (!loc || !URL.canParse(loc, current.href)) {
 				return { ok: false, status: 502, error: "Invalid or missing redirect Location" };
@@ -129,6 +130,7 @@ export async function mediaProxyRoute(c: Context<AppEnv>): Promise<Response> {
 		const upstream = fetched.response;
 
 		if (!upstream.ok && upstream.status !== 206) {
+			await upstream.body?.cancel().catch(() => {});
 			const code = upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502;
 			return c.json(
 				{ error: `Upstream returned ${upstream.status}` },
@@ -138,6 +140,7 @@ export async function mediaProxyRoute(c: Context<AppEnv>): Promise<Response> {
 
 		const contentType = upstream.headers.get("content-type") ?? "application/octet-stream";
 		if (!isAllowedContentType(contentType)) {
+			await upstream.body?.cancel().catch(() => {});
 			return c.json({ error: `Content-Type not allowed: ${contentType}` }, 403);
 		}
 
@@ -257,6 +260,7 @@ export async function resolveXVideoRoute(c: Context<AppEnv>): Promise<Response> 
 			signal: AbortSignal.timeout(8_000),
 		});
 		if (!upstream.ok) {
+			await upstream.body?.cancel().catch(() => {});
 			return c.json({ videoUrl: null }, 200, { "Cache-Control": "no-store" });
 		}
 		const json: unknown = await upstream.json();
@@ -316,7 +320,10 @@ async function fetchProfileJson(
 			redirect: "manual",
 			signal: AbortSignal.timeout(6_000),
 		});
-		if (!res.ok) return null;
+		if (!res.ok) {
+			await res.body?.cancel().catch(() => {});
+			return null;
+		}
 		const data: unknown = await res.json();
 		return isRecord(data) ? data : null;
 	} catch {

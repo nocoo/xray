@@ -62,7 +62,17 @@ function utcTime(raw: string): number | null {
 export function parseContentQuery(
 	raw: Record<string, string>,
 ): { ok: true; value: ContentQuery } | { ok: false; error: string } {
-	if (findUnknownKey(raw, ["watchlistId", "channelId", "start", "end", "order", "limit", "cursor"]))
+	if (
+		findUnknownKey(raw, [
+			"watchlistId",
+			"channelId",
+			"start",
+			"end",
+			"order",
+			"limit",
+			"cursor",
+		]) !== null
+	)
 		return { ok: false, error: "unknown query parameter" };
 	if ((raw.watchlistId === undefined) === (raw.channelId === undefined))
 		return { ok: false, error: "provide exactly one watchlistId or channelId" };

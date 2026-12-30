@@ -72,7 +72,7 @@ export function parseQueryTokenAccess(
 	allowEmpty = false,
 ): { ok: true; value: QueryTokenAccess } | { ok: false; error: string } {
 	if (!isRecord(raw)) return { ok: false, error: "invalid access" };
-	if (findUnknownKey(raw, ["mode", "watchlistIds", "channelIds"]))
+	if (findUnknownKey(raw, ["mode", "watchlistIds", "channelIds"]) !== null)
 		return { ok: false, error: "unknown access field" };
 	if (raw.mode !== "all" && raw.mode !== "selected")
 		return { ok: false, error: "invalid access mode" };
@@ -102,7 +102,8 @@ export function parseQueryTokenInput(
 	const label = parseTokenLabel(raw);
 	if (!label.ok) return label;
 	const o = raw as Record<string, unknown>;
-	if (findUnknownKey(o, ["label", "access"])) return { ok: false, error: "unknown token field" };
+	if (findUnknownKey(o, ["label", "access"]) !== null)
+		return { ok: false, error: "unknown token field" };
 	const access = parseQueryTokenAccess(o.access);
 	if (!access.ok) return access;
 	return { ok: true, value: { label: label.label, access: access.value } };

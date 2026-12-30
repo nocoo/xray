@@ -54,7 +54,7 @@ export async function handlePatchChannelArticle(
 ) {
 	const body = await readBoundedJson(c, MAX_ARTICLE_BODY_BYTES, "invalid JSON");
 	if (!body.ok) return jsonErr(c, body.error, body.status);
-	if (!isRecord(body.value) || findUnknownKey(body.value, ARTICLE_PATCH_FIELDS)) {
+	if (!isRecord(body.value) || findUnknownKey(body.value, ARTICLE_PATCH_FIELDS) !== null) {
 		return jsonErr(c, "invalid article fields", 400);
 	}
 	const existing = await getChannelArticle(c.env.DB, userId, channelId, articleId);
@@ -103,7 +103,7 @@ export async function orderChannelsRoute(c: Context<AppEnv>) {
 	const raw = await readJsonObject(c);
 	if (
 		!raw ||
-		findUnknownKey(raw, ["ids"]) ||
+		findUnknownKey(raw, ["ids"]) !== null ||
 		!Array.isArray(raw.ids) ||
 		raw.ids.some((id: unknown) => !isSafePositiveInt(id)) ||
 		new Set(raw.ids).size !== raw.ids.length

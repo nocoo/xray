@@ -25,7 +25,8 @@ function parseItemPatchBody(
 	| { ok: false; error: string } {
 	if (!isRecord(raw)) return { ok: false, error: "invalid body" };
 	if (Object.keys(raw).length === 0) return { ok: false, error: "at least one field required" };
-	if (findUnknownKey(raw, ALLOWED_ITEM_PATCH_KEYS)) return { ok: false, error: "unknown field" };
+	if (findUnknownKey(raw, ALLOWED_ITEM_PATCH_KEYS) !== null)
+		return { ok: false, error: "unknown field" };
 	const out: { title?: string | null; text?: string; authorUsername?: string | null } = {};
 	if ("title" in raw) {
 		if (raw.title !== null && typeof raw.title !== "string")

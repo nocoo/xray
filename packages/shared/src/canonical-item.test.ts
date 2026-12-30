@@ -187,6 +187,25 @@ describe("parseCanonicalItem", () => {
 		if (!r.ok) return;
 		expect(resolveAuthorId(r.value)).toBe("u1");
 		expect(resolveAuthorUsername(r.value)).toBe("alice_real");
+
+		// Empty includes.users[].username falls back to top-level author.username
+		const fallback = parseCanonicalItem({
+			source_type: "x.com",
+			external_id: "201",
+			created_at: "2026-08-10T12:00:00Z",
+			author: { id: "u1", username: "alice", display_name: "Alice" },
+			body: {
+				kind: "x.post",
+				tweet: { id: "201", text: "hi", author_id: "u1" },
+				includes: {
+					users: [{ id: "u1", name: "Alice", username: "" }],
+				},
+			},
+		});
+		expect(fallback.ok).toBe(true);
+		if (fallback.ok) {
+			expect(resolveAuthorUsername(fallback.value)).toBe("alice");
+		}
 	});
 
 	test("rejects insecure avatar/media urls and invalid tags", () => {

@@ -429,13 +429,15 @@ function findXAuthorUser(item: CanonicalItem): XUser | undefined {
 }
 
 export function resolveAuthorUsername(item: CanonicalItem): string | null {
-	return (
-		findXAuthorUser(item)?.username ?? item.author?.username ?? item.author?.display_name ?? null
-	);
+	const incUsername = findXAuthorUser(item)?.username;
+	if (incUsername) return incUsername;
+	return item.author?.username || item.author?.display_name || null;
 }
 
 export function resolveAuthorAvatar(item: CanonicalItem): string | null {
-	return findXAuthorUser(item)?.profile_image_url ?? item.author?.avatar_url ?? null;
+	const incAvatar = findXAuthorUser(item)?.profile_image_url;
+	if (incAvatar) return incAvatar;
+	return item.author?.avatar_url || null;
 }
 
 export type { SourceType };

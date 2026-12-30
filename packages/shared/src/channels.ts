@@ -129,7 +129,7 @@ export function parseArticleInput(
 ): { ok: true; value: ParsedArticle } | ArticleParseFail {
 	if (!isRecord(raw)) return { ok: false, status: 400, error: "body must be object" };
 	const unknown = findUnknownKey(raw, ARTICLE_FIELDS);
-	if (unknown) return { ok: false, status: 400, error: `unknown field: ${unknown}` };
+	if (unknown !== null) return { ok: false, status: 400, error: `unknown field: ${unknown}` };
 	const externalId = reqString(raw.external_id, "external_id", ARTICLE_LIMITS.externalId);
 	if (!externalId.ok) return externalId;
 	const title = reqString(raw.title, "title", ARTICLE_LIMITS.title);

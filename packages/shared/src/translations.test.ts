@@ -129,6 +129,8 @@ describe("normalizeTranslationWriteItem & parseTranslationWriteBatch", () => {
 	test("batch validates count before dedupe, rejects unknown keys, and collapses duplicates last-write-wins", () => {
 		expect(parseTranslationWriteBatch(null).ok).toBe(false);
 		expect(parseTranslationWriteBatch({ items: [base], user_id: "u2" }).ok).toBe(false);
+		expect(parseTranslationWriteBatch({ "": 0, other: 1, items: [base] }).ok).toBe(false);
+		expect(normalizeTranslationWriteItem({ "": 0, ...base }).ok).toBe(false);
 		expect(parseTranslationWriteBatch({ items: [] }).ok).toBe(false);
 		expect(
 			parseTranslationWriteBatch({
@@ -194,6 +196,9 @@ describe("parseSettingsPatch", () => {
 		expect(parseSettingsPatch({ ingest: {} }).ok).toBe(false);
 		expect(parseSettingsPatch({ ai: {} }).ok).toBe(false);
 		expect(parseSettingsPatch({ user_id: "x", ingest: { windowHours: 24 } }).ok).toBe(false);
+		expect(parseSettingsPatch({ "": 0, other: 1, ingest: { windowHours: 4 } }).ok).toBe(false);
+		expect(parseSettingsPatch({ ingest: { "": 0, windowHours: 4 } }).ok).toBe(false);
+		expect(parseSettingsPatch({ ai: { "": 0, translationPrompt: "ok" } }).ok).toBe(false);
 		expect(parseSettingsPatch({ ingest: { extra: 1 } }).ok).toBe(false);
 		expect(parseSettingsPatch({ ingest: { windowHours: 0 } }).ok).toBe(false);
 		expect(parseSettingsPatch({ ingest: { windowHours: 169 } }).ok).toBe(false);

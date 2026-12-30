@@ -91,7 +91,7 @@ export function normalizeTranslationWriteItem(
 ): ValidationResult<NormalizedTranslationWriteItem> {
 	if (!isRecord(raw)) return { ok: false, error: "item must be an object" };
 	const unknown = findUnknownKey(raw, ALLOWED_WRITE_KEYS);
-	if (unknown) return { ok: false, error: `unknown field: ${unknown}` };
+	if (unknown !== null) return { ok: false, error: `unknown field: ${unknown}` };
 	if (!isSafePositiveInt(raw.id)) return { ok: false, error: "id must be a positive integer" };
 	if (typeof raw.mutationId !== "string") return { ok: false, error: "mutationId required" };
 	const mutationId = raw.mutationId.trim();
@@ -149,7 +149,7 @@ export function parseTranslationWriteBatch(
 ): ValidationResult<NormalizedTranslationWriteItem[]> {
 	if (!isRecord(raw)) return { ok: false, error: "invalid body" };
 	const unknown = findUnknownKey(raw, ["items"]);
-	if (unknown) return { ok: false, error: `unknown field: ${unknown}` };
+	if (unknown !== null) return { ok: false, error: `unknown field: ${unknown}` };
 	if (!Array.isArray(raw.items)) return { ok: false, error: "items array required" };
 	if (raw.items.length < 1 || raw.items.length > TRANSLATION_WRITE_MAX) {
 		return { ok: false, error: `items must contain 1–${TRANSLATION_WRITE_MAX} entries` };
@@ -167,7 +167,7 @@ export function parseSettingsPatch(raw: unknown): ValidationResult<ParsedSetting
 	if (!isRecord(raw)) return { ok: false, error: "invalid body" };
 	if (Object.keys(raw).length === 0) return { ok: false, error: "empty update" };
 	const unknown = findUnknownKey(raw, ["ingest", "ai"]);
-	if (unknown) return { ok: false, error: `unknown field: ${unknown}` };
+	if (unknown !== null) return { ok: false, error: `unknown field: ${unknown}` };
 
 	const out: ParsedSettingsPatch = {};
 	let hasAny = false;
@@ -176,7 +176,7 @@ export function parseSettingsPatch(raw: unknown): ValidationResult<ParsedSetting
 		if (!isRecord(raw.ingest)) return { ok: false, error: "ingest must be object" };
 		if (Object.keys(raw.ingest).length === 0) return { ok: false, error: "ingest update empty" };
 		const unk = findUnknownKey(raw.ingest, ["windowHours"]);
-		if (unk) return { ok: false, error: `unknown field: ingest.${unk}` };
+		if (unk !== null) return { ok: false, error: `unknown field: ingest.${unk}` };
 		const wh = raw.ingest.windowHours;
 		if (typeof wh !== "number" || !Number.isInteger(wh) || wh < 1 || wh > 168) {
 			return { ok: false, error: "windowHours must be 1–168" };
@@ -189,7 +189,7 @@ export function parseSettingsPatch(raw: unknown): ValidationResult<ParsedSetting
 		if (!isRecord(raw.ai)) return { ok: false, error: "ai must be object" };
 		if (Object.keys(raw.ai).length === 0) return { ok: false, error: "ai update empty" };
 		const unk = findUnknownKey(raw.ai, ["translationPrompt", "summaryPrompt"]);
-		if (unk) return { ok: false, error: `unknown field: ai.${unk}` };
+		if (unk !== null) return { ok: false, error: `unknown field: ai.${unk}` };
 		for (const field of ["translationPrompt", "summaryPrompt"] as const) {
 			if (field in raw.ai) {
 				const parsed = parseOptionalBoundedText(raw.ai[field], `ai.${field}`, SETTINGS_PROMPT_MAX);

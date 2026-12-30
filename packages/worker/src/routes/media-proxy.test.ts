@@ -288,6 +288,47 @@ describe("GET /api/media/proxy", () => {
 		);
 		expect(res.status).toBe(200);
 	});
+
+	test("cancels discarded upstream response bodies on redirect, error, and disallowed mime", async () => {
+		let cancelled = 0;
+		const trackedResponse = (status: number, headers: Record<string, string>) => {
+			const stream = new ReadableStream({
+				cancel() {
+					cancelled++;
+				},
+			});
+			return new Response(stream, { status, headers });
+		};
+
+		// 1. Redirect hop + disallowed MIME both cancel bodies
+		let step = 0;
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => {
+				step++;
+				if (step === 1) {
+					return trackedResponse(302, { location: "https://pbs.twimg.com/media/next.jpg" });
+				}
+				return trackedResponse(200, { "content-type": "text/html" });
+			}),
+		);
+		const r1 = await app().request(
+			`/api/media/proxy?url=${encodeURIComponent("https://pbs.twimg.com/media/start.jpg")}`,
+		);
+		expect(r1.status).toBe(403);
+		expect(cancelled).toBe(2);
+
+		// 2. Non-200 error cancels body
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => trackedResponse(404, { "content-type": "text/plain" })),
+		);
+		const r2 = await app().request(
+			`/api/media/proxy?url=${encodeURIComponent("https://pbs.twimg.com/media/missing.jpg")}`,
+		);
+		expect(r2.status).toBe(404);
+		expect(cancelled).toBe(3);
+	});
 });
 
 test("external binding preserves range responses and blocks redirect egress", async () => {

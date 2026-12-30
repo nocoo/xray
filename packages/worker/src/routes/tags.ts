@@ -18,7 +18,8 @@ export async function patchTagRoute(c: Context<AppEnv>) {
 	const id = parseIdParam(c.req.param("id"));
 	if (!id) return jsonErr(c, "invalid id", 400);
 	const raw = await readJsonObject(c);
-	if (!raw || findUnknownKey(raw, ["name"])) return jsonErr(c, "only name is allowed", 400);
+	if (!raw || findUnknownKey(raw, ["name"]) !== null)
+		return jsonErr(c, "only name is allowed", 400);
 	const parsed = parseTagBody(raw);
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
 	try {
@@ -50,7 +51,7 @@ export async function putChannelTagsRoute(c: Context<AppEnv>) {
 	const raw = await readJsonObject(c);
 	if (
 		!raw ||
-		findUnknownKey(raw, ["tagIds"]) ||
+		findUnknownKey(raw, ["tagIds"]) !== null ||
 		!Array.isArray(raw.tagIds) ||
 		raw.tagIds.length > 20 ||
 		raw.tagIds.some((tagId: unknown) => !isSafePositiveInt(tagId)) ||
