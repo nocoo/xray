@@ -1,9 +1,11 @@
-import type {
-	ItemDto,
-	ItemPreview,
-	ItemPreviewKind,
-	ReferencedPostPreview,
-	ReferencedPostRelation,
+import {
+	isRecord,
+	type ItemDto,
+	type ItemPreview,
+	type ItemPreviewKind,
+	normalizeHandle,
+	type ReferencedPostPreview,
+	type ReferencedPostRelation,
 } from "@xray/shared";
 
 import { type ExternalEnv, externalFetch } from "./external.js";
@@ -27,15 +29,14 @@ export function hasItemPreviewContent(preview: ItemPreview | null | undefined): 
 	);
 }
 
-function cleanText(raw: unknown, maxLen: number): string | null {
-	if (typeof raw !== "string") return null;
-	const cleaned = raw.replace(/\s+/g, " ").trim().slice(0, maxLen);
-	return cleaned || null;
+function publicUrl(raw: unknown): string | null {
+	return typeof raw === "string" ? (publicPreviewUrl(raw)?.href ?? null) : null;
 }
 
-function cleanMultilineText(raw: unknown, maxLen: number): string | null {
+function cleanStr(raw: unknown, maxLen: number, multiline = false): string | null {
 	if (typeof raw !== "string") return null;
-	const cleaned = raw.replace(/\r\n/g, "\n").trim().slice(0, maxLen);
+	const normalized = multiline ? raw.replace(/\r\n/g, "\n") : raw.replace(/\s+/g, " ");
+	const cleaned = normalized.trim().slice(0, maxLen);
 	return cleaned || null;
 }
 
@@ -50,8 +51,12 @@ function cleanDomain(raw: unknown): string | null {
 	return cleaned || null;
 }
 
+function normalizedHost(hostname: string): string {
+	return hostname.replace(/^(www|mobile)\./i, "").toLowerCase();
+}
+
 function isXHost(hostname: string): boolean {
-	const h = hostname.replace(/^(www|mobile)\./i, "").toLowerCase();
+	const h = normalizedHost(hostname);
 	return (
 		h === "x.com" ||
 		h === "twitter.com" ||
@@ -78,7 +83,7 @@ function extractTweetHandle(item: ItemDto): string | null {
 		(typeof payload?.author?.username === "string" ? payload.author.username : null) ??
 		item.authorUsername;
 	if (!candidate) return null;
-	const clean = candidate.trim().replace(/^@+/, "").toLowerCase();
+	const clean = normalizeHandle(candidate);
 	return X_HANDLE_RE.test(clean) ? clean : null;
 }
 
@@ -90,6 +95,29 @@ function extractTweetId(item: ItemDto): string | null {
 	return raw && TWEET_ID_RE.test(raw) ? raw : null;
 }
 
+function tweetEntityUrls(item: ItemDto): URL[] {
+	const payload = item.payload as {
+		body?: {
+			tweet?: {
+				entities?: { urls?: Array<{ url?: unknown; expanded_url?: unknown }> };
+			};
+		};
+	} | null;
+	const urls = payload?.body?.tweet?.entities?.urls;
+	if (!Array.isArray(urls)) return [];
+	const out: URL[] = [];
+	for (const entry of urls) {
+		const raw =
+			(typeof entry?.expanded_url === "string" && entry.expanded_url.trim()) ||
+			(typeof entry?.url === "string" && entry.url.trim()) ||
+			"";
+		if (!raw) continue;
+		const parsed = publicPreviewUrl(raw);
+		if (parsed) out.push(parsed);
+	}
+	return out;
+}
+
 export function extractMissingReferencedTweet(
 	item: ItemDto,
 ): { id: string; relation: ReferencedPostRelation; handle?: string } | null {
@@ -99,7 +127,6 @@ export function extractMissingReferencedTweet(
 			tweet?: {
 				id?: unknown;
 				referenced_tweets?: Array<{ type?: unknown; id?: unknown }>;
-				entities?: { urls?: Array<{ url?: unknown; expanded_url?: unknown }> };
 			};
 			includes?: { tweets?: Array<{ id?: unknown }> };
 		};
@@ -120,17 +147,8 @@ export function extractMissingReferencedTweet(
 		}
 	}
 
-	const urls = payload?.body?.tweet?.entities?.urls;
-	if (!Array.isArray(urls)) return null;
-	for (const entry of urls) {
-		const raw =
-			(typeof entry?.expanded_url === "string" && entry.expanded_url.trim()) ||
-			(typeof entry?.url === "string" && entry.url.trim()) ||
-			"";
-		if (!raw) continue;
-		const parsed = publicPreviewUrl(raw);
-		if (!parsed) continue;
-		const host = parsed.hostname.replace(/^(www|mobile)\./i, "").toLowerCase();
+	for (const parsed of tweetEntityUrls(item)) {
+		const host = normalizedHost(parsed.hostname);
 		if (host !== "x.com" && host !== "twitter.com") continue;
 		if (X_MEDIA_PATH_RE.test(parsed.pathname)) continue;
 		const match = X_STATUS_PATH_RE.exec(parsed.pathname);
@@ -152,29 +170,10 @@ export function extractMissingReferencedTweet(
 export function extractItemPrimaryUrl(item: ItemDto): string | null {
 	if (item.sourceType === "custom") {
 		const payload = item.payload as { body?: { url?: unknown } } | null;
-		const raw = typeof payload?.body?.url === "string" ? payload.body.url : null;
-		return raw ? (publicPreviewUrl(raw)?.href ?? null) : null;
+		return publicUrl(payload?.body?.url);
 	}
-	const payload = item.payload as {
-		body?: {
-			tweet?: {
-				entities?: {
-					urls?: Array<{ url?: unknown; expanded_url?: unknown }>;
-				};
-			};
-		};
-	} | null;
-	const urls = payload?.body?.tweet?.entities?.urls;
-	if (!Array.isArray(urls)) return null;
-	for (const entry of urls) {
-		const raw =
-			(typeof entry?.expanded_url === "string" && entry.expanded_url.trim()) ||
-			(typeof entry?.url === "string" && entry.url.trim()) ||
-			"";
-		if (!raw) continue;
-		const parsed = publicPreviewUrl(raw);
-		if (!parsed) continue;
-		const host = parsed.hostname.replace(/^(www|mobile)\./i, "").toLowerCase();
+	for (const parsed of tweetEntityUrls(item)) {
+		const host = normalizedHost(parsed.hostname);
 		if (host === "t.co" || host === "pic.twitter.com" || host === "pic.x.com") continue;
 		if ((host === "x.com" || host === "twitter.com") && X_MEDIA_PATH_RE.test(parsed.pathname)) {
 			continue;
@@ -185,23 +184,20 @@ export function extractItemPrimaryUrl(item: ItemDto): string | null {
 }
 
 function firstMediaImage(media: unknown): string | null {
-	if (!media || typeof media !== "object") return null;
+	if (!isRecord(media)) return null;
 	const m = media as {
 		photos?: Array<{ url?: unknown }>;
 		videos?: Array<{ thumbnail_url?: unknown }>;
 		all?: Array<{ url?: unknown; thumbnail_url?: unknown }>;
 	};
-	const candidates = [
+	for (const c of [
 		m.photos?.[0]?.url,
 		m.videos?.[0]?.thumbnail_url,
 		m.all?.[0]?.thumbnail_url,
 		m.all?.[0]?.url,
-	];
-	for (const c of candidates) {
-		if (typeof c === "string") {
-			const parsed = publicPreviewUrl(c);
-			if (parsed) return parsed.href;
-		}
+	]) {
+		const href = publicUrl(c);
+		if (href) return href;
 	}
 	return null;
 }
@@ -244,6 +240,11 @@ type FxTweetShape = {
 	quote?: FxTweetShape | null;
 };
 
+function extractFxTweet(raw: unknown): FxTweetShape | null {
+	if (!isRecord(raw) || !isRecord(raw.tweet)) return null;
+	return raw.tweet as FxTweetShape;
+}
+
 function buildReferencedPostPreview(
 	t: FxTweetShape,
 	relation: ReferencedPostRelation,
@@ -251,30 +252,25 @@ function buildReferencedPostPreview(
 	fallbackUrl: string,
 ): ItemPreview | null {
 	const id = typeof t.id === "string" && TWEET_ID_RE.test(t.id) ? t.id : fallbackId;
-	const authorName = cleanText(t.author?.name, 120);
-	const rawScreen = cleanText(t.author?.screen_name, 60)?.replace(/^@+/, "") ?? null;
+	const authorName = cleanStr(t.author?.name, 120);
+	const rawScreen = cleanStr(t.author?.screen_name, 60)?.replace(/^@+/, "") ?? null;
 	const authorHandle = rawScreen || "unknown";
-	const rawAvatar = t.author?.avatar_url;
-	const authorAvatarUrl =
-		typeof rawAvatar === "string" ? (publicPreviewUrl(rawAvatar)?.href ?? null) : null;
+	const authorAvatarUrl = publicUrl(t.author?.avatar_url);
 	const authorVerified = Boolean(t.author?.verification?.verified);
 	const createdAt = parseFxCreatedAt(t.created_timestamp, t.created_at);
 
-	const articleTitle = cleanText(t.article?.title, 300);
-	const articleLead = cleanText(t.article?.preview_text, 600);
-	const rawArticleCover = t.article?.cover_media?.media_info?.original_img_url;
-	const articleImage =
-		typeof rawArticleCover === "string" ? (publicPreviewUrl(rawArticleCover)?.href ?? null) : null;
+	const articleTitle = cleanStr(t.article?.title, 300);
+	const articleLead = cleanStr(t.article?.preview_text, 600);
+	const articleImage = publicUrl(t.article?.cover_media?.media_info?.original_img_url);
 
 	const rawText =
-		cleanMultilineText(t.text, 2000) ??
+		cleanStr(t.text, 2000, true) ??
 		(articleTitle && articleLead
 			? `${articleTitle}\n${articleLead}`
 			: (articleTitle ?? articleLead));
 	const imageUrl = firstMediaImage(t.media) ?? articleImage;
 	const url =
-		(typeof t.url === "string" ? publicPreviewUrl(t.url)?.href : null) ??
-		(rawScreen ? `https://x.com/${rawScreen}/status/${id}` : fallbackUrl);
+		publicUrl(t.url) ?? (rawScreen ? `https://x.com/${rawScreen}/status/${id}` : fallbackUrl);
 
 	if (!rawText && !imageUrl && !authorName && !rawScreen) return null;
 
@@ -301,7 +297,7 @@ function buildReferencedPostPreview(
 		kind: "x_post",
 		url,
 		title,
-		description: cleanText(rawText, 600),
+		description: cleanStr(rawText, 600),
 		imageUrl,
 		siteName: "X",
 		post,
@@ -314,61 +310,38 @@ export function parseFxStatusAsPost(
 	fallbackId: string,
 	fallbackUrl: string,
 ): ItemPreview | null {
-	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-	const tweet = (raw as { tweet?: unknown }).tweet;
-	if (!tweet || typeof tweet !== "object" || Array.isArray(tweet)) return null;
-	return buildReferencedPostPreview(tweet as FxTweetShape, relation, fallbackId, fallbackUrl);
+	const t = extractFxTweet(raw);
+	return t ? buildReferencedPostPreview(t, relation, fallbackId, fallbackUrl) : null;
 }
 
 export function parseFxTweetPreview(raw: unknown, fallbackUrl: string): ItemPreview | null {
-	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-	const tweet = (raw as { tweet?: unknown }).tweet;
-	if (!tweet || typeof tweet !== "object" || Array.isArray(tweet)) return null;
-	const t = tweet as FxTweetShape;
-	const tweetUrl =
-		(typeof t.url === "string" ? publicPreviewUrl(t.url)?.href : null) ?? fallbackUrl;
+	const t = extractFxTweet(raw);
+	if (!t) return null;
+	const tweetUrl = publicUrl(t.url) ?? fallbackUrl;
 
-	if (t.article && typeof t.article === "object") {
-		const title = cleanText(t.article.title, 300);
-		const description = cleanText(t.article.preview_text, 600);
-		const rawCover = t.article.cover_media?.media_info?.original_img_url;
-		const imageUrl =
-			typeof rawCover === "string" ? (publicPreviewUrl(rawCover)?.href ?? null) : null;
+	if (isRecord(t.article)) {
+		const title = cleanStr(t.article.title, 300);
+		const description = cleanStr(t.article.preview_text, 600);
+		const imageUrl = publicUrl(t.article.cover_media?.media_info?.original_img_url);
 		const articleMatch = typeof t.text === "string" ? X_ARTICLE_URL_RE.exec(t.text) : null;
-		const url = (articleMatch ? publicPreviewUrl(articleMatch[0])?.href : null) ?? tweetUrl;
+		const url = publicUrl(articleMatch?.[0]) ?? tweetUrl;
 		if (title || description || imageUrl) {
-			return {
-				kind: "x_article",
-				url,
-				title,
-				description,
-				imageUrl,
-				siteName: "X Article",
-			};
+			return { kind: "x_article", url, title, description, imageUrl, siteName: "X Article" };
 		}
 	}
 
-	if (t.card && typeof t.card === "object") {
-		const title = cleanText(t.card.title, 300);
-		const description = cleanText(t.card.description, 600);
-		const rawImg = t.card.image?.url;
-		const imageUrl = typeof rawImg === "string" ? (publicPreviewUrl(rawImg)?.href ?? null) : null;
+	if (isRecord(t.card)) {
+		const title = cleanStr(t.card.title, 300);
+		const description = cleanStr(t.card.description, 600);
+		const imageUrl = publicUrl(t.card.image?.url);
 		const siteName = cleanDomain(t.card.domain);
-		const cardUrl =
-			(typeof t.card.url === "string" ? publicPreviewUrl(t.card.url)?.href : null) ?? fallbackUrl;
+		const cardUrl = publicUrl(t.card.url) ?? fallbackUrl;
 		if (title || description || imageUrl) {
-			return {
-				kind: "link",
-				url: cardUrl,
-				title,
-				description,
-				imageUrl,
-				siteName,
-			};
+			return { kind: "link", url: cardUrl, title, description, imageUrl, siteName };
 		}
 	}
 
-	if (t.quote && typeof t.quote === "object") {
+	if (isRecord(t.quote)) {
 		const qid = typeof t.quote.id === "string" ? t.quote.id : "";
 		return buildReferencedPostPreview(t.quote, "quoted", qid, fallbackUrl);
 	}

@@ -1,3 +1,4 @@
+import { isRecord, normalizeHandle } from "@xray/shared";
 import type { Context } from "hono";
 
 import { type ExternalEnv, externalFetch } from "../lib/external.js";
@@ -7,6 +8,7 @@ import type { AppEnv } from "../types.js";
 /** Whitelist Twitter CDN hosts — prevent open-proxy abuse (legacy v1 parity). */
 const ALLOWED_HOSTS = new Set(["video.twimg.com", "pbs.twimg.com", "abs.twimg.com"]);
 const AVATAR_HOSTS = new Set(["pbs.twimg.com", "abs.twimg.com"]);
+const VIDEO_HOSTS = new Set(["video.twimg.com"]);
 const X_HANDLE_RE = /^[a-z0-9_]{1,15}$/;
 
 const CACHE_CONTROL = "public, max-age=3600, s-maxage=86400, immutable";
@@ -17,14 +19,18 @@ function isAllowedMediaUrl(u: URL): boolean {
 	return u.protocol === "https:" && ALLOWED_HOSTS.has(u.hostname.toLowerCase());
 }
 
-export function isAllowedXAvatarUrl(raw: unknown): raw is string {
+function isAllowedHttpsHost(raw: unknown, hosts: Set<string>): raw is string {
 	if (typeof raw !== "string" || !raw) return false;
 	try {
 		const u = new URL(raw);
-		return u.protocol === "https:" && AVATAR_HOSTS.has(u.hostname.toLowerCase());
+		return u.protocol === "https:" && hosts.has(u.hostname.toLowerCase());
 	} catch {
 		return false;
 	}
+}
+
+export function isAllowedXAvatarUrl(raw: unknown): raw is string {
+	return isAllowedHttpsHost(raw, AVATAR_HOSTS);
 }
 
 export function upgradeXAvatarUrl(url: string): string {
@@ -57,6 +63,9 @@ function isAllowedImageContentType(ct: string): boolean {
 	return base.startsWith("image/");
 }
 
+type AllowlistedFetch =
+	{ ok: true; response: Response } | { ok: false; status: 403 | 502; error: string };
+
 /**
  * Fetch with manual redirects so every hop stays on the allowlist
  * (redirect: "follow" would otherwise escape to arbitrary hosts).
@@ -65,35 +74,26 @@ async function fetchAllowlisted(
 	env: ExternalEnv,
 	start: URL,
 	init: RequestInit,
-): Promise<Response> {
+): Promise<AllowlistedFetch> {
 	let current = start;
 	for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
 		if (!isAllowedMediaUrl(current)) {
-			return new Response(JSON.stringify({ error: `Host not allowed: ${current.hostname}` }), {
-				status: 403,
-				headers: { "content-type": "application/json" },
-			});
+			return { ok: false, status: 403, error: `Host not allowed: ${current.hostname}` };
 		}
 		const res = await externalFetch(env, current.toString(), { ...init, redirect: "manual" });
 		if (res.status >= 300 && res.status < 400) {
 			const loc = res.headers.get("location");
 			// URL.canParse avoids a try/catch branch that is hard to hit consistently across runtimes.
 			if (!loc || !URL.canParse(loc, current.href)) {
-				return new Response(JSON.stringify({ error: "Invalid or missing redirect Location" }), {
-					status: 502,
-					headers: { "content-type": "application/json" },
-				});
+				return { ok: false, status: 502, error: "Invalid or missing redirect Location" };
 			}
 			current = new URL(loc, current);
 			continue;
 		}
-		return res;
+		return { ok: true, response: res };
 	}
-	/* v8 ignore next 4 — defensive cap; exercised in unit test via status assert */
-	return new Response(JSON.stringify({ error: "Too many redirects" }), {
-		status: 502,
-		headers: { "content-type": "application/json" },
-	});
+	/* v8 ignore next 2 — defensive cap; exercised in unit test via status assert */
+	return { ok: false, status: 502, error: "Too many redirects" };
 }
 
 export async function mediaProxyRoute(c: Context<AppEnv>): Promise<Response> {
@@ -124,17 +124,9 @@ export async function mediaProxyRoute(c: Context<AppEnv>): Promise<Response> {
 		};
 		if (range) upstreamHeaders.Range = range;
 
-		const upstream = await fetchAllowlisted(c.env, parsed, { headers: upstreamHeaders });
-
-		// JSON error Responses from fetchAllowlisted
-		const ct0 = upstream.headers.get("content-type") ?? "";
-		if (ct0.includes("application/json") && !upstream.ok) {
-			const body = await upstream.text();
-			return new Response(body, {
-				status: upstream.status as 400 | 403 | 502,
-				headers: { "content-type": "application/json" },
-			});
-		}
+		const fetched = await fetchAllowlisted(c.env, parsed, { headers: upstreamHeaders });
+		if (!fetched.ok) return c.json({ error: fetched.error }, fetched.status);
+		const upstream = fetched.response;
 
 		if (!upstream.ok && upstream.status !== 206) {
 			const code = upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502;
@@ -154,12 +146,10 @@ export async function mediaProxyRoute(c: Context<AppEnv>): Promise<Response> {
 		headers.set("Cache-Control", CACHE_CONTROL);
 		headers.set("X-Content-Type-Options", "nosniff");
 		headers.set("Access-Control-Allow-Origin", "*");
-		const contentLength = upstream.headers.get("content-length");
-		if (contentLength) headers.set("Content-Length", contentLength);
-		const contentRange = upstream.headers.get("content-range");
-		if (contentRange) headers.set("Content-Range", contentRange);
-		const acceptRanges = upstream.headers.get("accept-ranges");
-		if (acceptRanges) headers.set("Accept-Ranges", acceptRanges);
+		for (const name of ["content-length", "content-range", "accept-ranges"] as const) {
+			const val = upstream.headers.get(name);
+			if (val) headers.set(name, val);
+		}
 
 		return new Response(upstream.body, {
 			status: upstream.status,
@@ -190,13 +180,7 @@ function syndicationToken(tweetId: string): string {
 }
 
 function isAllowedVideoUrl(raw: unknown): raw is string {
-	if (typeof raw !== "string" || !raw) return false;
-	try {
-		const u = new URL(raw);
-		return u.protocol === "https:" && u.hostname.toLowerCase() === "video.twimg.com";
-	} catch {
-		return false;
-	}
+	return isAllowedHttpsHost(raw, VIDEO_HOSTS);
 }
 
 function pickBestMp4(variants: unknown): string | null {
@@ -334,9 +318,7 @@ async function fetchProfileJson(
 		});
 		if (!res.ok) return null;
 		const data: unknown = await res.json();
-		return data && typeof data === "object" && !Array.isArray(data)
-			? (data as Record<string, unknown>)
-			: null;
+		return isRecord(data) ? data : null;
 	} catch {
 		return null;
 	}
@@ -347,10 +329,7 @@ async function lookupExternalXAvatar(env: ExternalEnv, handle: string): Promise<
 	if (isAllowedXAvatarUrl(vx?.profile_image_url)) return vx.profile_image_url;
 
 	const fx = await fetchProfileJson(env, `https://api.fxtwitter.com/${handle}`);
-	const fxUser =
-		fx?.user && typeof fx.user === "object" && !Array.isArray(fx.user)
-			? (fx.user as Record<string, unknown>)
-			: null;
+	const fxUser = isRecord(fx?.user) ? fx.user : null;
 	if (isAllowedXAvatarUrl(fxUser?.avatar_url)) return fxUser.avatar_url;
 
 	return null;
@@ -364,13 +343,15 @@ async function fetchAvatarImage(
 	const candidates = upgraded !== rawUrl ? [upgraded, rawUrl] : [rawUrl];
 	for (const candidate of candidates) {
 		try {
-			const res = await fetchAllowlisted(env, new URL(candidate), {
+			const fetched = await fetchAllowlisted(env, new URL(candidate), {
 				headers: {
 					"User-Agent": "Mozilla/5.0 (compatible; XRay/2.0)",
 					Accept: "image/*,*/*;q=0.8",
 				},
 				signal: AbortSignal.timeout(6_000),
 			});
+			if (!fetched.ok) continue;
+			const res = fetched.response;
 			const ct = res.headers.get("content-type") ?? "";
 			if (res.ok && isAllowedImageContentType(ct)) {
 				return { response: res, resolvedUrl: candidate };
@@ -395,13 +376,25 @@ function buildAvatarResponse(upstream: Response): Response {
 
 /** Resolve, cache in D1, and proxy an X account avatar by handle. */
 export async function resolveXAvatarRoute(c: Context<AppEnv>): Promise<Response> {
-	const rawHandle = (c.req.query("handle") ?? "").trim().replace(/^@+/, "").toLowerCase();
+	const rawHandle = normalizeHandle(c.req.query("handle") ?? "");
 	if (!X_HANDLE_RE.test(rawHandle)) {
 		return c.json({ error: "Invalid handle" }, 400);
 	}
 	const refresh = c.req.query("refresh") === "1";
 	const user = c.get("authUser");
 	const db = c.env?.DB;
+
+	const tryAvatar = async (
+		candidateUrl: string,
+		skipPersistUrl?: string,
+	): Promise<Response | null> => {
+		const hit = await fetchAvatarImage(c.env, candidateUrl);
+		if (!hit) return null;
+		if (db && user && hit.resolvedUrl !== skipPersistUrl) {
+			await setMemberAvatarByHandle(db, user.id, rawHandle, hit.resolvedUrl).catch(() => {});
+		}
+		return buildAvatarResponse(hit.response);
+	};
 
 	if (!refresh && db && user) {
 		const cached = await db
@@ -413,13 +406,8 @@ export async function resolveXAvatarRoute(c: Context<AppEnv>): Promise<Response>
 			.bind(user.id, rawHandle)
 			.first<{ avatar_url: string }>();
 		if (cached && isAllowedXAvatarUrl(cached.avatar_url)) {
-			const hit = await fetchAvatarImage(c.env, cached.avatar_url);
-			if (hit) {
-				if (hit.resolvedUrl !== cached.avatar_url) {
-					await setMemberAvatarByHandle(db, user.id, rawHandle, hit.resolvedUrl).catch(() => {});
-				}
-				return buildAvatarResponse(hit.response);
-			}
+			const res = await tryAvatar(cached.avatar_url, cached.avatar_url);
+			if (res) return res;
 		}
 
 		const itemRow = await db
@@ -433,23 +421,15 @@ export async function resolveXAvatarRoute(c: Context<AppEnv>): Promise<Response>
 			.first<{ payload_json: string }>();
 		const fromItem = itemRow ? extractPayloadAvatarUrl(itemRow.payload_json, rawHandle) : null;
 		if (fromItem) {
-			const hit = await fetchAvatarImage(c.env, fromItem);
-			if (hit) {
-				await setMemberAvatarByHandle(db, user.id, rawHandle, hit.resolvedUrl).catch(() => {});
-				return buildAvatarResponse(hit.response);
-			}
+			const res = await tryAvatar(fromItem);
+			if (res) return res;
 		}
 	}
 
 	const liveUrl = await lookupExternalXAvatar(c.env, rawHandle);
 	if (liveUrl) {
-		const hit = await fetchAvatarImage(c.env, liveUrl);
-		if (hit) {
-			if (db && user) {
-				await setMemberAvatarByHandle(db, user.id, rawHandle, hit.resolvedUrl).catch(() => {});
-			}
-			return buildAvatarResponse(hit.response);
-		}
+		const res = await tryAvatar(liveUrl);
+		if (res) return res;
 	}
 
 	return c.json({ error: "Avatar not found" }, 404, { "Cache-Control": "private, max-age=300" });

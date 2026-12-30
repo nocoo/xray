@@ -42,22 +42,16 @@ export async function readStreamBounded(
 			if (done) break;
 			if (!value?.byteLength) continue;
 			const room = maxBytes - total;
-			if (overflow === "error") {
-				if (value.byteLength > room) {
-					await reader.cancel().catch(() => {});
-					return { ok: false };
-				}
+			if (value.byteLength <= room) {
 				chunks.push(value);
 				total += value.byteLength;
-			} else if (value.byteLength <= room) {
-				chunks.push(value);
-				total += value.byteLength;
-			} else {
-				chunks.push(value.slice(0, room));
-				total += room;
-				await reader.cancel().catch(() => {});
-				break;
+				continue;
 			}
+			await reader.cancel().catch(() => {});
+			if (overflow === "error") return { ok: false };
+			chunks.push(value.slice(0, room));
+			total += room;
+			break;
 		}
 	} finally {
 		try {

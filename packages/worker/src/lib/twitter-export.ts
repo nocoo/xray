@@ -9,12 +9,8 @@ export type ImportMemberSeed = {
 export const MEMBER_IMPORT_MAX_CHARS = 512_000;
 export const MEMBER_IMPORT_MAX_SEEDS = 500;
 
-interface FollowingEntry {
-	following: { accountId?: unknown; userLink?: string };
-}
-interface FollowerEntry {
-	follower: { accountId?: unknown; userLink?: string };
-}
+type ArchiveAccount = { accountId?: unknown; userLink?: string };
+type ArchiveEntry = { following?: ArchiveAccount; follower?: ArchiveAccount };
 
 const HANDLE_RE = /^[A-Za-z0-9_]{1,15}$/;
 
@@ -74,7 +70,7 @@ export function parseMemberImportText(content: string): ImportMemberSeed[] | nul
 	const jsonStart = text.indexOf("[");
 	if (jsonStart !== -1 && /window\.YTD\.|following|follower/i.test(text.slice(0, jsonStart + 20))) {
 		const raw = text.slice(jsonStart).replace(/;\s*$/, "");
-		let data: (FollowingEntry | FollowerEntry)[];
+		let data: ArchiveEntry[];
 		try {
 			data = JSON.parse(raw) as typeof data;
 		} catch {
@@ -87,18 +83,19 @@ export function parseMemberImportText(content: string): ImportMemberSeed[] | nul
 		if (Array.isArray(data) && data.length > 0) {
 			const first = data[0];
 			const out: ImportMemberSeed[] = [];
-			if (first && "following" in first) {
-				for (const entry of data as FollowingEntry[]) {
-					const seed = seedFromArchive(entry.following?.accountId, entry.following?.userLink);
-					if (seed) out.push(seed);
-				}
-			} else if (first && "follower" in first) {
-				for (const entry of data as FollowerEntry[]) {
-					const seed = seedFromArchive(entry.follower?.accountId, entry.follower?.userLink);
+			const field: "following" | "follower" | null =
+				first && "following" in first
+					? "following"
+					: first && "follower" in first
+						? "follower"
+						: null;
+			if (field) {
+				for (const entry of data) {
+					const seed = seedFromArchive(entry[field]?.accountId, entry[field]?.userLink);
 					if (seed) out.push(seed);
 				}
 			}
-			return out.length ? capSeeds(dedupeSeeds(out)) : null;
+			return finalizeSeeds(out);
 		}
 	}
 
@@ -127,7 +124,8 @@ export function parseMemberImportText(content: string): ImportMemberSeed[] | nul
 						externalAuthorId: accountIdString(row.accountId ?? row.id ?? row.user_id),
 					});
 				}
-				if (out.length) return capSeeds(dedupeSeeds(out));
+				const finalized = finalizeSeeds(out);
+				if (finalized) return finalized;
 			}
 		} catch {
 			/* fall through */
@@ -144,16 +142,18 @@ export function parseMemberImportText(content: string): ImportMemberSeed[] | nul
 		if (m?.[1]) h = m[1];
 		if (isValidXHandle(h)) out.push({ handle: h });
 	}
-	return out.length ? capSeeds(dedupeSeeds(out)) : null;
+	return finalizeSeeds(out);
 }
 
-function capSeeds(seeds: ImportMemberSeed[]): ImportMemberSeed[] {
-	if (seeds.length > MEMBER_IMPORT_MAX_SEEDS) {
+function finalizeSeeds(seeds: ImportMemberSeed[]): ImportMemberSeed[] | null {
+	if (!seeds.length) return null;
+	const deduped = dedupeSeeds(seeds);
+	if (deduped.length > MEMBER_IMPORT_MAX_SEEDS) {
 		throw new RangeError(
-			`import yields ${seeds.length} members; max is ${MEMBER_IMPORT_MAX_SEEDS}`,
+			`import yields ${deduped.length} members; max is ${MEMBER_IMPORT_MAX_SEEDS}`,
 		);
 	}
-	return seeds;
+	return deduped;
 }
 
 function dedupeSeeds(seeds: ImportMemberSeed[]): ImportMemberSeed[] {

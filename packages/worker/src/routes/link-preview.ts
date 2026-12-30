@@ -5,9 +5,45 @@ import { jsonErr, jsonOk, parseIdParam, requireUser } from "../lib/http.js";
 import { hasItemPreviewContent, resolveItemPreview } from "../lib/item-preview.js";
 import { publicPreviewUrl } from "../lib/link-preview-url.js";
 import { fetchLinkPreview, previewCacheKey, unavailablePreview } from "../lib/link-preview.js";
-import { channelExists, getChannelArticle } from "../repos/channels.js";
+import { getChannelArticle } from "../repos/channels.js";
 import { getItem, setItemPreview } from "../repos/items.js";
 import type { AppEnv } from "../types.js";
+
+async function cachedPreview<T>(
+	c: Context<AppEnv>,
+	userId: string,
+	cacheSubject: string,
+	resolve: () => Promise<{ value: T; maxAge: number }>,
+): Promise<Response> {
+	const key = await previewCacheKey(userId, cacheSubject);
+	let cached: Response | undefined;
+	try {
+		cached = await caches.default.match(key);
+	} catch {
+		/* Cache failure must not block reading. */
+	}
+	if (cached) return jsonOk(c, await cached.json<T>());
+
+	const { value, maxAge } = await resolve();
+	try {
+		c.executionCtx.waitUntil(
+			caches.default
+				.put(
+					key,
+					new Response(JSON.stringify(value), {
+						headers: {
+							"Content-Type": "application/json",
+							"Cache-Control": `public, max-age=${maxAge}`,
+						},
+					}),
+				)
+				.catch(() => {}),
+		);
+	} catch {
+		/* Unit tests without executionCtx skip background cache write. */
+	}
+	return jsonOk(c, value);
+}
 
 export async function articleLinkPreviewRoute(c: Context<AppEnv>): Promise<Response> {
 	const user = requireUser(c);
@@ -16,7 +52,6 @@ export async function articleLinkPreviewRoute(c: Context<AppEnv>): Promise<Respo
 	const channelId = parseIdParam(c.req.param("id"));
 	const articleId = parseIdParam(c.req.param("articleId"));
 	if (!channelId || !articleId) return jsonErr(c, "invalid id", 400);
-	if (!(await channelExists(c.env.DB, user.id, channelId))) return jsonErr(c, "Not found", 404);
 	const article = await getChannelArticle(c.env.DB, user.id, channelId, articleId);
 	if (!article) return jsonErr(c, "Not found", 404);
 	const raw = c.req.query("url");
@@ -27,26 +62,10 @@ export async function articleLinkPreviewRoute(c: Context<AppEnv>): Promise<Respo
 		return jsonErr(c, "URL is not an article link", 400);
 	const url = publicPreviewUrl(normalized.href);
 	if (!url) return jsonOk(c, unavailablePreview(normalized.href));
-	const key = await previewCacheKey(user.id, normalized.href);
-	let cached: Response | undefined;
-	try {
-		cached = await caches.default.match(key);
-	} catch {
-		/* Cache failure must not block reading. */
-	}
-	if (cached) return jsonOk(c, await cached.json<LinkPreview>());
-	const preview = await fetchLinkPreview(normalized.href, c.env);
-	c.executionCtx.waitUntil(
-		caches.default
-			.put(
-				key,
-				new Response(JSON.stringify(preview), {
-					headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=900" },
-				}),
-			)
-			.catch(() => {}),
-	);
-	return jsonOk(c, preview);
+	return cachedPreview<LinkPreview>(c, user.id, normalized.href, async () => ({
+		value: await fetchLinkPreview(normalized.href, c.env),
+		maxAge: 900,
+	}));
 }
 
 export async function itemLinkPreviewRoute(c: Context<AppEnv>): Promise<Response> {
@@ -61,37 +80,12 @@ export async function itemLinkPreviewRoute(c: Context<AppEnv>): Promise<Response
 	if (item.preview && hasItemPreviewContent(item.preview)) {
 		return jsonOk(c, item.preview);
 	}
-	const key = await previewCacheKey(user.id, `item:${item.id}`);
-	let cached: Response | undefined;
-	try {
-		cached = await caches.default.match(key);
-	} catch {
-		/* Cache failure must not block reading. */
-	}
-	if (cached) return jsonOk(c, await cached.json<ItemPreview>());
-
-	const preview = await resolveItemPreview(item, c.env);
-	const hasContent = hasItemPreviewContent(preview);
-	if (hasContent) {
-		await setItemPreview(c.env.DB, user.id, item.id, preview).catch(() => {});
-	}
-	const maxAge = hasContent ? 3600 : 600;
-	try {
-		c.executionCtx.waitUntil(
-			caches.default
-				.put(
-					key,
-					new Response(JSON.stringify(preview), {
-						headers: {
-							"Content-Type": "application/json",
-							"Cache-Control": `public, max-age=${maxAge}`,
-						},
-					}),
-				)
-				.catch(() => {}),
-		);
-	} catch {
-		/* Unit tests without executionCtx skip background cache write. */
-	}
-	return jsonOk(c, preview);
+	return cachedPreview<ItemPreview>(c, user.id, `item:${item.id}`, async () => {
+		const preview = await resolveItemPreview(item, c.env);
+		const hasContent = hasItemPreviewContent(preview);
+		if (hasContent) {
+			await setItemPreview(c.env.DB, user.id, item.id, preview).catch(() => {});
+		}
+		return { value: preview, maxAge: hasContent ? 3600 : 600 };
+	});
 }
