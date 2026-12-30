@@ -77,7 +77,7 @@ describe("translator/magpie-client", () => {
 			listMagpieGroups(validCfg, {
 				fetchImpl: async () => new Response("unauthorized", { status: 401 }),
 			}),
-		).rejects.toThrow(/401/);
+		).rejects.toThrow(/401.*Magpie → Gateway/);
 
 		await expect(
 			listMagpieGroups(validCfg, {

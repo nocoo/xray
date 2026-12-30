@@ -38,7 +38,7 @@ export function createMagpieFetch(fetchImpl: FetchLike, timeoutMs = STEP_TIMEOUT
 
 export function classifyMagpieHttpError(status: number, bodyText = ""): string {
 	if (status === 401) {
-		return "Invalid Magpie Gateway Key (401). Check your key in Settings → Local Magpie.";
+		return "Invalid Magpie Gateway Key (401). Create a Gateway Key in Magpie → Gateway and save it in Settings → Local Magpie (browser origins cannot use empty or placeholder 'magpie').";
 	}
 	if (status === 403) {
 		return "Origin blocked by Magpie CORS whitelist (403). Allow this site in Magpie Network settings.";

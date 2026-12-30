@@ -150,7 +150,10 @@ export function SettingsPage() {
 									placeholder={DEFAULT_MAGPIE_ORIGIN}
 								/>
 							</Field>
-							<Field label="Gateway key">
+							<Field
+								label="Gateway key"
+								hint="Create a key in Magpie → Gateway. Browser requests include Origin, so empty or CLI placeholder 'magpie' returns 401."
+							>
 								<SensitiveInput
 									value={magpie.apiKey}
 									onChange={(e) => magpieVm.patchForm({ apiKey: e.target.value })}
