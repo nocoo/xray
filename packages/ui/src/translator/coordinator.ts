@@ -391,18 +391,19 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 					savedIds.push(itemId);
 
 					const writeRecord = normalized.value;
-					opts.onTranslated({
-						itemId,
-						mutationId: writeRecord.mutationId,
-						mode: writeRecord.mode,
-						contentVersion: writeRecord.contentVersion,
-						translatedText: writeRecord.translatedText,
-						quotedTranslatedText: writeRecord.quotedTranslatedText,
-						summaryText: writeRecord.summaryText,
-					});
-
 					opts.flusher.enqueue(writeRecord, {
 						dependsOnMutationId: lease.dependsOnMutationId,
+						onEnqueued: (effective) => {
+							opts.onTranslated({
+								itemId,
+								mutationId: effective.mutationId,
+								mode: effective.mode,
+								contentVersion: effective.contentVersion,
+								translatedText: effective.translatedText,
+								quotedTranslatedText: effective.quotedTranslatedText,
+								summaryText: effective.summaryText,
+							});
+						},
 					});
 
 					// If a referenced post preview arrived while this item was leased, schedule bounded quote_only supplement.

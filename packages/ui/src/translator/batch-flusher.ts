@@ -135,7 +135,10 @@ export type TranslationFlusher = {
 	recoverPendingOnce: () => number;
 	enqueue: (
 		record: NormalizedTranslationWriteItem,
-		opts?: { dependsOnMutationId?: string | null },
+		opts?: {
+			dependsOnMutationId?: string | null;
+			onEnqueued?: (effective: NormalizedTranslationWriteItem) => void;
+		},
 	) => string;
 	removeItem: (itemId: number) => void;
 	flush: (opts?: { waitForBackoff?: boolean }) => Promise<FlushResult>;
@@ -602,7 +605,10 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 
 	function enqueue(
 		record: NormalizedTranslationWriteItem,
-		enqueueOpts?: { dependsOnMutationId?: string | null },
+		enqueueOpts?: {
+			dependsOnMutationId?: string | null;
+			onEnqueued?: (effective: NormalizedTranslationWriteItem) => void;
+		},
 	): string {
 		const currentMs = now();
 		lastEnqueueAtMs = currentMs;
@@ -635,6 +641,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		if (workingRecord.mode === "quote_only") {
 			if (
 				lane.queued &&
+				lane.queued.record.contentVersion === workingRecord.contentVersion &&
 				(lane.queued.record.mode === "initial" || lane.queued.record.mode === "force")
 			) {
 				// Merge quote supplement into unsent full body write so body is never lost.
@@ -722,6 +729,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 			};
 		}
 
+		enqueueOpts?.onEnqueued?.(lane.queued.record);
 		scheduleNext(false);
 		return finalMutationId;
 	}

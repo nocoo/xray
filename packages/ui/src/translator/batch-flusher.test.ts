@@ -228,14 +228,38 @@ describe("translator/batch-flusher", () => {
 		});
 
 		// Case 1: unsent initial in queued -> quote_only merges into initial (no separate quote_only sent!)
-		flusher.enqueue(rec(1, "init-1", { mode: "initial", translatedText: "正文1" }));
-		flusher.enqueue(
+		const eventsOrder: string[] = [];
+		const initialId = flusher.enqueue(
+			rec(1, "init-1", { mode: "initial", translatedText: "正文1" }),
+			{ onEnqueued: (eff) => eventsOrder.push(`enq:${eff.mutationId}:${eff.mode}`) },
+		);
+		expect(initialId).toBe("init-1");
+		const mergedSnapshots: NormalizedTranslationWriteItem[] = [];
+		const mergedId = flusher.enqueue(
 			rec(1, "quote-1", {
 				mode: "quote_only",
 				translatedText: null,
 				quotedTranslatedText: "引文1",
 			}),
+			{
+				onEnqueued: (eff) => {
+					eventsOrder.push(`enq:${eff.mutationId}:${eff.mode}`);
+					mergedSnapshots.push(eff);
+				},
+			},
 		);
+		expect(mergedId).toBe("merged-1");
+		expect(mergedSnapshots).toEqual([
+			expect.objectContaining({
+				id: 1,
+				mutationId: "merged-1",
+				mode: "initial",
+				translatedText: "正文1",
+				quotedTranslatedText: "引文1",
+			}),
+		]);
+		expect(eventsOrder).toEqual(["enq:init-1:initial", "enq:merged-1:initial"]);
+		expect(sent).toHaveLength(0);
 		await flusher.flush();
 		expect(sent).toHaveLength(1);
 		expect(sent[0]).toMatchObject({

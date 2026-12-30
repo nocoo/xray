@@ -1935,4 +1935,181 @@ describe("watchlist-detail translation orchestration", () => {
 		await vm.stopTranslate();
 		vm.unmount();
 	});
+
+	test("quote_only merged into unsent initial clears pendingOverlay on ACK, survives stale reload, and preserves newer force write", async () => {
+		const sentBatches: ItemTranslationWriteInput[][] = [];
+		let resolveMergedPut!: (res: ItemTranslationWriteResult) => void;
+		const putTranslations = vi.fn(
+			async (
+				_wlId: number,
+				batch: ItemTranslationWriteInput[],
+			): Promise<ItemTranslationWriteResult> => {
+				sentBatches.push(batch);
+				if (sentBatches.length === 1) {
+					return new Promise<ItemTranslationWriteResult>((resolve) => {
+						resolveMergedPut = resolve;
+					});
+				}
+				return {
+					updated: batch.map((b) => ({
+						id: b.id,
+						translationVersion: b.baseTranslationVersion + 1,
+					})),
+					skipped: [],
+					rejected: [],
+				};
+			},
+		);
+
+		const api = {
+			fetchWatchlist: vi.fn().mockResolvedValue({ ...wl, translateEnabled: false }),
+			fetchMembers: vi.fn().mockResolvedValue([]),
+			fetchItems: vi
+				.fn()
+				.mockResolvedValueOnce({ items: [item], next_cursor: null })
+				// Stale reload before merged PUT ACKs (server still has v0 / null)
+				.mockResolvedValueOnce({
+					items: [
+						{ ...item, translatedText: null, quotedTranslatedText: null, translationVersion: 0 },
+					],
+					next_cursor: null,
+				})
+				// Post-ACK reload returning server-side updated copy at v1 to verify overlay was cleared
+				.mockResolvedValueOnce({
+					items: [
+						{
+							...item,
+							translatedText: "Server canonical v1",
+							quotedTranslatedText: "Server canonical Q1",
+							translationVersion: 1,
+						},
+					],
+					next_cursor: null,
+				}),
+			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
+			deleteMember: vi.fn(),
+			deleteItem: vi.fn(),
+			deleteWatchlist: vi.fn(),
+			updateWatchlist: vi.fn(),
+		};
+
+		let step = 0;
+		const vmRef: { current?: ReturnType<typeof createWatchlistDetailVm> } = {};
+		const model = new MockLanguageModelV4({
+			doGenerate: async (call) => {
+				step++;
+				const posts = extractListedPosts(call);
+				if (step === 1) return toolCallStep("t1", "list_pending_posts", { limit: 8 });
+				if (step === 2) {
+					// Late preview arrives while initial is leased -> schedules quote_only while initial sits in debounce
+					vmRef.current?.onItemPreview(item.id, {
+						kind: "x_post",
+						url: "https://x.com/bob/status/q1",
+						title: "Bob",
+						description: "Quoted",
+						imageUrl: null,
+						siteName: "X",
+						post: {
+							id: "q1",
+							url: "https://x.com/bob/status/q1",
+							text: "Quoted",
+							authorName: "Bob",
+							authorHandle: "bob",
+							relation: "quoted",
+						},
+					});
+					return toolCallStep("t2", "write_translations", {
+						items: [{ lease_id: posts[0]?.lease_id, id: item.id, translated_text: "ZH body" }],
+					});
+				}
+				if (step === 3) return toolCallStep("t3", "list_pending_posts", { limit: 8 });
+				if (step === 4) {
+					return toolCallStep("t4", "write_translations", {
+						items: [
+							{ lease_id: posts[0]?.lease_id, id: item.id, quoted_translated_text: "ZH quote" },
+						],
+					});
+				}
+				if (posts.length === 0)
+					return toolCallStep(`t-${step}`, "list_pending_posts", { limit: 8 });
+				return toolCallStep(`t-${step}`, "write_translations", {
+					items: posts.map((p) => ({
+						lease_id: p.lease_id,
+						id: p.id,
+						translated_text: "Forced body v2",
+						quoted_translated_text: "Forced quote v2",
+					})),
+				});
+			},
+		});
+
+		const vm = createWatchlistDetailVm(api, 3, {
+			storage: makeMemoryStorage(true),
+			dbScope: "e2e:quote-merge-p0",
+			userId: "u1",
+			fetchSettings: vi.fn().mockResolvedValue({
+				email: "a@b.c",
+				name: null,
+				image: null,
+				ingest: { windowHours: 24 },
+				ai: { translationPrompt: null, summaryPrompt: null },
+			}),
+			putTranslations,
+			createModel: () => model,
+			flusherOptions: { debounceMs: 50, maxWaitMs: 200 },
+		});
+		vmRef.current = vm;
+
+		vm.mount();
+		await vm.load();
+		await vi.waitFor(() => expect(vm.getState().promptsStatus).toBe("loaded"));
+
+		await vm.translateItem(item.id);
+		await vi.waitFor(() => expect(vm.getState().translating).toBe(false));
+		expect(vm.getState().items[0]).toMatchObject({
+			translatedText: "ZH body",
+			quotedTranslatedText: "ZH quote",
+		});
+
+		// Stale reload before merged PUT ACKs preserves BOTH body and quote from the merged overlay!
+		await vm.load({ silent: true });
+		expect(vm.getState().items[0]).toMatchObject({
+			translatedText: "ZH body",
+			quotedTranslatedText: "ZH quote",
+		});
+
+		// Wait for single merged PUT to go in-flight, then ACK it
+		await vi.waitFor(() => expect(sentBatches).toHaveLength(1));
+		expect(sentBatches[0]).toEqual([
+			expect.objectContaining({
+				id: item.id,
+				mode: "initial",
+				translatedText: "ZH body",
+				quotedTranslatedText: "ZH quote",
+			}),
+		]);
+		resolveMergedPut({
+			updated: [{ id: item.id, translationVersion: 1 }],
+			skipped: [],
+			rejected: [],
+		});
+		await vi.waitFor(() => expect(vm.getState().items[0]?.translationVersion).toBe(1));
+
+		// Because pendingOverlay matched merged mutationId and was cleared on ACK, server v1 reload takes effect!
+		await vm.load({ silent: true });
+		expect(vm.getState().items[0]).toMatchObject({
+			translatedText: "Server canonical v1",
+			quotedTranslatedText: "Server canonical Q1",
+			translationVersion: 1,
+		});
+
+		// Newer force write commits cleanly at v2
+		await vm.retranslateItem(item.id);
+		await vi.waitFor(() => expect(vm.getState().items[0]?.translationVersion).toBe(2));
+		expect(vm.getState().items[0]).toMatchObject({
+			translatedText: "Forced body v2",
+			quotedTranslatedText: "Forced quote v2",
+		});
+		vm.unmount();
+	});
 });

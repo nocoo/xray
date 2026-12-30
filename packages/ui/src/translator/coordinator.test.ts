@@ -547,8 +547,14 @@ describe("translator/coordinator", () => {
 		await vi.waitFor(() => expect(qCoord.getState().running).toBe(false));
 		expect(liveSnaps.map((s) => [s.mode, s.translatedText, s.quotedTranslatedText])).toEqual([
 			["initial", "主文译文40", null],
-			["quote_only", null, "补译引文40"],
+			["initial", "主文译文40", "补译引文40"],
 		]);
+		// Merged quote_only emits the effective flusher mutationId so VM overlay matches server ACK.
+		expect(liveSnaps[1]?.mutationId).not.toBe(liveSnaps[0]?.mutationId);
+		const latestQueuedId = flusher.getLatestMutationId(40);
+		if (latestQueuedId) {
+			expect(liveSnaps[1]?.mutationId).toBe(latestQueuedId);
+		}
 
 		// dispose() triggers flushKeepalive (NOT normal flush)
 		const flushSpy = vi.spyOn(flusher, "flush");
@@ -556,5 +562,78 @@ describe("translator/coordinator", () => {
 		qCoord.dispose();
 		expect(flushSpy).not.toHaveBeenCalled();
 		expect(kaSpy).toHaveBeenCalledOnce();
+	});
+
+	test("quote_only emits merged mutationId when queued behind unsent initial and own mutationId when initial is in-flight", async () => {
+		const mergedSent: Array<{ mutationId: string; mode: string; quoted: string | null }> = [];
+		const mergedSnaps: LiveTranslationSnapshot[] = [];
+		let mergeIdSeq = 0;
+		const longDebounceFlusher = createTranslationFlusher({
+			debounceMs: 60_000,
+			createMutationId: () => `merged-id-${++mergeIdSeq}`,
+			putBatch: async (items) => {
+				for (const it of items) {
+					mergedSent.push({
+						mutationId: it.mutationId,
+						mode: it.mode,
+						quoted: it.quotedTranslatedText ?? null,
+					});
+				}
+				return {
+					updated: items.map((i) => ({
+						id: i.id,
+						translationVersion: i.baseTranslationVersion + 1,
+					})),
+					rejectedIds: [],
+				};
+			},
+		});
+
+		let mStep = 0;
+		const mCoordRef: { current?: ReturnType<typeof createTranslationCoordinator> } = {};
+		const mergedModel = new MockLanguageModelV4({
+			doGenerate: async ({ prompt }) => {
+				mStep++;
+				const last = extractLastToolOutput(prompt);
+				if (mStep === 1) return toolCallResult("list_pending_posts", { limit: 8 });
+				if (mStep === 2) {
+					mCoordRef.current?.updateItemQuote(70, "Quoted text", "q-70");
+					return toolCallResult("write_translations", {
+						items: [{ lease_id: "L1-1", id: 70, translated_text: "正文70" }],
+					});
+				}
+				if (mStep === 3) return toolCallResult("list_pending_posts", { limit: 8 });
+				const posts = (last?.posts ?? []) as Array<{ lease_id: string }>;
+				return toolCallResult("write_translations", {
+					items: [{ lease_id: posts[0]?.lease_id ?? "", id: 70, quoted_translated_text: "引文70" }],
+				});
+			},
+		});
+
+		let cMutSeq = 0;
+		const mCoord = createTranslationCoordinator({
+			flusher: longDebounceFlusher,
+			createModel: () => mergedModel,
+			createMutationId: () => `coord-mut-${++cMutSeq}`,
+			getPrompts: () => ({
+				status: "loaded",
+				prompts: { translationPrompt: null, summaryPrompt: null },
+			}),
+			onTranslated: (s) => mergedSnaps.push(s),
+		});
+		mCoordRef.current = mCoord;
+		mCoord.enqueue([makeItem(70)], { origin: "manual" });
+		await vi.waitFor(() => expect(mCoord.getState().running).toBe(false));
+		await longDebounceFlusher.flush();
+
+		expect(mergedSent).toEqual([{ mutationId: "merged-id-1", mode: "initial", quoted: "引文70" }]);
+		expect(mergedSnaps[1]).toMatchObject({
+			itemId: 70,
+			mutationId: "merged-id-1",
+			mode: "initial",
+			translatedText: "正文70",
+			quotedTranslatedText: "引文70",
+		});
+		mCoord.dispose();
 	});
 });
