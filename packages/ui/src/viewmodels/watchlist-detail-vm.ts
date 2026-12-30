@@ -1054,10 +1054,6 @@ export function createWatchlistDetailVm(
 					dbScope,
 					userId,
 					watchlistId,
-					onStorageError: (msg) => {
-						flusherError = msg;
-						syncTranslationState();
-					},
 					...deps.flusherOptions,
 				}),
 			);

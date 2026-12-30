@@ -729,4 +729,156 @@ describe("translator/batch-flusher", () => {
 		b.release();
 		expect(getSharedFlusherRegistrySizeForTest()).toBe(0);
 	});
+
+	test("contentVersion mismatch blocks stale baseTranslationVersion promotion across confirmed and queued children", async () => {
+		const sent: Array<{ id: number; mutationId: string; cv: number; base: number }> = [];
+		const d1 = deferred<{
+			updated: Array<{ id: number; translationVersion: number }>;
+			rejectedIds: number[];
+		}>();
+		const flusher = createTranslationFlusher({
+			debounceMs: 5,
+			putBatch: async (items) => {
+				for (const it of items) {
+					sent.push({
+						id: it.id,
+						mutationId: it.mutationId,
+						cv: it.contentVersion,
+						base: it.baseTranslationVersion,
+					});
+				}
+				if (items[0]?.mutationId === "cv1-a") return d1.promise;
+				return {
+					updated: items.map((i) => ({
+						id: i.id,
+						translationVersion: i.baseTranslationVersion + 1,
+					})),
+					rejectedIds: [],
+				};
+			},
+		});
+
+		// Case 1: queued child for contentVersion=2 behind in-flight contentVersion=1 must keep base=0 (not inherit v1!)
+		flusher.enqueue(rec(30, "cv1-a", { contentVersion: 1, baseTranslationVersion: 0 }));
+		const p = flusher.flush();
+		await Promise.resolve();
+		flusher.enqueue(
+			rec(30, "cv2-b", { mode: "force", contentVersion: 2, baseTranslationVersion: 0 }),
+		);
+		d1.resolve({ updated: [{ id: 30, translationVersion: 1 }], rejectedIds: [] });
+		await p;
+		await flusher.flush();
+
+		// Case 2: confirmed mutation at cv=1 must NOT promote dependsOnMutationId for a cv=2 mutation
+		expect(flusher.getConfirmedVersion("cv1-a", 30, 1)).toBe(1);
+		expect(flusher.getConfirmedVersion("cv1-a", 30, 2)).toBeNull();
+		flusher.enqueue(
+			rec(30, "cv2-c", { mode: "force", contentVersion: 2, baseTranslationVersion: 0 }),
+			{ dependsOnMutationId: "cv1-a" },
+		);
+		await flusher.flush();
+
+		expect(sent).toEqual([
+			{ id: 30, mutationId: "cv1-a", cv: 1, base: 0 },
+			{ id: 30, mutationId: "cv2-b", cv: 2, base: 0 },
+			{ id: 30, mutationId: "cv2-c", cv: 2, base: 0 },
+		]);
+	});
+
+	test("shared registry evicts after normal PUT, keepalive-only PUT, supports reacquisition before idle, and broadcasts storage errors", async () => {
+		// 1. Release last owner during normal PUT -> stays in registry while in-flight -> evicts once PUT settles
+		const normalDeferred = deferred<{
+			updated: Array<{ id: number; translationVersion: number }>;
+			rejectedIds: number[];
+		}>();
+		const kNormal = flusherScopeKey("hosted", "u1", 101);
+		const h1 = acquireSharedFlusher(kNormal, () =>
+			createTranslationFlusher({
+				debounceMs: 5,
+				putBatch: () => normalDeferred.promise,
+			}),
+		);
+		h1.flusher.enqueue(rec(1, "norm-1"));
+		void h1.flusher.flush();
+		await Promise.resolve();
+		h1.release();
+		expect(getSharedFlusherRegistrySizeForTest()).toBe(1);
+		// Reacquisition before completion reuses the live flusher and keeps it pinned until re-released
+		const h1Re = acquireSharedFlusher(kNormal, () => {
+			throw new Error("must reuse active flusher");
+		});
+		expect(h1Re.flusher).toBe(h1.flusher);
+		normalDeferred.resolve({ updated: [{ id: 1, translationVersion: 1 }], rejectedIds: [] });
+		await vi.waitFor(() => expect(h1Re.flusher.hasActiveWork()).toBe(false));
+		expect(getSharedFlusherRegistrySizeForTest()).toBe(1);
+		h1Re.release();
+		expect(getSharedFlusherRegistrySizeForTest()).toBe(0);
+
+		// 2. Release last owner during normal PUT with NO reacquisition -> auto-evicts once PUT finishes
+		const normal2 = deferred<{
+			updated: Array<{ id: number; translationVersion: number }>;
+			rejectedIds: number[];
+		}>();
+		const kNormal2 = flusherScopeKey("hosted", "u1", 102);
+		const h2 = acquireSharedFlusher(kNormal2, () =>
+			createTranslationFlusher({
+				debounceMs: 5,
+				putBatch: () => normal2.promise,
+			}),
+		);
+		h2.flusher.enqueue(rec(2, "norm-2"));
+		void h2.flusher.flush();
+		await Promise.resolve();
+		h2.release();
+		expect(getSharedFlusherRegistrySizeForTest()).toBe(1);
+		normal2.resolve({ updated: [{ id: 2, translationVersion: 1 }], rejectedIds: [] });
+		await vi.waitFor(() => expect(getSharedFlusherRegistrySizeForTest()).toBe(0));
+
+		// 3. Release last owner during keepalive-only PUT -> ACK fires before finally -> still evicts cleanly after finally!
+		const kaDeferred = deferred<{
+			updated: Array<{ id: number; translationVersion: number }>;
+			rejectedIds: number[];
+		}>();
+		const kKa = flusherScopeKey("hosted", "u1", 103);
+		const hKa = acquireSharedFlusher(kKa, () =>
+			createTranslationFlusher({
+				debounceMs: 60_000,
+				putBatch: () => kaDeferred.promise,
+			}),
+		);
+		hKa.flusher.enqueue(rec(3, "ka-only-1"));
+		expect(hKa.flusher.flushKeepalive()).toBe(1);
+		hKa.release();
+		expect(getSharedFlusherRegistrySizeForTest()).toBe(1);
+		kaDeferred.resolve({ updated: [{ id: 3, translationVersion: 1 }], rejectedIds: [] });
+		await vi.waitFor(() => expect(getSharedFlusherRegistrySizeForTest()).toBe(0));
+
+		// 4. Storage errors broadcast to current subscribers via pub/sub without pinning first VM
+		const quotaStorage: StorageLike = {
+			getItem: () => null,
+			setItem: () => {
+				throw new Error("QuotaExceededError");
+			},
+			removeItem: () => {},
+		};
+		const events: FlusherEvent[] = [];
+		const fErr = createTranslationFlusher({
+			storage: quotaStorage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 104,
+			debounceMs: 60_000,
+			putBatch: async () => ({ updated: [], rejectedIds: [] }),
+		});
+		fErr.subscribe((ev) => events.push(ev));
+		fErr.enqueue(rec(4, "quota-1"));
+		fErr.flushKeepalive();
+		expect(events).toContainEqual(
+			expect.objectContaining({
+				type: "error",
+				message: "QuotaExceededError",
+				permanent: true,
+			}),
+		);
+	});
 });

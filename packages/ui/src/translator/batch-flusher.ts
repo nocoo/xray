@@ -142,9 +142,14 @@ export type FlusherListener = (event: FlusherEvent, snapshot: FlusherSnapshot) =
 
 export type TranslationFlusher = {
 	subscribe: (listener: FlusherListener) => () => void;
+	onIdle: (listener: () => void) => () => void;
 	getSnapshot: () => FlusherSnapshot;
 	getLatestMutationId: (itemId: number) => string | null;
-	getConfirmedVersion: (mutationId: string, itemId: number) => number | null;
+	getConfirmedVersion: (
+		mutationId: string,
+		itemId: number,
+		contentVersion?: number,
+	) => number | null;
 	recoverPendingOnce: () => number;
 	enqueue: (
 		record: NormalizedTranslationWriteItem,
@@ -178,13 +183,21 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 					userId: opts.userId,
 					watchlistId: opts.watchlistId,
 					now,
-					onStorageError: opts.onStorageError,
+					onStorageError: (msg) => {
+						lastError = msg;
+						opts.onStorageError?.(msg);
+						emit({ type: "error", message: msg, status: 0, itemIds: [], permanent: true });
+					},
 				})
 			: null;
 
 	const lanes = new Map<number, ItemLane>();
-	const confirmedMutations = new Map<string, { itemId: number; translationVersion: number }>();
+	const confirmedMutations = new Map<
+		string,
+		{ itemId: number; contentVersion: number; translationVersion: number }
+	>();
 	const listeners = new Set<FlusherListener>();
+	const idleListeners = new Set<() => void>();
 	const keepaliveDispatchedIds = new Set<string>();
 
 	let seqCounter = 0;
@@ -206,8 +219,13 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 	};
 	const flushWaiters = new Set<FlushWaiter>();
 
-	function recordConfirmedMutation(mutationId: string, itemId: number, translationVersion: number) {
-		confirmedMutations.set(mutationId, { itemId, translationVersion });
+	function recordConfirmedMutation(
+		mutationId: string,
+		itemId: number,
+		contentVersion: number,
+		translationVersion: number,
+	) {
+		confirmedMutations.set(mutationId, { itemId, contentVersion, translationVersion });
 		while (confirmedMutations.size > MAX_CONFIRMED_MUTATIONS) {
 			const oldest = confirmedMutations.keys().next().value;
 			if (oldest === undefined) break;
@@ -215,10 +233,52 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		}
 	}
 
-	function getConfirmedVersion(mutationId: string, itemId: number): number | null {
+	function getConfirmedVersion(
+		mutationId: string,
+		itemId: number,
+		contentVersion?: number,
+	): number | null {
 		const hit = confirmedMutations.get(mutationId);
 		if (!hit || hit.itemId !== itemId) return null;
+		if (contentVersion !== undefined && hit.contentVersion !== contentVersion) return null;
 		return hit.translationVersion;
+	}
+
+	function notifyIdleIfQuiescent() {
+		if (hasActiveWork()) return;
+		clearTimer();
+		if (idleListeners.size === 0) return;
+		for (const listener of [...idleListeners]) {
+			listener();
+		}
+	}
+
+	function createEntry(
+		record: NormalizedTranslationWriteItem,
+		parentMutationId: string | null,
+		currentMs: number,
+		persisted: boolean,
+		overrides?: { seq?: number; createdAtMs?: number },
+	): MutationEntry {
+		return {
+			mutationId: record.mutationId,
+			parentMutationId,
+			seq: overrides?.seq ?? ++seqCounter,
+			createdAtMs: overrides?.createdAtMs ?? currentMs,
+			record,
+			attempts: 0,
+			firstQueuedAtMs: currentMs,
+			nextEligibleAtMs: currentMs,
+			persisted,
+			paused: false,
+		};
+	}
+
+	function resumeEntry(entry: MutationEntry | null, currentMs: number) {
+		if (!entry?.paused) return;
+		entry.paused = false;
+		entry.attempts = 0;
+		entry.nextEligibleAtMs = currentMs;
 	}
 
 	function getSnapshot(): FlusherSnapshot {
@@ -326,14 +386,22 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 					: null;
 		if (!active) return;
 
-		recordConfirmedMutation(active.mutationId, itemId, translationVersion);
+		recordConfirmedMutation(
+			active.mutationId,
+			itemId,
+			active.record.contentVersion,
+			translationVersion,
+		);
 
 		// Crash-safe ordering: advance & persist queued child BEFORE removing confirmed parent key.
 		if (lane.inFlight === active && lane.queued?.parentMutationId === active.mutationId) {
+			const sameContent = lane.queued.record.contentVersion === active.record.contentVersion;
 			lane.queued = {
 				...lane.queued,
 				parentMutationId: null,
-				record: { ...lane.queued.record, baseTranslationVersion: translationVersion },
+				record: sameContent
+					? { ...lane.queued.record, baseTranslationVersion: translationVersion }
+					: lane.queued.record,
 			};
 			if (lane.queued.persisted) {
 				pendingStore?.save(toPersisted(lane.queued));
@@ -354,6 +422,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 			translationVersion,
 			record: active.record,
 		});
+		notifyIdleIfQuiescent();
 	}
 
 	function handleRejectedConflict(itemId: number, expectedMutationId: string) {
@@ -369,6 +438,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 			failEntry(itemId, child, "parent_failed");
 		}
 		cleanupLane(itemId);
+		notifyIdleIfQuiescent();
 	}
 
 	function handlePermanentClientError(itemId: number, expectedMutationId: string, status: number) {
@@ -403,6 +473,27 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 			}
 		}
 		cleanupLane(itemId);
+		notifyIdleIfQuiescent();
+	}
+
+	function applyBatchResponse(
+		batch: ReadonlyArray<MutationEntry>,
+		res: {
+			updated: ReadonlyArray<{ id: number; translationVersion: number }>;
+			rejectedIds: ReadonlyArray<number>;
+		},
+		treatOmittedAsConflict: boolean,
+	) {
+		const confirmedMap = new Map(res.updated.map((u) => [u.id, u.translationVersion]));
+		const rejectedSet = new Set(res.rejectedIds);
+		for (const entry of batch) {
+			const confirmedVersion = confirmedMap.get(entry.record.id);
+			if (confirmedVersion !== undefined) {
+				handleConfirmed(entry.record.id, entry.mutationId, confirmedVersion);
+			} else if (rejectedSet.has(entry.record.id) || treatOmittedAsConflict) {
+				handleRejectedConflict(entry.record.id, entry.mutationId);
+			}
+		}
 	}
 
 	function scheduleNext(forceImmediate = false) {
@@ -514,20 +605,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 					try {
 						const res = await opts.putBatch(wire);
 						lastError = null;
-						const confirmedMap = new Map(res.updated.map((u) => [u.id, u.translationVersion]));
-						const rejectedSet = new Set(res.rejectedIds);
-
-						for (const entry of batch) {
-							const confirmedVersion = confirmedMap.get(entry.record.id);
-							if (confirmedVersion !== undefined) {
-								handleConfirmed(entry.record.id, entry.mutationId, confirmedVersion);
-							} else if (rejectedSet.has(entry.record.id)) {
-								handleRejectedConflict(entry.record.id, entry.mutationId);
-							} else {
-								// Defensive: treat omitted ID as conflict rather than hanging.
-								handleRejectedConflict(entry.record.id, entry.mutationId);
-							}
-						}
+						applyBatchResponse(batch, res, true);
 					} catch (err) {
 						const status = errorStatusOf(err);
 						const message = err instanceof Error ? err.message : String(err);
@@ -609,6 +687,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 				if (collectRootCandidates().length > 0) {
 					scheduleNext(false);
 				}
+				notifyIdleIfQuiescent();
 			}
 		})();
 
@@ -627,10 +706,14 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		lastEnqueueAtMs = currentMs;
 		let workingRecord = { ...record };
 
-		// If the mutation was generated while its parent confirmed, advance strictly by matching mutationId.
+		// If the mutation was generated while its parent confirmed, advance strictly by matching mutationId + contentVersion.
 		const depId = enqueueOpts?.dependsOnMutationId ?? null;
 		if (depId) {
-			const confirmedVersion = getConfirmedVersion(depId, workingRecord.id);
+			const confirmedVersion = getConfirmedVersion(
+				depId,
+				workingRecord.id,
+				workingRecord.contentVersion,
+			);
 			if (confirmedVersion !== null) {
 				workingRecord = { ...workingRecord, baseTranslationVersion: confirmedVersion };
 			}
@@ -643,103 +726,49 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		}
 
 		// Resume paused in-flight entry if new activity occurs on the same item.
-		if (lane.inFlight?.paused) {
-			lane.inFlight.paused = false;
-			lane.inFlight.attempts = 0;
-			lane.inFlight.nextEligibleAtMs = currentMs;
-		}
+		resumeEntry(lane.inFlight, currentMs);
 
 		let finalMutationId = workingRecord.mutationId;
 
-		if (workingRecord.mode === "quote_only") {
-			if (
-				lane.queued &&
-				lane.queued.record.contentVersion === workingRecord.contentVersion &&
-				(lane.queued.record.mode === "initial" || lane.queued.record.mode === "force")
-			) {
-				// Merge quote supplement into unsent full body write so body is never lost.
-				const prevId = lane.queued.mutationId;
-				const wasPersisted = lane.queued.persisted;
-				finalMutationId = createMutationId();
-				lane.queued = {
-					...lane.queued,
+		if (
+			workingRecord.mode === "quote_only" &&
+			lane.queued &&
+			lane.queued.record.contentVersion === workingRecord.contentVersion &&
+			(lane.queued.record.mode === "initial" || lane.queued.record.mode === "force")
+		) {
+			// Merge quote supplement into unsent full body write so body is never lost.
+			const prevId = lane.queued.mutationId;
+			const wasPersisted = lane.queued.persisted;
+			finalMutationId = createMutationId();
+			lane.queued = {
+				...lane.queued,
+				mutationId: finalMutationId,
+				seq: ++seqCounter,
+				record: {
+					...lane.queued.record,
 					mutationId: finalMutationId,
-					seq: ++seqCounter,
-					record: {
-						...lane.queued.record,
-						mutationId: finalMutationId,
-						quotedTranslatedText: workingRecord.quotedTranslatedText,
-					},
-				};
-				if (wasPersisted) pendingStore?.save(toPersisted(lane.queued));
-				pendingStore?.remove(prevId);
-				keepaliveDispatchedIds.delete(prevId);
-			} else if (lane.queued) {
-				const prevId = lane.queued.mutationId;
-				const inheritedParent = lane.queued.parentMutationId;
-				const wasPersisted = lane.queued.persisted;
-				lane.queued = {
-					mutationId: finalMutationId,
-					parentMutationId: inheritedParent,
-					seq: ++seqCounter,
-					createdAtMs: currentMs,
-					record: workingRecord,
-					attempts: 0,
-					firstQueuedAtMs: currentMs,
-					nextEligibleAtMs: currentMs,
-					persisted: wasPersisted,
-					paused: false,
-				};
-				if (wasPersisted) pendingStore?.save(toPersisted(lane.queued));
-				pendingStore?.remove(prevId);
-				keepaliveDispatchedIds.delete(prevId);
-			} else {
-				lane.queued = {
-					mutationId: finalMutationId,
-					parentMutationId: lane.inFlight ? lane.inFlight.mutationId : null,
-					seq: ++seqCounter,
-					createdAtMs: currentMs,
-					record: workingRecord,
-					attempts: 0,
-					firstQueuedAtMs: currentMs,
-					nextEligibleAtMs: currentMs,
-					persisted: false,
-					paused: false,
-				};
-			}
+					quotedTranslatedText: workingRecord.quotedTranslatedText,
+				},
+			};
+			if (wasPersisted) pendingStore?.save(toPersisted(lane.queued));
+			pendingStore?.remove(prevId);
+			keepaliveDispatchedIds.delete(prevId);
 		} else if (lane.queued) {
 			// Replacing an unsent queued mutation inherits its parentMutationId (closes triple re-translate).
 			const prevId = lane.queued.mutationId;
 			const inheritedParent = lane.queued.parentMutationId;
 			const wasPersisted = lane.queued.persisted;
-			lane.queued = {
-				mutationId: finalMutationId,
-				parentMutationId: inheritedParent,
-				seq: ++seqCounter,
-				createdAtMs: currentMs,
-				record: workingRecord,
-				attempts: 0,
-				firstQueuedAtMs: currentMs,
-				nextEligibleAtMs: currentMs,
-				persisted: wasPersisted,
-				paused: false,
-			};
+			lane.queued = createEntry(workingRecord, inheritedParent, currentMs, wasPersisted);
 			if (wasPersisted) pendingStore?.save(toPersisted(lane.queued));
 			pendingStore?.remove(prevId);
 			keepaliveDispatchedIds.delete(prevId);
 		} else {
-			lane.queued = {
-				mutationId: finalMutationId,
-				parentMutationId: lane.inFlight ? lane.inFlight.mutationId : null,
-				seq: ++seqCounter,
-				createdAtMs: currentMs,
-				record: workingRecord,
-				attempts: 0,
-				firstQueuedAtMs: currentMs,
-				nextEligibleAtMs: currentMs,
-				persisted: false,
-				paused: false,
-			};
+			lane.queued = createEntry(
+				workingRecord,
+				lane.inFlight ? lane.inFlight.mutationId : null,
+				currentMs,
+				false,
+			);
 		}
 
 		enqueueOpts?.onEnqueued?.(lane.queued.record);
@@ -768,18 +797,13 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 
 			const hasLoadedParent =
 				item.parentMutationId !== null && loadedIds.has(item.parentMutationId);
-			const entry: MutationEntry = {
-				mutationId: item.mutationId,
-				parentMutationId: hasLoadedParent ? item.parentMutationId : null,
-				seq: item.seq,
-				createdAtMs: item.createdAtMs,
-				record: item.record,
-				attempts: 0,
-				firstQueuedAtMs: currentMs,
-				nextEligibleAtMs: currentMs,
-				persisted: true,
-				paused: false,
-			};
+			const entry = createEntry(
+				item.record,
+				hasLoadedParent ? item.parentMutationId : null,
+				currentMs,
+				true,
+				{ seq: item.seq, createdAtMs: item.createdAtMs },
+			);
 
 			if (!lane.inFlight && !lane.queued) {
 				if (entry.parentMutationId === null) {
@@ -823,22 +847,15 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		}
 		lanes.delete(itemId);
 		settleFlushWaiters();
+		notifyIdleIfQuiescent();
 	}
 
 	function flush(flushOpts?: { waitForBackoff?: boolean }): Promise<FlushResult> {
 		const currentMs = now();
 		// Explicit flush resumes paused retry-exhausted entries.
 		for (const lane of lanes.values()) {
-			if (lane.inFlight?.paused) {
-				lane.inFlight.paused = false;
-				lane.inFlight.attempts = 0;
-				lane.inFlight.nextEligibleAtMs = currentMs;
-			}
-			if (lane.queued?.paused) {
-				lane.queued.paused = false;
-				lane.queued.attempts = 0;
-				lane.queued.nextEligibleAtMs = currentMs;
-			}
+			resumeEntry(lane.inFlight, currentMs);
+			resumeEntry(lane.queued, currentMs);
 		}
 
 		const waitForBackoff = flushOpts?.waitForBackoff ?? false;
@@ -944,16 +961,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 			void opts
 				.putBatch(wireChunk, { keepalive: true })
 				.then((res) => {
-					const confirmedMap = new Map(res.updated.map((u) => [u.id, u.translationVersion]));
-					const rejectedSet = new Set(res.rejectedIds);
-					for (const entry of chunk) {
-						const v = confirmedMap.get(entry.record.id);
-						if (v !== undefined) {
-							handleConfirmed(entry.record.id, entry.mutationId, v);
-						} else if (rejectedSet.has(entry.record.id)) {
-							handleRejectedConflict(entry.record.id, entry.mutationId);
-						}
-					}
+					applyBatchResponse(chunk, res, false);
 				})
 				.catch(() => {
 					// Already persisted in pending-store; leave for replay on next session.
@@ -961,6 +969,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 				.finally(() => {
 					pageKeepaliveInFlightBytes = Math.max(0, pageKeepaliveInFlightBytes - chunkBytes);
 					keepaliveInFlightCount = Math.max(0, keepaliveInFlightCount - 1);
+					notifyIdleIfQuiescent();
 				});
 
 			remaining = nextRemaining;
@@ -980,6 +989,13 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		};
 	}
 
+	function onIdle(listener: () => void): () => void {
+		idleListeners.add(listener);
+		return () => {
+			idleListeners.delete(listener);
+		};
+	}
+
 	function getLatestMutationId(itemId: number): string | null {
 		const lane = lanes.get(itemId);
 		if (!lane) return null;
@@ -988,6 +1004,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 
 	return {
 		subscribe,
+		onIdle,
 		getSnapshot,
 		getLatestMutationId,
 		getConfirmedVersion,
@@ -1004,6 +1021,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 type RegistryEntry = {
 	flusher: TranslationFlusher;
 	subscriberCount: number;
+	unsubIdle: () => void;
 };
 
 const sharedRegistry = new Map<string, RegistryEntry>();
@@ -1018,33 +1036,47 @@ export function acquireSharedFlusher(
 ): { flusher: TranslationFlusher; release: () => void } {
 	let entry = sharedRegistry.get(scopeKey);
 	if (!entry) {
-		entry = { flusher: factory(), subscriberCount: 0 };
-		sharedRegistry.set(scopeKey, entry);
+		const flusher = factory();
+		const created: RegistryEntry = {
+			flusher,
+			subscriberCount: 0,
+			unsubIdle: () => {},
+		};
+		const tryEvict = () => {
+			if (
+				sharedRegistry.get(scopeKey) === created &&
+				created.subscriberCount <= 0 &&
+				!created.flusher.hasActiveWork()
+			) {
+				created.unsubIdle();
+				sharedRegistry.delete(scopeKey);
+			}
+		};
+		// Single registry-level idle listener stays active after all subscribers release
+		// until in-flight normal/keepalive PUTs finish their finally cleanup.
+		created.unsubIdle = flusher.onIdle(() => {
+			queueMicrotask(tryEvict);
+		});
+		sharedRegistry.set(scopeKey, created);
+		entry = created;
 	}
 	entry.subscriberCount += 1;
 
 	let released = false;
-	const tryEvict = () => {
-		const cur = sharedRegistry.get(scopeKey);
-		if (cur && cur.subscriberCount <= 0 && !cur.flusher.hasActiveWork()) {
-			sharedRegistry.delete(scopeKey);
-		}
-	};
-
-	const unsubEvict = entry.flusher.subscribe(() => {
-		queueMicrotask(tryEvict);
-	});
-
+	const ownedEntry = entry;
 	return {
-		flusher: entry.flusher,
+		flusher: ownedEntry.flusher,
 		release() {
 			if (released) return;
 			released = true;
-			unsubEvict();
-			const cur = sharedRegistry.get(scopeKey);
-			if (cur) {
-				cur.subscriberCount = Math.max(0, cur.subscriberCount - 1);
-				tryEvict();
+			ownedEntry.subscriberCount = Math.max(0, ownedEntry.subscriberCount - 1);
+			if (
+				sharedRegistry.get(scopeKey) === ownedEntry &&
+				ownedEntry.subscriberCount <= 0 &&
+				!ownedEntry.flusher.hasActiveWork()
+			) {
+				ownedEntry.unsubIdle();
+				sharedRegistry.delete(scopeKey);
 			}
 		},
 	};
