@@ -2,6 +2,31 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.8.29
+
+### Added
+
+- Unify watchlist and channel fullscreen reader
+
+### Changed
+
+- Bump ws override to 8.23.4
+- Add x article showcase to demo fixtures
+- Enrich demo fixtures with long reader posts
+- Bump zod from 4.6.6 to 4.6.7
+- Bump remark-cjk-friendly from 2.3.5 to 2.3.6
+- Bump @vitejs/plugin-react from 6.0.2 to 6.4.0
+- Bump cf from 1.2.0 to 1.4.0
+- Bump vite from 8.4.4 to 8.4.6
+- Bump @cloudflare/vite-plugin from 2.2.0 to 2.2.3
+- Bump miniflare from 5.20261216.0 to 5.20261217.1
+
+### Fixed
+
+- Isolate reader widget styles from prose rules
+- Dedupe t.co links and resolve rich link cards
+- Keep translation batches in feed order
+
 ## v2.8.28
 
 ### Added
