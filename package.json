@@ -35,14 +35,14 @@
 	"devDependencies": {
 		"@playwright/test": "1.66.1",
 		"@types/bun": "1.5.0",
-		"cf": "1.2.0"
+		"cf": "1.4.0"
 	},
 	"trustedDependencies": [
 		"esbuild",
 		"workerd"
 	],
 	"overrides": {
-		"vite": "8.4.4",
+		"vite": "8.4.6",
 		"esbuild": "0.28.2",
 		"nanoid": "^3.3.18",
 		"source-map-js": "1.2.2",
