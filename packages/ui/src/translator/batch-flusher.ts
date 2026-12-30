@@ -85,6 +85,7 @@ type MutationEntry = {
 	mutationId: string;
 	parentMutationId: string | null;
 	staleWalIds?: Set<string>;
+	fromRecovery: boolean;
 	seq: number;
 	createdAtMs: number;
 	record: NormalizedTranslationWriteItem;
@@ -98,7 +99,7 @@ type MutationEntry = {
 
 type ItemLane = {
 	inFlight: MutationEntry | null;
-	queued: MutationEntry | null;
+	pending: MutationEntry[];
 };
 
 function toPersisted(e: MutationEntry): PersistedMutationRecord {
@@ -262,11 +263,17 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		parentMutationId: string | null,
 		currentMs: number,
 		persisted: boolean,
-		overrides?: { seq?: number; createdAtMs?: number; persistedOk?: boolean },
+		overrides?: {
+			seq?: number;
+			createdAtMs?: number;
+			persistedOk?: boolean;
+			fromRecovery?: boolean;
+		},
 	): MutationEntry {
 		return {
 			mutationId: record.mutationId,
 			parentMutationId,
+			fromRecovery: overrides?.fromRecovery ?? false,
 			seq: overrides?.seq ?? ++seqCounter,
 			createdAtMs: overrides?.createdAtMs ?? currentMs,
 			record,
@@ -324,7 +331,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 					inFlightCount++;
 				}
 			}
-			if (lane.queued) pendingCount++;
+			pendingCount += lane.pending.length;
 		}
 		return { pendingCount, inFlightCount, lastError };
 	}
@@ -338,7 +345,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 
 	function cleanupLane(itemId: number) {
 		const lane = lanes.get(itemId);
-		if (lane && !lane.inFlight && !lane.queued) {
+		if (lane && !lane.inFlight && lane.pending.length === 0) {
 			lanes.delete(itemId);
 		}
 	}
@@ -357,13 +364,16 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 				if (!lane.inFlight.paused && !keepaliveInFlightIds.has(lane.inFlight.mutationId)) {
 					out.push(lane.inFlight);
 				}
-			} else if (
-				lane.queued &&
-				lane.queued.parentMutationId === null &&
-				!lane.queued.paused &&
-				!keepaliveInFlightIds.has(lane.queued.mutationId)
-			) {
-				out.push(lane.queued);
+			} else {
+				const head = lane.pending[0];
+				if (
+					head &&
+					head.parentMutationId === null &&
+					!head.paused &&
+					!keepaliveInFlightIds.has(head.mutationId)
+				) {
+					out.push(head);
+				}
 			}
 		}
 		out.sort((a, b) => a.seq - b.seq);
@@ -373,7 +383,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 	function collectAllPendingIds(): number[] {
 		const ids = new Set<number>();
 		for (const [id, lane] of lanes.entries()) {
-			if (lane.inFlight || lane.queued) ids.add(id);
+			if (lane.inFlight || lane.pending.length > 0) ids.add(id);
 		}
 		return [...ids];
 	}
@@ -418,14 +428,31 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		emit({ type: "rejected", itemId, mutationId: entry.mutationId, reason });
 	}
 
+	function cascadeParentFailure(itemId: number, lane: ItemLane, failedParent: MutationEntry) {
+		let failed = failedParent;
+		while (lane.pending[0]?.parentMutationId === failed.mutationId) {
+			const child = lane.pending[0];
+			const sameContent = child.record.contentVersion === failed.record.contentVersion;
+			if (!sameContent && child.record.mode !== "quote_only") {
+				lane.pending[0] = { ...child, parentMutationId: null };
+				if (lane.pending[0].persisted) saveEntry(lane.pending[0]);
+				break;
+			}
+			lane.pending.shift();
+			failEntry(itemId, child, "parent_failed");
+			failed = child;
+		}
+	}
+
 	function handleConfirmed(itemId: number, expectedMutationId: string, translationVersion: number) {
 		const lane = lanes.get(itemId);
 		if (!lane) return;
+		const head = lane.pending[0] ?? null;
 		const active =
 			lane.inFlight?.mutationId === expectedMutationId
 				? lane.inFlight
-				: lane.queued?.mutationId === expectedMutationId
-					? lane.queued
+				: head?.mutationId === expectedMutationId
+					? head
 					: null;
 		if (!active) return;
 
@@ -436,29 +463,29 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 			translationVersion,
 		);
 
-		// Crash-safe ordering: advance & persist queued child BEFORE removing confirmed parent key.
+		// Crash-safe ordering: advance & persist next pending child BEFORE removing confirmed parent key.
 		let retainParentWal = false;
-		if (lane.inFlight === active && lane.queued?.parentMutationId === active.mutationId) {
-			const sameContent = lane.queued.record.contentVersion === active.record.contentVersion;
-			const nextQueued: MutationEntry = {
-				...lane.queued,
+		if (lane.inFlight === active && head?.parentMutationId === active.mutationId) {
+			const sameContent = head.record.contentVersion === active.record.contentVersion;
+			const nextHead: MutationEntry = {
+				...head,
 				parentMutationId: null,
 				record: sameContent
-					? { ...lane.queued.record, baseTranslationVersion: translationVersion }
-					: lane.queued.record,
+					? { ...head.record, baseTranslationVersion: translationVersion }
+					: head.record,
 			};
-			if (nextQueued.persisted) {
-				const saved = saveEntry(nextQueued);
+			if (nextHead.persisted) {
+				const saved = saveEntry(nextHead);
 				if (!saved && sameContent) {
 					retainParentWal = true;
-					addStaleWalId(nextQueued, active.mutationId);
+					addStaleWalId(nextHead, active.mutationId);
 				}
 			}
-			lane.queued = nextQueued;
+			lane.pending[0] = nextHead;
 		}
 
 		if (lane.inFlight === active) lane.inFlight = null;
-		else if (lane.queued === active) lane.queued = null;
+		else if (head === active) lane.pending.shift();
 		cleanupLane(itemId);
 
 		if (!retainParentWal) {
@@ -482,19 +509,31 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		if (!lane || lane.inFlight?.mutationId !== expectedMutationId) return;
 		const parent = lane.inFlight;
 		lane.inFlight = null;
-		failEntry(itemId, parent, "conflict");
 
-		if (lane.queued?.parentMutationId === parent.mutationId) {
-			const sameContent = lane.queued.record.contentVersion === parent.record.contentVersion;
-			if (!sameContent && lane.queued.record.mode !== "quote_only") {
-				lane.queued = { ...lane.queued, parentMutationId: null };
-				if (lane.queued.persisted) saveEntry(lane.queued);
-			} else {
-				const child = lane.queued;
-				lane.queued = null;
-				failEntry(itemId, child, "parent_failed");
-			}
+		const head = lane.pending[0];
+		// If a recovered ancestor fails CAS and its recovered child carries the exact same
+		// baseTranslationVersion, the child may already be committed on the server (lost ACK).
+		// Probe the child idempotently without emitting a spurious conflict for the obsolete ancestor.
+		if (
+			parent.fromRecovery &&
+			head?.fromRecovery &&
+			head.parentMutationId === parent.mutationId &&
+			head.record.contentVersion === parent.record.contentVersion &&
+			head.record.baseTranslationVersion === parent.record.baseTranslationVersion
+		) {
+			keepaliveDispatchedIds.delete(parent.mutationId);
+			const nextHead: MutationEntry = { ...head, parentMutationId: null };
+			copyStaleWalIds(nextHead, parent.staleWalIds);
+			addStaleWalId(nextHead, parent.mutationId);
+			if (nextHead.persisted) saveEntry(nextHead);
+			lane.pending[0] = nextHead;
+			cleanupLane(itemId);
+			notifyIdleIfQuiescent();
+			return;
 		}
+
+		failEntry(itemId, parent, "conflict");
+		cascadeParentFailure(itemId, lane, parent);
 		cleanupLane(itemId);
 		notifyIdleIfQuiescent();
 	}
@@ -506,32 +545,25 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		lane.inFlight = null;
 		failEntry(itemId, parent, "client_error");
 
-		if (lane.queued?.parentMutationId === parent.mutationId) {
-			const sameContent = lane.queued.record.contentVersion === parent.record.contentVersion;
+		const head = lane.pending[0];
+		if (head?.parentMutationId === parent.mutationId) {
+			const sameContent = head.record.contentVersion === parent.record.contentVersion;
 			// Different contentVersion full writes keep their own base; same-version 400/413 never mutated D1.
-			if (!sameContent && lane.queued.record.mode !== "quote_only") {
-				lane.queued = { ...lane.queued, parentMutationId: null };
-				if (lane.queued.persisted) saveEntry(lane.queued);
-			} else if (status === 400 || status === 413) {
-				if (lane.queued.record.mode === "quote_only") {
-					const child = lane.queued;
-					lane.queued = null;
-					failEntry(itemId, child, "parent_failed");
-				} else {
-					lane.queued = {
-						...lane.queued,
-						parentMutationId: null,
-						record: {
-							...lane.queued.record,
-							baseTranslationVersion: parent.record.baseTranslationVersion,
-						},
-					};
-					if (lane.queued.persisted) saveEntry(lane.queued);
-				}
+			if (!sameContent && head.record.mode !== "quote_only") {
+				lane.pending[0] = { ...head, parentMutationId: null };
+				if (lane.pending[0].persisted) saveEntry(lane.pending[0]);
+			} else if ((status === 400 || status === 413) && head.record.mode !== "quote_only") {
+				lane.pending[0] = {
+					...head,
+					parentMutationId: null,
+					record: {
+						...head.record,
+						baseTranslationVersion: parent.record.baseTranslationVersion,
+					},
+				};
+				if (lane.pending[0].persisted) saveEntry(lane.pending[0]);
 			} else {
-				const child = lane.queued;
-				lane.queued = null;
-				failEntry(itemId, child, "parent_failed");
+				cascadeParentFailure(itemId, lane, parent);
 			}
 		}
 		cleanupLane(itemId);
@@ -618,9 +650,9 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 			if (ITEMS_WRAPPER_BYTES + entryBytes > TRANSLATIONS_BODY_MAX_BYTES) {
 				const lane = lanes.get(entry.record.id);
 				if (lane) {
-					if (lane.queued === entry) {
+					if (lane.pending[0] === entry) {
 						lane.inFlight = entry;
-						lane.queued = null;
+						lane.pending.shift();
 					}
 					handlePermanentClientError(entry.record.id, entry.mutationId, 413);
 					lastError = "Translation payload exceeds 512 KiB server limit";
@@ -655,12 +687,12 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 					const batch = sliceEligibleBatch();
 					if (batch.length === 0) break;
 
-					// Promote queued entries into lane.inFlight BEFORE awaiting network.
+					// Promote head pending entries into lane.inFlight BEFORE awaiting network.
 					for (const entry of batch) {
 						const lane = lanes.get(entry.record.id);
-						if (lane && lane.queued === entry) {
+						if (lane && lane.pending[0] === entry) {
 							lane.inFlight = entry;
-							lane.queued = null;
+							lane.pending.shift();
 						}
 					}
 
@@ -691,9 +723,9 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 									anyPermanent = true;
 									entry.paused = true;
 									saveEntry(entry);
-									if (lane.queued) {
-										lane.queued.paused = true;
-										saveEntry(lane.queued);
+									for (const queuedEntry of lane.pending) {
+										queuedEntry.paused = true;
+										saveEntry(queuedEntry);
 									}
 									notifyWaiters("failed", entry.record.id);
 								}
@@ -783,64 +815,70 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 
 		let lane = lanes.get(workingRecord.id);
 		if (!lane) {
-			lane = { inFlight: null, queued: null };
+			lane = { inFlight: null, pending: [] };
 			lanes.set(workingRecord.id, lane);
 		}
 
 		// Resume paused entries on new activity for the same item.
 		resumeEntry(lane.inFlight, currentMs);
-		resumeEntry(lane.queued, currentMs);
+		for (const p of lane.pending) resumeEntry(p, currentMs);
 
 		let finalMutationId = workingRecord.mutationId;
+		const lastIdx = lane.pending.length - 1;
+		const lastPending = lastIdx >= 0 ? (lane.pending[lastIdx] ?? null) : null;
 
 		if (
 			workingRecord.mode === "quote_only" &&
-			lane.queued &&
-			lane.queued.record.contentVersion === workingRecord.contentVersion &&
-			(lane.queued.record.mode === "initial" || lane.queued.record.mode === "force")
+			lastPending &&
+			lastPending.record.contentVersion === workingRecord.contentVersion &&
+			(lastPending.record.mode === "initial" || lastPending.record.mode === "force")
 		) {
 			// Merge quote supplement into unsent full body write so body is never lost.
-			const prevId = lane.queued.mutationId;
-			const wasPersisted = lane.queued.persisted;
-			const prevStale = lane.queued.staleWalIds;
+			const prevId = lastPending.mutationId;
+			const wasPersisted = lastPending.persisted;
+			const prevStale = lastPending.staleWalIds;
 			finalMutationId = createMutationId();
-			lane.queued = {
-				...lane.queued,
+			const merged: MutationEntry = {
+				...lastPending,
 				mutationId: finalMutationId,
+				fromRecovery: false,
 				seq: ++seqCounter,
 				paused: false,
 				attempts: 0,
 				nextEligibleAtMs: currentMs,
 				staleWalIds: undefined,
 				record: {
-					...lane.queued.record,
+					...lastPending.record,
 					mutationId: finalMutationId,
 					quotedTranslatedText: workingRecord.quotedTranslatedText,
 				},
 			};
-			copyStaleWalIds(lane.queued, prevStale);
+			copyStaleWalIds(merged, prevStale);
 			if (wasPersisted) {
-				addStaleWalId(lane.queued, prevId);
-				saveEntry(lane.queued);
+				addStaleWalId(merged, prevId);
+				saveEntry(merged);
 			}
+			lane.pending[lastIdx] = merged;
 			keepaliveDispatchedIds.delete(prevId);
-		} else if (lane.queued) {
-			// Replacing an unsent queued mutation inherits causal parent only for matching contentVersion.
-			const prevId = lane.queued.mutationId;
+		} else if (lastPending) {
+			// Replacing the latest unsent mutation inherits its causal parent only for matching contentVersion.
+			const prevId = lastPending.mutationId;
+			const predecessor = lastIdx > 0 ? lane.pending[lastIdx - 1] : lane.inFlight;
 			const inheritedParent =
-				lane.queued.parentMutationId &&
-				lane.inFlight?.mutationId === lane.queued.parentMutationId &&
-				lane.inFlight.record.contentVersion === workingRecord.contentVersion
-					? lane.queued.parentMutationId
+				lastPending.parentMutationId &&
+				predecessor?.mutationId === lastPending.parentMutationId &&
+				predecessor.record.contentVersion === workingRecord.contentVersion
+					? lastPending.parentMutationId
 					: null;
-			const prevStale = lane.queued.staleWalIds;
-			const wasPersisted = lane.queued.persisted;
-			lane.queued = createEntry(workingRecord, inheritedParent, currentMs, wasPersisted);
-			copyStaleWalIds(lane.queued, prevStale);
+			const prevStale = lastPending.staleWalIds;
+			const wasPersisted = lastPending.persisted;
+			const replaced = createEntry(workingRecord, inheritedParent, currentMs, wasPersisted);
+			copyStaleWalIds(replaced, prevStale);
 			if (wasPersisted) {
-				addStaleWalId(lane.queued, prevId);
-				saveEntry(lane.queued);
+				addStaleWalId(replaced, prevId);
+				saveEntry(replaced);
 			}
+			lane.pending[lastIdx] = replaced;
 			keepaliveDispatchedIds.delete(prevId);
 		} else {
 			// Link causal parentMutationId only when in-flight write targets the same contentVersion.
@@ -849,10 +887,11 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 				lane.inFlight && lane.inFlight.record.contentVersion === workingRecord.contentVersion
 					? lane.inFlight.mutationId
 					: null;
-			lane.queued = createEntry(workingRecord, causalParent, currentMs, false);
+			lane.pending.push(createEntry(workingRecord, causalParent, currentMs, false));
 		}
 
-		enqueueOpts?.onEnqueued?.(lane.queued.record);
+		const latestEntry = lane.pending[lane.pending.length - 1];
+		if (latestEntry) enqueueOpts?.onEnqueued?.(latestEntry.record);
 		scheduleNext(false);
 		return finalMutationId;
 	}
@@ -876,48 +915,39 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		for (const [id, list] of byItem.entries()) {
 			const latest = list[list.length - 1];
 			if (!latest) continue;
-			const parentRec = latest.parentMutationId
-				? list.find((r) => r.mutationId === latest.parentMutationId)
-				: undefined;
 
-			// Preserve the active causal chain ending at `latest` (never discard a referenced parent as an orphan).
-			const keep: PersistedMutationRecord[] = parentRec
-				? [parentRec, latest]
-				: list.length === 1
-					? [latest]
-					: [list[0] as PersistedMutationRecord, latest];
-			const keepIds = new Set(keep.map((r) => r.mutationId));
+			// Trace the full causal ancestor chain ending at `latest` so multi-level WAL chains
+			// (e.g. A -> B -> C after repeated partial WAL writes) replay intact without losing ancestors.
+			const byId = new Map(list.map((r) => [r.mutationId, r]));
+			const chain: PersistedMutationRecord[] = [];
+			const visited = new Set<string>();
+			let cursor: PersistedMutationRecord | undefined = latest;
+			while (cursor && !visited.has(cursor.mutationId)) {
+				visited.add(cursor.mutationId);
+				chain.push(cursor);
+				cursor = cursor.parentMutationId ? byId.get(cursor.parentMutationId) : undefined;
+			}
+			chain.reverse();
+
+			const keepIds = new Set(chain.map((r) => r.mutationId));
 			for (const stale of list) {
 				if (!keepIds.has(stale.mutationId)) pendingStore.remove(stale.mutationId);
 			}
 
-			const lane: ItemLane = { inFlight: null, queued: null };
-			lanes.set(id, lane);
-			const first = keep[0];
+			const entries = chain.map((rec, idx) => {
+				const prev = idx > 0 ? chain[idx - 1] : undefined;
+				const parentId =
+					prev && rec.parentMutationId === prev.mutationId ? rec.parentMutationId : null;
+				return createEntry(rec.record, parentId, currentMs, true, {
+					seq: rec.seq,
+					createdAtMs: rec.createdAtMs,
+					fromRecovery: true,
+				});
+			});
+			const [first, ...rest] = entries;
 			if (first) {
-				const firstHasParent =
-					first.parentMutationId !== null && keepIds.has(first.parentMutationId);
-				lane.inFlight = createEntry(
-					first.record,
-					firstHasParent ? first.parentMutationId : null,
-					currentMs,
-					true,
-					{ seq: first.seq, createdAtMs: first.createdAtMs },
-				);
-				restoredCount++;
-			}
-			const second = keep[1];
-			if (second) {
-				const secondHasParent =
-					second.parentMutationId !== null && keepIds.has(second.parentMutationId);
-				lane.queued = createEntry(
-					second.record,
-					secondHasParent ? second.parentMutationId : null,
-					currentMs,
-					true,
-					{ seq: second.seq, createdAtMs: second.createdAtMs },
-				);
-				restoredCount++;
+				lanes.set(id, { inFlight: first, pending: rest });
+				restoredCount += entries.length;
 			}
 		}
 
@@ -928,17 +958,12 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 	function removeItem(itemId: number): void {
 		const lane = lanes.get(itemId);
 		if (!lane) return;
-		if (lane.inFlight) {
-			pendingStore?.remove(lane.inFlight.mutationId);
-			cleanupStaleWalIds(lane.inFlight);
-			keepaliveDispatchedIds.delete(lane.inFlight.mutationId);
-			keepaliveInFlightIds.delete(lane.inFlight.mutationId);
-		}
-		if (lane.queued) {
-			pendingStore?.remove(lane.queued.mutationId);
-			cleanupStaleWalIds(lane.queued);
-			keepaliveDispatchedIds.delete(lane.queued.mutationId);
-			keepaliveInFlightIds.delete(lane.queued.mutationId);
+		const entries = lane.inFlight ? [lane.inFlight, ...lane.pending] : lane.pending;
+		for (const entry of entries) {
+			pendingStore?.remove(entry.mutationId);
+			cleanupStaleWalIds(entry);
+			keepaliveDispatchedIds.delete(entry.mutationId);
+			keepaliveInFlightIds.delete(entry.mutationId);
 		}
 		lanes.delete(itemId);
 		settleFlushWaiters();
@@ -949,13 +974,12 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		const currentMs = now();
 		let resumed = 0;
 		for (const lane of lanes.values()) {
-			if (lane.inFlight?.paused) {
-				resumeEntry(lane.inFlight, currentMs);
-				resumed++;
-			}
-			if (lane.queued?.paused) {
-				resumeEntry(lane.queued, currentMs);
-				resumed++;
+			const entries = lane.inFlight ? [lane.inFlight, ...lane.pending] : lane.pending;
+			for (const entry of entries) {
+				if (entry.paused) {
+					resumeEntry(entry, currentMs);
+					resumed++;
+				}
 			}
 		}
 		if (resumed > 0) scheduleNext(false);
@@ -967,7 +991,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		// Explicit flush resumes paused retry-exhausted entries.
 		for (const lane of lanes.values()) {
 			resumeEntry(lane.inFlight, currentMs);
-			resumeEntry(lane.queued, currentMs);
+			for (const entry of lane.pending) resumeEntry(entry, currentMs);
 		}
 
 		const waitForBackoff = flushOpts?.waitForBackoff ?? false;
@@ -1008,7 +1032,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		const allEntries: MutationEntry[] = [];
 		for (const lane of lanes.values()) {
 			if (lane.inFlight) allEntries.push(lane.inFlight);
-			if (lane.queued) allEntries.push(lane.queued);
+			for (const entry of lane.pending) allEntries.push(entry);
 		}
 		allEntries.sort((a, b) => a.seq - b.seq);
 		for (const entry of allEntries) {
@@ -1055,9 +1079,9 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 			keepaliveDispatchedIds.add(entry.mutationId);
 			keepaliveInFlightIds.add(entry.mutationId);
 			const lane = lanes.get(entry.record.id);
-			if (lane && lane.queued === entry) {
+			if (lane && lane.pending[0] === entry) {
 				lane.inFlight = entry;
-				lane.queued = null;
+				lane.pending.shift();
 			}
 		}
 
@@ -1090,14 +1114,11 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		if (lanes.size === 0) return false;
 		const pausedIds: string[] = [];
 		for (const lane of lanes.values()) {
-			// Retain in memory whenever any entry is unpaused or not persisted.
-			if (lane.inFlight) {
-				if (!lane.inFlight.paused || !lane.inFlight.persistedOk) return true;
-				pausedIds.push(lane.inFlight.mutationId);
-			}
-			if (lane.queued) {
-				if (!lane.queued.paused || !lane.queued.persistedOk) return true;
-				pausedIds.push(lane.queued.mutationId);
+			const entries = lane.inFlight ? [lane.inFlight, ...lane.pending] : lane.pending;
+			for (const entry of entries) {
+				// Retain in memory whenever any entry is unpaused or not persisted.
+				if (!entry.paused || !entry.persistedOk) return true;
+				pausedIds.push(entry.mutationId);
 			}
 		}
 		if (!pendingStore) return true;
@@ -1123,7 +1144,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 	function getLatestMutationId(itemId: number): string | null {
 		const lane = lanes.get(itemId);
 		if (!lane) return null;
-		return lane.queued?.mutationId ?? lane.inFlight?.mutationId ?? null;
+		return lane.pending[lane.pending.length - 1]?.mutationId ?? lane.inFlight?.mutationId ?? null;
 	}
 
 	return {

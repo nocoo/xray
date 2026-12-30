@@ -1440,4 +1440,183 @@ describe("translator/batch-flusher", () => {
 		});
 		expect(f2Reload.recoverPendingOnce()).toBe(0);
 	});
+
+	test("3-level WAL causal chain recovers intact when B fails two WAL writes (B uncommitted, B lost-ACK, external CAS conflict, and 401 cascade)", async () => {
+		// Helper reproducing the exact 3-level WAL state:
+		// A(parent=null, base=0) -> B(parent=A, base=0) -> C(parent=B, base=1)
+		// after B fails WAL write on A ACK AND again on flushKeepalive, then storage recovers for C.
+		async function buildThreeLevelWal(watchlistId: number) {
+			const backing = makeMemoryStorage();
+			let failBCount = 0;
+			const storage: StorageLike = {
+				get length() {
+					return backing.length;
+				},
+				key: (i) => backing.key(i),
+				getItem: (k) => backing.getItem(k),
+				removeItem: (k) => backing.removeItem(k),
+				setItem: (k, v) => {
+					if (failBCount > 0 && k.endsWith("abc-b")) {
+						failBCount--;
+						throw new Error("QuotaExceededError");
+					}
+					backing.setItem(k, v);
+				},
+			};
+			const dA = deferred<{
+				updated: Array<{ id: number; translationVersion: number }>;
+				rejectedIds: number[];
+			}>();
+			const f = createTranslationFlusher({
+				storage,
+				dbScope: "hosted",
+				userId: "u1",
+				watchlistId,
+				debounceMs: 500,
+				putBatch: async (items) => {
+					if (items[0]?.mutationId === "abc-a") return dA.promise;
+					return new Promise(() => {}); // B stays in-flight until reload
+				},
+			});
+			f.enqueue(rec(1, "abc-a", { mode: "force", baseTranslationVersion: 0 }));
+			void f.flush();
+			await Promise.resolve();
+			f.enqueue(rec(1, "abc-b", { mode: "force", baseTranslationVersion: 0 }));
+			f.flushKeepalive();
+
+			// Fail B's WAL write twice: once on A ACK advancement, once on flushKeepalive before C saves.
+			failBCount = 2;
+			dA.resolve({ updated: [{ id: 1, translationVersion: 1 }], rejectedIds: [] });
+			await Promise.resolve();
+			await Promise.resolve();
+
+			f.enqueue(rec(1, "abc-c", { mode: "force", baseTranslationVersion: 1 }));
+			f.flushKeepalive();
+
+			const wal = createPendingStore({
+				storage: backing,
+				dbScope: "hosted",
+				userId: "u1",
+				watchlistId,
+			}).loadAll();
+			expect(
+				wal.map((r) => [r.mutationId, r.parentMutationId, r.record.baseTranslationVersion]),
+			).toEqual([
+				["abc-a", null, 0],
+				["abc-b", "abc-a", 0],
+				["abc-c", "abc-b", 1],
+			]);
+			return backing;
+		}
+
+		// Simulated Worker CAS engine matching packages/worker/src/repos/item-translations.ts
+		function makeCasServer(initialVersion: number, initialLastMutationId: string) {
+			const state = { version: initialVersion, lastMutationId: initialLastMutationId };
+			const sent: Array<[string, number]> = [];
+			const putBatch: PutTranslationsFn = async (items) => {
+				const updated: Array<{ id: number; translationVersion: number }> = [];
+				const rejectedIds: number[] = [];
+				for (const it of items) {
+					sent.push([it.mutationId, it.baseTranslationVersion]);
+					if (state.lastMutationId === it.mutationId) {
+						updated.push({ id: it.id, translationVersion: state.version });
+					} else if (state.version === it.baseTranslationVersion) {
+						state.version += 1;
+						state.lastMutationId = it.mutationId;
+						updated.push({ id: it.id, translationVersion: state.version });
+					} else {
+						rejectedIds.push(it.id);
+					}
+				}
+				return { updated, rejectedIds };
+			};
+			return { state, sent, putBatch };
+		}
+
+		// Branch 1: A committed (v1), B NOT yet committed -> replays A(0)->v1, B(1)->v2, C(2)->v3
+		const wal1 = await buildThreeLevelWal(501);
+		const srv1 = makeCasServer(1, "abc-a");
+		const r1 = createTranslationFlusher({
+			storage: wal1,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 501,
+			debounceMs: 5,
+			putBatch: srv1.putBatch,
+		});
+		expect(r1.recoverPendingOnce()).toBe(3);
+		const res1 = await r1.flush();
+		expect(srv1.sent).toEqual([
+			["abc-a", 0],
+			["abc-b", 1],
+			["abc-c", 2],
+		]);
+		expect(srv1.state).toEqual({ version: 3, lastMutationId: "abc-c" });
+		expect(res1).toEqual({ confirmedIds: [1], rejectedIds: [], failedIds: [], pendingIds: [] });
+		expect(wal1.map.size).toBe(0);
+
+		// Branch 2: B ALREADY committed (v2, lost ACK) -> A conflicts -> idempotent probe B(0)->v2 -> C(2)->v3
+		const wal2 = await buildThreeLevelWal(502);
+		const srv2 = makeCasServer(2, "abc-b");
+		const events2: FlusherEvent[] = [];
+		const r2 = createTranslationFlusher({
+			storage: wal2,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 502,
+			debounceMs: 5,
+			putBatch: srv2.putBatch,
+		});
+		r2.subscribe((e) => events2.push(e));
+		expect(r2.recoverPendingOnce()).toBe(3);
+		const res2 = await r2.flush();
+		expect(srv2.sent).toEqual([
+			["abc-a", 0],
+			["abc-b", 0],
+			["abc-c", 2],
+		]);
+		expect(srv2.state).toEqual({ version: 3, lastMutationId: "abc-c" });
+		expect(res2).toEqual({ confirmedIds: [1], rejectedIds: [], failedIds: [], pendingIds: [] });
+		expect(events2.some((e) => e.type === "rejected")).toBe(false);
+		expect(wal2.map.size).toBe(0);
+
+		// Branch 3: External device X modified server to v1 -> A conflicts -> probe B(0) conflicts -> C(1) NEVER overwrites X!
+		const wal3 = await buildThreeLevelWal(503);
+		const srv3 = makeCasServer(1, "external-x");
+		const r3 = createTranslationFlusher({
+			storage: wal3,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 503,
+			debounceMs: 5,
+			putBatch: srv3.putBatch,
+		});
+		expect(r3.recoverPendingOnce()).toBe(3);
+		const res3 = await r3.flush();
+		expect(srv3.sent).toEqual([
+			["abc-a", 0],
+			["abc-b", 0],
+		]);
+		expect(srv3.state).toEqual({ version: 1, lastMutationId: "external-x" });
+		expect(res3).toEqual({ confirmedIds: [], rejectedIds: [1], failedIds: [1], pendingIds: [] });
+		expect(wal3.map.size).toBe(0);
+
+		// Branch 4: 401 permanent error cascades cleanly across entire 3-level chain leaving lane & WAL empty
+		const wal4 = await buildThreeLevelWal(504);
+		const r4 = createTranslationFlusher({
+			storage: wal4,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 504,
+			debounceMs: 5,
+			putBatch: async () => {
+				throw new HttpError(401, "unauth");
+			},
+		});
+		expect(r4.recoverPendingOnce()).toBe(3);
+		const res4 = await r4.flush();
+		expect(res4).toEqual({ confirmedIds: [], rejectedIds: [], failedIds: [1], pendingIds: [] });
+		expect(r4.getSnapshot().pendingCount).toBe(0);
+		expect(wal4.map.size).toBe(0);
+	});
 });
