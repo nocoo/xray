@@ -30,7 +30,7 @@ export function EntityDetailsFields({
 }) {
 	return (
 		<>
-			<Field label="Name" required={nameRequired}>
+			<Field label="Name" required={nameRequired || undefined}>
 				<Input
 					autoFocus={autoFocusName}
 					placeholder={namePlaceholder}
