@@ -6,12 +6,14 @@ import {
 	CHANNEL_KEY_SCOPES,
 	createChannelKey,
 	createPushToken,
+	createQueryToken,
 	findActiveTokenByHash,
 	listChannelKeys,
 	listManagedTokens,
 	listPushTokens,
 	revokeChannelKey,
 	revokePushToken,
+	revokeQueryToken,
 	touchPushToken,
 	updateChannelKey,
 	updatePushToken,
@@ -80,16 +82,28 @@ describe("push-tokens repo", () => {
 		});
 		expect(JSON.stringify(listed)).not.toMatch(/token_hash|hash-wl|hash-ch/);
 		expect(await updatePushToken(db, "u1", watch.id, "renamed-watch")).toBe(true);
+		expect((await listManagedTokens(db, "u1")).find((t) => t.id === watch.id)?.scopes).toHaveLength(
+			watch.scopes.length,
+		);
 		expect(
 			await updatePushToken(db, "u1", watch.id, "renamed-watch", ["ingest:read", "posts:read"]),
 		).toBe(true);
+		expect((await listManagedTokens(db, "u1")).find((t) => t.id === watch.id)?.scopes).toEqual([
+			"ingest:read",
+			"posts:read",
+		]);
 		expect(await updateChannelKey(db, "u1", ch.id, key.id, "renamed-key")).toBe(true);
+		expect((await listChannelKeys(db, "u1", ch.id))[0]?.scopes).toEqual([...CHANNEL_KEY_SCOPES]);
 		expect(
 			await updateChannelKey(db, "u1", ch.id, key.id, "renamed-key", [
 				"articles:read",
 				"articles:write",
 			]),
 		).toBe(true);
+		expect((await listChannelKeys(db, "u1", ch.id))[0]?.scopes).toEqual([
+			"articles:read",
+			"articles:write",
+		]);
 		expect(await updatePushToken(db, "u1", key.id, "nope")).toBe(false);
 		expect(await updateChannelKey(db, "u1", ch.id, watch.id, "nope")).toBe(false);
 		expect(await updatePushToken(db, "u2", watch.id, "nope")).toBe(false);
@@ -120,6 +134,46 @@ describe("push-tokens repo", () => {
 		expect(await revokeChannelKey(nullResults, "u1", 1, 2)).toBe(false);
 		expect(await updatePushToken(nullResults, "u1", 1, "x")).toBe(false);
 		expect(await updateChannelKey(nullResults, "u1", 1, 2, "x")).toBe(false);
+	});
+
+	test("revoke matrix preserves frozen predicates across watchlist, channel, foreign, and query tokens", async () => {
+		const db = createSqliteD1();
+		await seedUsers(db, "u1", "u2");
+		const ch = await createChannel(db, "u1", { name: "C1" });
+		const wlTok = await createPushToken(db, "u1", "wl", "w1111111", "hash-w1");
+		const chKeyViaPush = await createChannelKey(db, "u1", ch.id, "ck1", "c1111111", "hash-c1");
+		const chKeyViaChan = await createChannelKey(db, "u1", ch.id, "ck2", "c2222222", "hash-c2");
+		const qTok = await createQueryToken(
+			db,
+			"u1",
+			{ label: "q", access: { watchlistIds: [], channelIds: [ch.id] } },
+			{ tokenPrefix: "q1111111", tokenHash: "hash-q1" },
+		);
+		expect(qTok).not.toBeNull();
+		if (!qTok) return;
+
+		// Foreign tenant cannot revoke any token
+		expect(await revokePushToken(db, "u2", wlTok.id)).toBe(false);
+		expect(await revokePushToken(db, "u2", chKeyViaPush.id)).toBe(false);
+		expect(await revokeChannelKey(db, "u2", ch.id, chKeyViaChan.id)).toBe(false);
+		expect(await revokeQueryToken(db, "u2", qTok.id)).toBe(false);
+
+		// Query token is excluded from revokePushToken and revokeChannelKey
+		expect(await revokePushToken(db, "u1", qTok.id)).toBe(false);
+		expect(await revokeChannelKey(db, "u1", ch.id, qTok.id)).toBe(false);
+		expect(await revokeQueryToken(db, "u1", qTok.id)).toBe(true);
+		expect(await revokeQueryToken(db, "u1", qTok.id)).toBe(false);
+
+		// Same-tenant channel key can be revoked via either revokePushToken (frozen predicate) or revokeChannelKey
+		expect(await revokePushToken(db, "u1", chKeyViaPush.id)).toBe(true);
+		expect(await revokePushToken(db, "u1", chKeyViaPush.id)).toBe(false);
+		expect(await revokeChannelKey(db, "u1", ch.id, chKeyViaChan.id)).toBe(true);
+		expect(await revokeChannelKey(db, "u1", ch.id, chKeyViaChan.id)).toBe(false);
+
+		// Watchlist token cannot be revoked via revokeChannelKey, only revokePushToken
+		expect(await revokeChannelKey(db, "u1", ch.id, wlTok.id)).toBe(false);
+		expect(await revokePushToken(db, "u1", wlTok.id)).toBe(true);
+		expect(await revokePushToken(db, "u1", wlTok.id)).toBe(false);
 	});
 });
 

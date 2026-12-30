@@ -16,9 +16,34 @@ export type MemberRow = {
 	avatar_url?: string | null;
 	note: string | null;
 	added_at_ms: number;
+	tags_json?: string | null;
 };
 
-function toMemberDto(row: MemberRow, tags: TagDto[] = []): MemberDto {
+const MEMBER_SELECT = `SELECT m.*,
+  COALESCE(
+    (SELECT json_group_array(json_object('id', t.id, 'name', t.name, 'color', t.color))
+     FROM (
+       SELECT t.id, t.name, t.color
+       FROM watchlist_member_tags j
+       JOIN tags t ON t.id = j.tag_id
+       WHERE j.member_id = m.id AND t.user_id = m.user_id
+       ORDER BY t.name COLLATE NOCASE ASC, t.id ASC
+     ) t),
+    '[]'
+  ) AS tags_json
+ FROM watchlist_members m`;
+
+function parseMemberTags(raw: string | null | undefined): TagDto[] {
+	if (!raw) return [];
+	try {
+		const parsed = JSON.parse(raw) as unknown;
+		return Array.isArray(parsed) ? (parsed as TagDto[]) : [];
+	} catch {
+		return [];
+	}
+}
+
+function toMemberDto(row: MemberRow): MemberDto {
 	if (!isSourceType(row.source_type)) {
 		throw new Error(`invalid source_type ${row.source_type}`);
 	}
@@ -32,32 +57,8 @@ function toMemberDto(row: MemberRow, tags: TagDto[] = []): MemberDto {
 		avatarUrl: row.avatar_url ?? null,
 		note: row.note,
 		addedAtMs: row.added_at_ms,
-		tags,
+		tags: parseMemberTags(row.tags_json),
 	};
-}
-
-async function loadTagsForMembers(
-	db: D1Database,
-	memberIds: number[],
-): Promise<Map<number, TagDto[]>> {
-	const map = new Map<number, TagDto[]>();
-	if (memberIds.length === 0) return map;
-	const { results } = await db
-		.prepare(
-			`SELECT j.member_id AS member_id, t.id AS id, t.name AS name, t.color AS color
-       FROM watchlist_member_tags j
-       JOIN tags t ON t.id = j.tag_id
-       WHERE j.member_id IN (SELECT value FROM json_each(?))
-       ORDER BY t.name COLLATE NOCASE ASC`,
-		)
-		.bind(JSON.stringify(memberIds))
-		.all<{ member_id: number; id: number; name: string; color: string }>();
-	for (const r of results ?? []) {
-		const list = map.get(r.member_id) ?? [];
-		list.push({ id: r.id, name: r.name, color: r.color });
-		map.set(r.member_id, list);
-	}
-	return map;
 }
 
 export async function listMembers(
@@ -66,19 +67,10 @@ export async function listMembers(
 	watchlistId: number,
 ): Promise<MemberDto[]> {
 	const { results } = await db
-		.prepare(
-			`SELECT * FROM watchlist_members
-       WHERE user_id = ? AND watchlist_id = ?
-       ORDER BY id ASC`,
-		)
+		.prepare(`${MEMBER_SELECT} WHERE m.user_id = ? AND m.watchlist_id = ? ORDER BY m.id ASC`)
 		.bind(userId, watchlistId)
 		.all<MemberRow>();
-	const rows = results ?? [];
-	const tags = await loadTagsForMembers(
-		db,
-		rows.map((r) => r.id),
-	);
-	return rows.map((r) => toMemberDto(r, tags.get(r.id) ?? []));
+	return (results ?? []).map(toMemberDto);
 }
 
 async function assertTagIdsOwned(db: D1Database, userId: string, tagIds: number[]): Promise<void> {
@@ -110,13 +102,13 @@ export async function addMember(
 	if (!handle) throw new MemberValidationError("handle required");
 	const tagIds = input.tagIds ?? [];
 	await assertTagIdsOwned(db, userId, tagIds);
-	let result: D1Result;
+	let inserted: MemberRow | null;
 	try {
-		result = await db
+		inserted = await db
 			.prepare(
 				`INSERT INTO watchlist_members
          (user_id, watchlist_id, source_type, external_author_id, handle, display_name, note, added_at_ms)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
 			)
 			.bind(
 				userId,
@@ -128,37 +120,37 @@ export async function addMember(
 				input.note?.trim() || null,
 				Date.now(),
 			)
-			.run();
+			.first<MemberRow>();
 	} catch (e) {
 		if (isUniqueError(e)) throw new MemberConflictError("member already exists");
 		throw e;
 	}
-	const id = Number(result.meta.last_row_id);
-	if (tagIds.length) {
-		try {
-			await db
+	if (!inserted) throw new Error("failed to load member");
+	if (tagIds.length === 0) return toMemberDto(inserted);
+
+	try {
+		const [, selected] = await db.batch<MemberRow>([
+			db
 				.prepare(
 					`INSERT OR IGNORE INTO watchlist_member_tags (member_id, tag_id)
            SELECT ?, t.id FROM tags t
            WHERE t.user_id = ? AND t.id IN (SELECT value FROM json_each(?))`,
 				)
-				.bind(id, userId, JSON.stringify(tagIds))
-				.run();
-		} catch (e) {
-			await db
-				.prepare(`DELETE FROM watchlist_members WHERE id = ? AND user_id = ?`)
-				.bind(id, userId)
-				.run();
-			throw e;
-		}
+				.bind(inserted.id, userId, JSON.stringify(tagIds)),
+			db
+				.prepare(`${MEMBER_SELECT} WHERE m.id = ? AND m.user_id = ? LIMIT 1`)
+				.bind(inserted.id, userId),
+		]);
+		const row = selected?.results?.[0];
+		if (!row) throw new Error("failed to load member");
+		return toMemberDto(row);
+	} catch (e) {
+		await db
+			.prepare(`DELETE FROM watchlist_members WHERE id = ? AND user_id = ?`)
+			.bind(inserted.id, userId)
+			.run();
+		throw e;
 	}
-	const row = await db
-		.prepare(`SELECT * FROM watchlist_members WHERE id = ? AND user_id = ? LIMIT 1`)
-		.bind(id, userId)
-		.first<MemberRow>();
-	if (!row) throw new Error("failed to load member");
-	const tags = await loadTagsForMembers(db, [id]);
-	return toMemberDto(row, tags.get(id) ?? []);
 }
 
 export async function updateMember(
@@ -175,13 +167,13 @@ export async function updateMember(
 	const row = await db
 		.prepare(
 			opts?.watchlistId != null
-				? `SELECT * FROM watchlist_members WHERE id = ? AND user_id = ? AND watchlist_id = ? LIMIT 1`
-				: `SELECT * FROM watchlist_members WHERE id = ? AND user_id = ? LIMIT 1`,
+				? `SELECT display_name, note FROM watchlist_members WHERE id = ? AND user_id = ? AND watchlist_id = ? LIMIT 1`
+				: `SELECT display_name, note FROM watchlist_members WHERE id = ? AND user_id = ? LIMIT 1`,
 		)
 		.bind(
 			...(opts?.watchlistId != null ? [memberId, userId, opts.watchlistId] : [memberId, userId]),
 		)
-		.first<MemberRow>();
+		.first<{ display_name: string | null; note: string | null }>();
 	if (!row) return null;
 	const displayName =
 		input.displayName !== undefined ? input.displayName?.trim() || null : row.display_name;
@@ -209,14 +201,12 @@ export async function updateMember(
 			);
 		}
 	}
-	await db.batch(stmts);
-	const updated = await db
-		.prepare(`SELECT * FROM watchlist_members WHERE id = ? AND user_id = ? LIMIT 1`)
-		.bind(memberId, userId)
-		.first<MemberRow>();
-	if (!updated) return null;
-	const tags = await loadTagsForMembers(db, [memberId]);
-	return toMemberDto(updated, tags.get(memberId) ?? []);
+	stmts.push(
+		db.prepare(`${MEMBER_SELECT} WHERE m.id = ? AND m.user_id = ? LIMIT 1`).bind(memberId, userId),
+	);
+	const results = await db.batch<MemberRow>(stmts);
+	const updated = results[results.length - 1]?.results?.[0];
+	return updated ? toMemberDto(updated) : null;
 }
 
 export async function setMemberAvatarByHandle(

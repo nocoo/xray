@@ -40,6 +40,11 @@ const VALID_QUERY_ACCESS = `
  (SELECT COUNT(*) FROM watchlists WHERE user_id = ? AND id IN (SELECT value FROM json_each(?, '$.watchlistIds'))) = json_array_length(?, '$.watchlistIds')
  AND (SELECT COUNT(*) FROM channels WHERE user_id = ? AND id IN (SELECT value FROM json_each(?, '$.channelIds'))) = json_array_length(?, '$.channelIds')`;
 
+function tokenTagsSelect(alias: string): string {
+	return `(SELECT json_group_array(json_object('id', tg.id, 'name', tg.name)) FROM channel_key_tags kt
+ JOIN tags tg ON tg.id = kt.tag_id WHERE kt.key_id = ${alias}.id AND tg.user_id = ${alias}.user_id) AS tags_json`;
+}
+
 function parseJsonArray<T>(raw: string | null | undefined, fallback: T[]): T[] {
 	if (!raw) return fallback;
 	try {
@@ -140,12 +145,11 @@ export async function listChannelKeys(
 ): Promise<ChannelKey[]> {
 	const { results } = await db
 		.prepare(
-			`SELECT id, channel_id, label, token_prefix, scopes, created_at_ms, last_used_at_ms,
- (SELECT json_group_array(json_object('id', t.id, 'name', t.name)) FROM channel_key_tags kt
- JOIN tags t ON t.id = kt.tag_id WHERE kt.key_id = push_tokens.id AND t.user_id = push_tokens.user_id) AS tags_json
-			 FROM push_tokens
-			 WHERE user_id = ? AND channel_id = ? AND revoked_at_ms IS NULL
-			 ORDER BY id ASC`,
+			`SELECT t.id, t.channel_id, t.label, t.token_prefix, t.scopes, t.created_at_ms, t.last_used_at_ms,
+ ${tokenTagsSelect("t")}
+			 FROM push_tokens t
+			 WHERE t.user_id = ? AND t.channel_id = ? AND t.revoked_at_ms IS NULL
+			 ORDER BY t.id ASC`,
 		)
 		.bind(userId, channelId)
 		.all<{
@@ -213,8 +217,7 @@ export async function listManagedTokens(db: D1Database, userId: string): Promise
 		.prepare(
 			`SELECT t.id, t.label, t.token_prefix, t.scopes, t.created_at_ms, t.last_used_at_ms, t.query_access,
  t.channel_id, c.name AS channel_name,
- (SELECT json_group_array(json_object('id', tg.id, 'name', tg.name)) FROM channel_key_tags kt
- JOIN tags tg ON tg.id = kt.tag_id WHERE kt.key_id = t.id AND tg.user_id = t.user_id) AS tags_json
+ ${tokenTagsSelect("t")}
 			 FROM push_tokens t
 			 LEFT JOIN channels c ON c.id = t.channel_id AND c.user_id = t.user_id
 			 WHERE t.user_id = ? AND t.revoked_at_ms IS NULL
@@ -255,21 +258,13 @@ export async function updatePushToken(
 	label: string,
 	scopes?: string[],
 ): Promise<boolean> {
-	const result = scopes
-		? await db
-				.prepare(
-					`UPDATE push_tokens SET label = ?, scopes = ?
+	const result = await db
+		.prepare(
+			`UPDATE push_tokens SET label = ?, scopes = COALESCE(?, scopes)
 			 WHERE id = ? AND user_id = ? AND revoked_at_ms IS NULL AND channel_id IS NULL AND query_access IS NULL`,
-				)
-				.bind(label, JSON.stringify(scopes), id, userId)
-				.run()
-		: await db
-				.prepare(
-					`UPDATE push_tokens SET label = ?
-			 WHERE id = ? AND user_id = ? AND revoked_at_ms IS NULL AND channel_id IS NULL AND query_access IS NULL`,
-				)
-				.bind(label, id, userId)
-				.run();
+		)
+		.bind(label, scopes ? JSON.stringify(scopes) : null, id, userId)
+		.run();
 	return (result.meta.changes ?? 0) > 0;
 }
 
@@ -281,21 +276,13 @@ export async function updateChannelKey(
 	label: string,
 	scopes?: string[],
 ): Promise<boolean> {
-	const result = scopes
-		? await db
-				.prepare(
-					`UPDATE push_tokens SET label = ?, scopes = ?
+	const result = await db
+		.prepare(
+			`UPDATE push_tokens SET label = ?, scopes = COALESCE(?, scopes)
 			 WHERE id = ? AND user_id = ? AND channel_id = ? AND revoked_at_ms IS NULL`,
-				)
-				.bind(label, JSON.stringify(scopes), keyId, userId, channelId)
-				.run()
-		: await db
-				.prepare(
-					`UPDATE push_tokens SET label = ?
-			 WHERE id = ? AND user_id = ? AND channel_id = ? AND revoked_at_ms IS NULL`,
-				)
-				.bind(label, keyId, userId, channelId)
-				.run();
+		)
+		.bind(label, scopes ? JSON.stringify(scopes) : null, keyId, userId, channelId)
+		.run();
 	return (result.meta.changes ?? 0) > 0;
 }
 
