@@ -12,10 +12,9 @@ import { ArrowRight, RotateCcw, Search, SlidersHorizontal, Tags } from "@nocoo/b
 import { type ArticleFilters, parseArticlePageQuery } from "@xray/shared";
 import { useEffect, useId, useMemo, useState } from "react";
 
-import * as tagsApi from "@/api/tags";
 import { OptionsSkeleton } from "@/components/loading-skeletons";
+import { useTags } from "@/components/tags-context";
 import { articleFilterQuery } from "@/lib/channel-reader";
-import { createTagsVm } from "@/viewmodels/tags-vm";
 import { useVm } from "@/viewmodels/use-vm";
 
 export function ArticleFiltersBar({
@@ -34,12 +33,9 @@ export function ArticleFiltersBar({
 	const [draft, setDraft] = useState(initial);
 	const [open, setOpen] = useState(false);
 	const [tagSearch, setTagSearch] = useState("");
-	const tagsVm = useMemo(() => createTagsVm(tagsApi), []);
+	const tagsVm = useTags();
 	const tags = useVm(tagsVm);
 	const id = useId();
-	useEffect(() => {
-		void tagsVm.load();
-	}, [tagsVm]);
 	useEffect(() => {
 		setDraft(initial);
 		setOpen(false);

@@ -69,15 +69,17 @@ export function createChannelsVm(api: typeof channelsApi) {
 					page = { items: [...page.items, ...next.items], nextCursor: next.nextCursor };
 					pageCount++;
 				}
-				const items = more
-					? [
-							...previous.items,
-							...page.items.filter((item) => !previous.items.some((old) => old.id === item.id)),
-						]
-					: page.items;
+				let items: ChannelArticleSummary[];
+				if (more) {
+					const seen = new Set(previous.items.map((old) => old.id));
+					const appended = page.items.filter((item) => !seen.has(item.id));
+					items = [...previous.items, ...appended];
+				} else {
+					items = page.items;
+				}
 				store.setState({
 					items: items.map((item) =>
-						readArticles.has(item.id) ? { ...item, isRead: true } : item,
+						readArticles.has(item.id) && !item.isRead ? { ...item, isRead: true } : item,
 					),
 					nextCursor: page.nextCursor,
 					pageCount,
@@ -198,28 +200,33 @@ export function createChannelsVm(api: typeof channelsApi) {
 			return mutate(async () => {
 				await api.deleteChannel(id);
 				++catalogRequest;
-				if (store.getState().channelId === id) {
-					++listRequest;
-					store.setState({
-						channelId: 0,
-						filterQuery: "",
-						items: [],
-						nextCursor: null,
-						pageCount: 0,
-						loading: false,
-					});
-				}
-				if (articleChannelId === id) {
+				const current = store.getState();
+				const resetList = current.channelId === id;
+				if (resetList) ++listRequest;
+				const resetArticle = articleChannelId === id;
+				if (resetArticle) {
 					++articleRequest;
 					articleChannelId = 0;
-					store.setState({ article: null, articleLoading: false });
-				} else if (store.getState().article?.channelId === id) {
-					store.setState({ article: null });
 				}
 				store.setState((s) => ({
 					channels: s.channels.filter((c) => c.id !== id),
 					catalogLoading: false,
 					error: null,
+					...(resetList
+						? {
+								channelId: 0,
+								filterQuery: "",
+								items: [],
+								nextCursor: null,
+								pageCount: 0,
+								loading: false,
+							}
+						: {}),
+					...(resetArticle
+						? { article: null, articleLoading: false }
+						: s.article?.channelId === id
+							? { article: null }
+							: {}),
 				}));
 				return true;
 			});
