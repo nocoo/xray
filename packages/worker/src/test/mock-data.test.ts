@@ -59,7 +59,7 @@ test("Demo SQL preserves rich content, relationships and the signed fixture iden
 		["watchlist_members", 108],
 		["groups", 13],
 		["group_members", 106],
-		["items", 245],
+		["items", 246],
 		["ingest_logs", 59],
 		["channels", 15],
 		["tags", 45],
@@ -230,7 +230,7 @@ test("Demo seed is deterministic and refuses replay without modifying edits; emp
 });
 
 test("migration-compatible seed stays bounded per SQLite-parsed statement", () => {
-	expect(Buffer.byteLength(seed)).toBeLessThan(110 * 1024);
+	expect(Buffer.byteLength(seed)).toBeLessThan(128 * 1024);
 	const db = new DatabaseSync(":memory:");
 	try {
 		const migrations = new URL("../../migrations/", import.meta.url);

@@ -377,7 +377,7 @@ export function WatchlistPostReader({
 				? "Show translation"
 				: "Translate";
 
-	const detailText =
+	const rawDetailText =
 		displayTweet && tweetPresentation
 			? normalizeDetailText(
 					effectivePreview || resolvedQuotedTweet
@@ -385,6 +385,16 @@ export function WatchlistPostReader({
 						: tweetPresentation.text,
 				)
 			: normalizeDetailText(displayCustomBody);
+
+	const detailText = useMemo(() => {
+		if (!articleHeading || !rawDetailText) return rawDetailText;
+		const lines = rawDetailText.split("\n");
+		const firstLine = lines[0]?.trim() ?? "";
+		if (firstLine.toLowerCase() === articleHeading.trim().toLowerCase()) {
+			return lines.slice(1).join("\n").trimStart();
+		}
+		return rawDetailText;
+	}, [articleHeading, rawDetailText]);
 
 	const showRichPreview = Boolean(effectivePreview && hasRichPreview(effectivePreview));
 	const hidePreviewTitle = Boolean(
