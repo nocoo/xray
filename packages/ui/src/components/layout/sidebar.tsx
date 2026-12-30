@@ -26,10 +26,10 @@ import { fetchGroups, type Group } from "@/api/groups";
 import { fetchWatchlists, type Watchlist } from "@/api/watchlists";
 import { useChannels } from "@/components/channels-context";
 import { useCreateDialogs } from "@/components/dialogs/create-dialogs-context";
+import { EntityIconBadge } from "@/components/entity-icon-badge";
 import { UnreadDot } from "@/components/unread-dot";
 import { useAuthUser } from "@/hooks/me-context";
-import { cn, getAvatarColor } from "@/lib/utils";
-import { resolveIcon } from "@/lib/watchlist-icons";
+import { getAvatarColor } from "@/lib/utils";
 import { useVm } from "@/viewmodels/use-vm";
 
 import { getV2NavGroups, isActivePath, type UiNavItem } from "./nav-config";
@@ -91,21 +91,13 @@ function EntityNavItem({
 	search?: string;
 	unread?: boolean;
 }) {
-	const Icon = resolveIcon(icon);
 	const active = href.includes("?")
 		? `${pathname}${search}` === href ||
 			(pathname === href.split("?")[0] && search.includes(href.split("?")[1] ?? ""))
 		: isActivePath(pathname, href);
 	return (
 		<SidebarItem href={href} active={active} data-nav-label={name}>
-			<div
-				className={cn(
-					"flex h-5 w-5 shrink-0 items-center justify-center rounded-basalt-xs",
-					getAvatarColor(name),
-				)}
-			>
-				<Icon className="h-3 w-3" strokeWidth={2} />
-			</div>
+			<EntityIconBadge icon={icon} colorKey={name} size="sm" />
 			<span className="flex-1 truncate text-left">{name}</span>
 			{unread && <UnreadDot />}
 		</SidebarItem>

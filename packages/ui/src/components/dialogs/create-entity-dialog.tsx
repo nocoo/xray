@@ -5,24 +5,22 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-	Field,
-	Input,
 } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
-import { Textarea } from "@nocoo/basalt/components/textarea";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { createGroup } from "@/api/groups";
 import { createWatchlist } from "@/api/watchlists";
-import { WatchlistIconPicker } from "@/components/watchlist-icon-picker";
+import { EntityDetailsFields } from "@/components/entity-details-fields";
+import { EntityIconBadge } from "@/components/entity-icon-badge";
 import { useUnsavedDraft } from "@/hooks/use-unsaved-draft";
-import { cn, getAvatarColor } from "@/lib/utils";
 import { resolveIcon } from "@/lib/watchlist-icons";
 
 const ENTITY_CONFIG = {
 	watchlist: {
 		title: "New watchlist",
+		editTitle: "Edit watchlist",
 		defaultIcon: "eye",
 		namePlaceholder: "e.g. AI founders",
 		descPlaceholder: "Optional note about this list",
@@ -32,6 +30,7 @@ const ENTITY_CONFIG = {
 	},
 	group: {
 		title: "New group",
+		editTitle: "Edit group",
 		defaultIcon: "users",
 		namePlaceholder: "e.g. Following archive",
 		descPlaceholder: "Optional",
@@ -111,8 +110,6 @@ export function EditEntityDialog({
 		}
 	};
 
-	const PreviewIcon = resolveIcon(icon);
-
 	return (
 		<Dialog
 			open={open}
@@ -124,42 +121,25 @@ export function EditEntityDialog({
 				<form onSubmit={(e) => void submit(e)} className="grid gap-5">
 					<DialogHeader>
 						<div className="mb-1 flex items-center gap-3">
-							<div
-								className={cn(
-									"flex h-10 w-10 items-center justify-center rounded-basalt-md",
-									getAvatarColor(name || kind),
-								)}
-							>
-								<PreviewIcon className="h-5 w-5" strokeWidth={2} />
-							</div>
-							<DialogTitle>{kind === "watchlist" ? "Edit watchlist" : "Edit group"}</DialogTitle>
+							<EntityIconBadge icon={icon} colorKey={name || kind} strokeWidth={2} />
+							<DialogTitle>{cfg.editTitle}</DialogTitle>
 						</div>
 					</DialogHeader>
 
 					<div className="grid gap-4">
-						<Field label="Name" required>
-							<Input
-								autoFocus
-								placeholder={cfg.namePlaceholder}
-								value={name}
-								onChange={(e) => setName(e.target.value)}
-								maxLength={80}
-								disabled={saving}
-							/>
-						</Field>
-						<Field label="Description">
-							<Textarea
-								placeholder={cfg.descPlaceholder}
-								value={description}
-								onChange={(e) => setDescription(e.target.value)}
-								rows={2}
-								maxLength={280}
-								disabled={saving}
-							/>
-						</Field>
-						<Field label="Icon">
-							<WatchlistIconPicker value={icon} onValueChange={setIcon} />
-						</Field>
+						<EntityDetailsFields
+							name={name}
+							onNameChange={setName}
+							description={description}
+							onDescriptionChange={setDescription}
+							icon={icon}
+							onIconChange={setIcon}
+							namePlaceholder={cfg.namePlaceholder}
+							descPlaceholder={cfg.descPlaceholder}
+							disabled={saving}
+							autoFocusName
+							nameRequired
+						/>
 						{error && <Banner role="alert" tone="danger" size="sm" description={error} />}
 					</div>
 
@@ -238,49 +218,37 @@ export function CreateEntityDialog({
 		}
 	};
 
-	const PreviewIcon = resolveIcon(icon);
 	const DefaultIcon = resolveIcon(cfg.defaultIcon);
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog
+			open={open}
+			onOpenChange={(next) => {
+				if (!saving) onOpenChange(next);
+			}}
+		>
 			<DialogContent aria-describedby={undefined}>
 				<form onSubmit={(e) => void submit(e)} className="grid gap-5">
 					<DialogHeader>
 						<div className="mb-1 flex items-center gap-3">
-							<div
-								className={cn(
-									"flex h-10 w-10 items-center justify-center rounded-basalt-md",
-									getAvatarColor(name || kind),
-								)}
-							>
-								<PreviewIcon className="h-5 w-5" strokeWidth={2} />
-							</div>
+							<EntityIconBadge icon={icon} colorKey={name || kind} strokeWidth={2} />
 							<DialogTitle>{cfg.title}</DialogTitle>
 						</div>
 					</DialogHeader>
 
 					<div className="grid gap-4">
-						<Field label="Name">
-							<Input
-								autoFocus
-								placeholder={cfg.namePlaceholder}
-								value={name}
-								onChange={(e) => setName(e.target.value)}
-								maxLength={80}
-							/>
-						</Field>
-						<Field label="Description">
-							<Textarea
-								placeholder={cfg.descPlaceholder}
-								value={description}
-								onChange={(e) => setDescription(e.target.value)}
-								rows={2}
-								maxLength={280}
-							/>
-						</Field>
-						<Field label="Icon">
-							<WatchlistIconPicker value={icon} onValueChange={setIcon} />
-						</Field>
+						<EntityDetailsFields
+							name={name}
+							onNameChange={setName}
+							description={description}
+							onDescriptionChange={setDescription}
+							icon={icon}
+							onIconChange={setIcon}
+							namePlaceholder={cfg.namePlaceholder}
+							descPlaceholder={cfg.descPlaceholder}
+							disabled={saving}
+							autoFocusName
+						/>
 						{error && <Banner role="alert" tone="danger" size="sm" description={error} />}
 					</div>
 
@@ -293,8 +261,8 @@ export function CreateEntityDialog({
 						>
 							Cancel
 						</Button>
-						<Button type="submit" disabled={saving || !name.trim()}>
-							<DefaultIcon className="h-4 w-4" />
+						<Button type="submit" loading={saving} disabled={saving || !name.trim()}>
+							<DefaultIcon className="h-4 w-4" aria-hidden="true" />
 							{saving ? "Creating…" : cfg.submitLabel}
 						</Button>
 					</DialogFooter>

@@ -1,8 +1,6 @@
 import {
 	Button,
 	ConfirmDialog,
-	Field,
-	Input,
 	LayerCard,
 	Switch,
 	Tabs,
@@ -11,16 +9,6 @@ import {
 	TabsTrigger,
 	toast,
 } from "@nocoo/basalt";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@nocoo/basalt/components/alert-dialog";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { InputGroup } from "@nocoo/basalt/components/input-group";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
@@ -32,7 +20,6 @@ import {
 	SheetTitle,
 } from "@nocoo/basalt/components/sheet";
 import { Skeleton } from "@nocoo/basalt/components/skeleton";
-import { Textarea } from "@nocoo/basalt/components/textarea";
 import {
 	Eye,
 	Languages,
@@ -61,12 +48,12 @@ import { MemberCard } from "@/components/cards/member-card";
 import { TweetCard } from "@/components/cards/tweet-card";
 import { useCreateDialogs } from "@/components/dialogs/create-dialogs-context";
 import { MemberDialog } from "@/components/dialogs/member-dialog";
+import { EntityDetailsFields } from "@/components/entity-details-fields";
 import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { CardsSkeleton, RowsSkeleton } from "@/components/loading-skeletons";
 import { SectionLabel } from "@/components/section-label";
 import { SourceFilter } from "@/components/source-filter";
 import { TimeRangeFilter } from "@/components/time-range-filter";
-import { WatchlistIconPicker } from "@/components/watchlist-icon-picker";
 import { useAuthUserOptional } from "@/hooks/me-context";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { translationDbScope } from "@/lib/environment";
@@ -436,28 +423,18 @@ export function WatchlistDetailPage() {
 								<Banner role="alert" tone="danger" size="sm" description={s.settingsError} />
 							)}
 							<form className="space-y-4" onSubmit={(event) => void saveWlDetails(event)}>
-								<Field label="Name" required>
-									<Input
-										value={wlName}
-										onChange={(event) => setWlName(event.target.value)}
-										maxLength={80}
-										disabled={!s.wl || s.settingsSaving}
-										placeholder="Watchlist name"
-									/>
-								</Field>
-								<Field label="Description">
-									<Textarea
-										value={wlDescription}
-										onChange={(event) => setWlDescription(event.target.value)}
-										rows={2}
-										maxLength={280}
-										disabled={!s.wl || s.settingsSaving}
-										placeholder="Optional note about this list"
-									/>
-								</Field>
-								<Field label="Icon">
-									<WatchlistIconPicker value={wlIcon} onValueChange={setWlIcon} />
-								</Field>
+								<EntityDetailsFields
+									name={wlName}
+									onNameChange={setWlName}
+									description={wlDescription}
+									onDescriptionChange={setWlDescription}
+									icon={wlIcon}
+									onIconChange={setWlIcon}
+									namePlaceholder="Watchlist name"
+									descPlaceholder="Optional note about this list"
+									disabled={!s.wl || s.settingsSaving}
+									nameRequired
+								/>
 								<Button
 									type="submit"
 									size="sm"
@@ -861,42 +838,27 @@ export function WatchlistDetailPage() {
 			</div>
 			{panelSheet}
 			<MediaLightbox media={lightboxMedia} onClose={() => setLightboxMedia(null)} />
-			<AlertDialog
+			<ConfirmDialog
 				open={deleteTarget != null}
 				onOpenChange={(open) => {
 					if (!open && !deletingItem) setDeleteTarget(null);
 				}}
-			>
-				<AlertDialogContent
-					onEscapeKeyDown={(event) => {
-						if (deletingItem) event.preventDefault();
-					}}
-				>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Remove post?</AlertDialogTitle>
-						<AlertDialogDescription>
-							This permanently removes the post from this watchlist.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					{deleteTarget && (
-						<p className="line-clamp-3 break-words text-sm text-basalt-muted-foreground">
-							{deleteTarget.title || deleteTarget.text}
-						</p>
-					)}
-					<AlertDialogFooter>
-						<AlertDialogCancel disabled={deletingItem}>Cancel</AlertDialogCancel>
-						<AlertDialogAction
-							disabled={deletingItem}
-							onClick={(event) => {
-								event.preventDefault();
-								void confirmRemoveItem();
-							}}
-						>
-							{deletingItem ? "Removing…" : "Remove"}
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
+				title="Remove post?"
+				description={
+					<>
+						<span>This permanently removes the post from this watchlist.</span>
+						{deleteTarget && (
+							<span className="mt-2 line-clamp-3 block break-words text-sm text-basalt-muted-foreground">
+								{deleteTarget.title || deleteTarget.text}
+							</span>
+						)}
+					</>
+				}
+				confirmLabel="Remove"
+				variant="destructive"
+				loading={deletingItem}
+				onConfirm={() => void confirmRemoveItem()}
+			/>
 			<ConfirmDialog
 				open={confirmDeleteWl}
 				onOpenChange={(open) => {

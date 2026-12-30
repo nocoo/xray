@@ -1,4 +1,4 @@
-import { Button, ConfirmDialog, LayerCard, toast } from "@nocoo/basalt";
+import { Button, ConfirmDialog, LayerCard, toast, useConfirm } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
@@ -19,12 +19,12 @@ import * as groupsApi from "@/api/groups";
 import * as watchlistsApi from "@/api/watchlists";
 import { useCreateDialogs } from "@/components/dialogs/create-dialogs-context";
 import { EditEntityDialog } from "@/components/dialogs/create-entity-dialog";
+import { EntityIconBadge } from "@/components/entity-icon-badge";
 import { InlineAction } from "@/components/inline-action";
 import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { CardsSkeleton, RowsSkeleton } from "@/components/loading-skeletons";
 import { SectionLabel } from "@/components/section-label";
-import { cn, getAvatarColor } from "@/lib/utils";
-import { resolveIcon } from "@/lib/watchlist-icons";
+import { cn } from "@/lib/utils";
 import { createGroupsVm } from "@/viewmodels/groups-vm";
 import { useVm } from "@/viewmodels/use-vm";
 
@@ -48,8 +48,7 @@ export function GroupsPage() {
 	);
 	const s = useVm(vm);
 	const [editTarget, setEditTarget] = useState<Group | null>(null);
-	const [deleteTarget, setDeleteTarget] = useState<Group | null>(null);
-	const [deleteBusy, setDeleteBusy] = useState(false);
+	const { confirm: confirmDelete, dialogProps: deleteDialogProps } = useConfirm();
 
 	useEffect(() => {
 		const raw = searchParams.get("id");
@@ -79,22 +78,23 @@ export function GroupsPage() {
 		if (s.selectedId != null) void vm.loadMembers(s.selectedId);
 	}, [s.selectedId, vm]);
 
-	const onDelete = async () => {
-		if (!deleteTarget) return;
-		setDeleteBusy(true);
-		try {
-			const ok = await vm.deleteGroup(deleteTarget);
-			if (ok) {
-				if (s.selectedId === deleteTarget.id) selectGroup(null);
-				notifyListsChanged();
-				toast.success("Group deleted");
-			} else {
-				toast.danger("Failed to delete group");
-			}
-			setDeleteTarget(null);
-		} finally {
-			setDeleteBusy(false);
-		}
+	const requestDelete = (group: Group) => {
+		void confirmDelete({
+			title: "Delete group",
+			description: `Delete group “${group.name}”?`,
+			confirmLabel: "Delete",
+			variant: "destructive",
+			onConfirm: async () => {
+				const ok = await vm.deleteGroup(group);
+				if (ok) {
+					if (vm.getState().selectedId === group.id) selectGroup(null);
+					notifyListsChanged();
+					toast.success("Group deleted");
+				} else {
+					toast.danger("Failed to delete group");
+				}
+			},
+		});
 	};
 
 	const onImport = async () => {
@@ -164,7 +164,6 @@ export function GroupsPage() {
 			)}
 			<ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 				{s.groups.map((g) => {
-					const GroupIcon = resolveIcon(g.icon);
 					const selected = s.selectedId === g.id;
 					return (
 						<li key={g.id}>
@@ -181,14 +180,7 @@ export function GroupsPage() {
 									aria-pressed={selected}
 									className="basalt-focus-inset h-auto w-full justify-start gap-3 p-basalt-card pr-20 text-left active:scale-100"
 								>
-									<div
-										className={cn(
-											"flex h-10 w-10 shrink-0 items-center justify-center rounded-basalt-md",
-											getAvatarColor(g.name),
-										)}
-									>
-										<GroupIcon className="h-5 w-5" strokeWidth={1.5} />
-									</div>
+									<EntityIconBadge icon={g.icon} colorKey={g.name} />
 									<div className="min-w-0 flex-1">
 										<div className="flex items-center gap-2">
 											<span
@@ -229,7 +221,7 @@ export function GroupsPage() {
 										destructive
 										aria-label={`Delete ${g.name}`}
 										title="Delete group"
-										onClick={() => setDeleteTarget(g)}
+										onClick={() => requestDelete(g)}
 									>
 										<Trash2 aria-hidden="true" />
 									</InlineAction>
@@ -240,18 +232,7 @@ export function GroupsPage() {
 				})}
 			</ul>
 
-			<ConfirmDialog
-				open={deleteTarget != null}
-				onOpenChange={(open) => {
-					if (!open && !deleteBusy) setDeleteTarget(null);
-				}}
-				title="Delete group"
-				description={deleteTarget ? `Delete group “${deleteTarget.name}”?` : "Delete this group?"}
-				confirmLabel="Delete"
-				variant="destructive"
-				loading={deleteBusy}
-				onConfirm={() => void onDelete()}
-			/>
+			<ConfirmDialog {...deleteDialogProps} />
 
 			<EditEntityDialog
 				kind="group"
