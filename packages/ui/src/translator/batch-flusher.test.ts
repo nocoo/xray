@@ -1,0 +1,614 @@
+import { afterEach, describe, expect, test, vi } from "bun:test";
+
+import {
+	type ItemTranslationWriteInput,
+	type NormalizedTranslationWriteItem,
+	TRANSLATIONS_BODY_MAX_BYTES,
+} from "@xray/shared";
+
+import {
+	acquireSharedFlusher,
+	createTranslationFlusher,
+	flusherScopeKey,
+	getPageKeepaliveInFlightBytes,
+	getSharedFlusherRegistrySizeForTest,
+	resetPageKeepaliveBudgetForTest,
+	resetSharedFlusherRegistryForTest,
+} from "./batch-flusher";
+import { createPendingStore } from "./pending-store";
+import type { FlusherEvent, StorageLike } from "./types";
+
+function makeMemoryStorage(): StorageLike & { map: Map<string, string> } {
+	const map = new Map<string, string>();
+	return {
+		map,
+		get length() {
+			return map.size;
+		},
+		key(index: number) {
+			return [...map.keys()][index] ?? null;
+		},
+		getItem(k: string) {
+			return map.get(k) ?? null;
+		},
+		setItem(k: string, v: string) {
+			map.set(k, v);
+		},
+		removeItem(k: string) {
+			map.delete(k);
+		},
+	};
+}
+
+function deferred<T>() {
+	let resolve!: (v: T) => void;
+	let reject!: (e: unknown) => void;
+	const promise = new Promise<T>((res, rej) => {
+		resolve = res;
+		reject = rej;
+	});
+	return { promise, resolve, reject };
+}
+
+function rec(
+	id: number,
+	mutationId: string,
+	overrides: Partial<NormalizedTranslationWriteItem> = {},
+): NormalizedTranslationWriteItem {
+	return {
+		id,
+		mutationId,
+		mode: "initial",
+		contentVersion: 1,
+		baseTranslationVersion: 0,
+		translatedText: `译文-${id}-${mutationId}`,
+		quotedTranslatedText: null,
+		summaryText: null,
+		...overrides,
+	};
+}
+
+class HttpError extends Error {
+	constructor(
+		readonly status: number,
+		message: string,
+	) {
+		super(message);
+	}
+}
+
+afterEach(() => {
+	resetPageKeepaliveBudgetForTest();
+	resetSharedFlusherRegistryForTest();
+});
+
+describe("translator/batch-flusher", () => {
+	test("drains 25 items in strictly serial 10 + 10 + 5 batches (maxInFlight === 1)", async () => {
+		const batchSizes: number[] = [];
+		let inFlight = 0;
+		let maxInFlight = 0;
+
+		const flusher = createTranslationFlusher({
+			debounceMs: 20,
+			putBatch: async (items) => {
+				inFlight++;
+				maxInFlight = Math.max(maxInFlight, inFlight);
+				batchSizes.push(items.length);
+				await Promise.resolve();
+				inFlight--;
+				return {
+					updated: items.map((it) => ({
+						id: it.id,
+						translationVersion: it.baseTranslationVersion + 1,
+					})),
+					rejectedIds: [],
+				};
+			},
+		});
+
+		for (let i = 1; i <= 25; i++) {
+			flusher.enqueue(rec(i, `m-${i}`));
+		}
+		const res = await flusher.flush();
+		expect(maxInFlight).toBe(1);
+		expect(batchSizes).toEqual([10, 10, 5]);
+		expect(res.confirmedIds).toHaveLength(25);
+		expect(res.pendingIds).toEqual([]);
+	});
+
+	test("splits CJK/emoji batches by UTF-8 byte budget and rejects >512 KiB single item", async () => {
+		const calls: ItemTranslationWriteInput[][] = [];
+		const events: FlusherEvent[] = [];
+		const flusher = createTranslationFlusher({
+			normalMaxBytes: 1_000,
+			debounceMs: 10,
+			putBatch: async (items) => {
+				calls.push(items);
+				return {
+					updated: items.map((it) => ({ id: it.id, translationVersion: 1 })),
+					rejectedIds: [],
+				};
+			},
+		});
+		flusher.subscribe((e) => events.push(e));
+
+		// Each CJK char is 3 UTF-8 bytes -> ~600 bytes per item, so 2 items exceed 1000-byte normalMaxBytes
+		flusher.enqueue(rec(1, "m1", { translatedText: "汉🚀".repeat(80) }));
+		flusher.enqueue(rec(2, "m2", { translatedText: "字🎯".repeat(80) }));
+		// Single item exceeding 512 KiB server cap fails permanently without calling network
+		flusher.enqueue(
+			rec(3, "m3", {
+				translatedText: "中".repeat(Math.ceil((TRANSLATIONS_BODY_MAX_BYTES + 200) / 3)),
+			}),
+		);
+
+		const res = await flusher.flush();
+		expect(calls.map((c) => c.map((x) => x.id))).toEqual([[1], [2]]);
+		expect(res.confirmedIds).toEqual([1, 2]);
+		expect(res.failedIds).toEqual([3]);
+		expect(events.some((e) => e.type === "error" && e.status === 413 && e.permanent)).toBe(true);
+	});
+
+	test("triple consecutive re-translate inherits parentMutationId and deletes superseded persisted key", async () => {
+		const storage = makeMemoryStorage();
+		const sent: ItemTranslationWriteInput[] = [];
+		const firstCall = deferred<{
+			updated: Array<{ id: number; translationVersion: number }>;
+			rejectedIds: number[];
+		}>();
+
+		const flusher = createTranslationFlusher({
+			storage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 1,
+			debounceMs: 10,
+			putBatch: async (items) => {
+				sent.push(...items);
+				if (items[0]?.mutationId === "mut-a") return firstCall.promise;
+				return {
+					updated: items.map((it) => ({
+						id: it.id,
+						translationVersion: it.baseTranslationVersion + 1,
+					})),
+					rejectedIds: [],
+				};
+			},
+		});
+
+		flusher.enqueue(rec(7, "mut-a", { mode: "force", baseTranslationVersion: 3 }));
+		const flushA = flusher.flush();
+		await Promise.resolve();
+		expect(sent.map((x) => x.mutationId)).toEqual(["mut-a"]);
+
+		// While A is inFlight: B enters queued (parent=A), gets persisted, then C replaces B inheriting parent=A!
+		flusher.enqueue(rec(7, "mut-b", { mode: "force", baseTranslationVersion: 3 }));
+		flusher.flushKeepalive(); // persists A and B, does NOT compete with in-flight A
+		expect([...storage.map.keys()].some((k) => k.endsWith("mut-b"))).toBe(true);
+
+		flusher.enqueue(rec(7, "mut-c", { mode: "force", baseTranslationVersion: 3 }));
+		expect([...storage.map.keys()].some((k) => k.endsWith("mut-b"))).toBe(false);
+		expect([...storage.map.keys()].some((k) => k.endsWith("mut-c"))).toBe(true);
+
+		// A confirms v4 -> C must inherit v4 (not stuck on removed B!) and commit v5
+		firstCall.resolve({ updated: [{ id: 7, translationVersion: 4 }], rejectedIds: [] });
+		await flushA;
+		const res = await flusher.flush();
+
+		expect(sent.map((x) => [x.mutationId, x.baseTranslationVersion])).toEqual([
+			["mut-a", 3],
+			["mut-c", 4],
+		]);
+		expect(res.pendingIds).toEqual([]);
+		expect(storage.map.size).toBe(0);
+	});
+
+	test("quote_only merges into unsent initial/force in queued, or chains behind in-flight body", async () => {
+		const sent: ItemTranslationWriteInput[] = [];
+		const firstCall = deferred<{
+			updated: Array<{ id: number; translationVersion: number }>;
+			rejectedIds: number[];
+		}>();
+		let idSeq = 0;
+
+		const flusher = createTranslationFlusher({
+			debounceMs: 500,
+			createMutationId: () => `merged-${++idSeq}`,
+			putBatch: async (items) => {
+				sent.push(...items);
+				if (items[0]?.id === 2 && items[0]?.mode === "initial") return firstCall.promise;
+				return {
+					updated: items.map((it) => ({
+						id: it.id,
+						translationVersion: it.baseTranslationVersion + 1,
+					})),
+					rejectedIds: [],
+				};
+			},
+		});
+
+		// Case 1: unsent initial in queued -> quote_only merges into initial (no separate quote_only sent!)
+		flusher.enqueue(rec(1, "init-1", { mode: "initial", translatedText: "正文1" }));
+		flusher.enqueue(
+			rec(1, "quote-1", {
+				mode: "quote_only",
+				translatedText: null,
+				quotedTranslatedText: "引文1",
+			}),
+		);
+		await flusher.flush();
+		expect(sent).toHaveLength(1);
+		expect(sent[0]).toMatchObject({
+			id: 1,
+			mutationId: "merged-1",
+			mode: "initial",
+			translatedText: "正文1",
+			quotedTranslatedText: "引文1",
+		});
+
+		// Case 2: initial is already inFlight -> quote_only chains with parentMutationId and advances base 0 -> 1
+		sent.length = 0;
+		flusher.enqueue(rec(2, "init-2", { mode: "initial", translatedText: "正文2" }));
+		const p = flusher.flush();
+		await Promise.resolve();
+		flusher.enqueue(
+			rec(2, "quote-2", {
+				mode: "quote_only",
+				translatedText: null,
+				quotedTranslatedText: "引文2",
+				baseTranslationVersion: 0,
+			}),
+		);
+		firstCall.resolve({ updated: [{ id: 2, translationVersion: 1 }], rejectedIds: [] });
+		await p;
+		await flusher.flush();
+		expect(sent.map((x) => [x.mode, x.baseTranslationVersion, x.quotedTranslatedText])).toEqual([
+			["initial", 0, null],
+			["quote_only", 1, "引文2"],
+		]);
+	});
+
+	test("parent A lost response retries independently while child B waits, then advances B on idempotent ACK", async () => {
+		const calls: Array<{ id: number; mutationId: string; base: number }> = [];
+		let aAttempts = 0;
+		const firstCall = deferred<never>();
+
+		const flusher = createTranslationFlusher({
+			debounceMs: 5,
+			backoffMs: [10, 20],
+			putBatch: async (items) => {
+				for (const it of items) {
+					calls.push({ id: it.id, mutationId: it.mutationId, base: it.baseTranslationVersion });
+				}
+				const first = items[0];
+				if (first?.mutationId === "m-a") {
+					aAttempts++;
+					if (aAttempts === 1) return firstCall.promise;
+					// Retry hits idempotent D1 match and returns committed v4
+					return { updated: [{ id: 9, translationVersion: 4 }], rejectedIds: [] };
+				}
+				return {
+					updated: items.map((it) => ({
+						id: it.id,
+						translationVersion: it.baseTranslationVersion + 1,
+					})),
+					rejectedIds: [],
+				};
+			},
+		});
+
+		flusher.enqueue(rec(9, "m-a", { mode: "force", baseTranslationVersion: 3 }));
+		const p = flusher.flush({ waitForBackoff: true });
+		await Promise.resolve();
+		// B queues while A is in flight
+		flusher.enqueue(rec(9, "m-b", { mode: "force", baseTranslationVersion: 3 }));
+		// Simulate network drop after D1 committed A
+		firstCall.reject(new HttpError(0, "Network lost"));
+
+		const res = await p;
+		expect(res.confirmedIds).toEqual([9]);
+		expect(calls).toEqual([
+			{ id: 9, mutationId: "m-a", base: 3 },
+			{ id: 9, mutationId: "m-a", base: 3 },
+			{ id: 9, mutationId: "m-b", base: 4 },
+		]);
+	});
+
+	test("crash-safe reload recovery: (1) A lost response + B pending reload, (2) reload right after A ACK before B sends", async () => {
+		const storage = makeMemoryStorage();
+
+		// Scenario 1: A inFlight, B queued(parent=A), page unloads via flushKeepalive -> reload restores A -> B
+		const f1 = createTranslationFlusher({
+			storage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 3,
+			debounceMs: 500,
+			putBatch: () => new Promise(() => {}), // hangs simulating unload mid-PUT
+		});
+		f1.enqueue(rec(11, "m-a", { mode: "force", baseTranslationVersion: 3 }));
+		void f1.flush();
+		await Promise.resolve();
+		f1.enqueue(rec(11, "m-b", { mode: "force", baseTranslationVersion: 3 }));
+		// Persists BOTH A and B with B.parentMutationId = m-a; does not spawn competing keepalive while normal PUT in flight
+		expect(f1.flushKeepalive()).toBe(0);
+
+		const replayCalls: Array<[string, number]> = [];
+		const f2 = createTranslationFlusher({
+			storage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 3,
+			debounceMs: 5,
+			putBatch: async (items) => {
+				for (const it of items) replayCalls.push([it.mutationId, it.baseTranslationVersion]);
+				return {
+					updated: items.map((it) => ({
+						id: it.id,
+						translationVersion: it.baseTranslationVersion + 1,
+					})),
+					rejectedIds: [],
+				};
+			},
+		});
+		expect(f2.recoverPendingOnce()).toBe(2);
+		expect(f2.recoverPendingOnce()).toBe(0); // idempotent!
+		await f2.flush();
+		expect(replayCalls).toEqual([
+			["m-a", 3],
+			["m-b", 4],
+		]);
+		expect(storage.map.size).toBe(0);
+
+		// Scenario 2: A confirms v4 (updates persisted B to base=4, parent=null BEFORE deleting A), then reload before B sends!
+		const dA = deferred<{
+			updated: Array<{ id: number; translationVersion: number }>;
+			rejectedIds: number[];
+		}>();
+		const dB = deferred<{
+			updated: Array<{ id: number; translationVersion: number }>;
+			rejectedIds: number[];
+		}>();
+		const f3 = createTranslationFlusher({
+			storage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 4,
+			debounceMs: 500,
+			putBatch: async (items) => {
+				if (items[0]?.mutationId === "m-p") return dA.promise;
+				return dB.promise;
+			},
+		});
+		f3.enqueue(rec(12, "m-p", { mode: "force", baseTranslationVersion: 3 }));
+		void f3.flush();
+		await Promise.resolve();
+		f3.enqueue(rec(12, "m-c", { mode: "force", baseTranslationVersion: 3 }));
+		f3.flushKeepalive(); // persists both m-p and m-c
+
+		// A confirms v4; B starts sending (hangs on dB simulating reload before B completes)
+		dA.resolve({ updated: [{ id: 12, translationVersion: 4 }], rejectedIds: [] });
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const persistedAfterAck = createPendingStore({
+			storage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 4,
+		}).loadAll();
+		expect(persistedAfterAck).toHaveLength(1);
+		expect(persistedAfterAck[0]).toMatchObject({
+			mutationId: "m-c",
+			parentMutationId: null,
+			record: { id: 12, baseTranslationVersion: 4 },
+		});
+
+		// Reload restores B directly at base=4 and commits v5!
+		const postReloadCalls: Array<[string, number]> = [];
+		const f4 = createTranslationFlusher({
+			storage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 4,
+			putBatch: async (items) => {
+				for (const it of items) postReloadCalls.push([it.mutationId, it.baseTranslationVersion]);
+				return { updated: [{ id: 12, translationVersion: 5 }], rejectedIds: [] };
+			},
+		});
+		expect(f4.recoverPendingOnce()).toBe(1);
+		await f4.flush();
+		expect(postReloadCalls).toEqual([["m-c", 4]]);
+	});
+
+	test("parent ACK during child LLM generation (lease B -> ACK A -> enqueue B) advances B strictly by dependsOnMutationId", async () => {
+		const sent: Array<[string, string, number]> = [];
+		const flusher = createTranslationFlusher({
+			debounceMs: 5,
+			putBatch: async (items) => {
+				for (const it of items) sent.push([it.mutationId, it.mode, it.baseTranslationVersion]);
+				return {
+					updated: items.map((it) => ({
+						id: it.id,
+						translationVersion: it.baseTranslationVersion + 1,
+					})),
+					rejectedIds: [],
+				};
+			},
+		});
+
+		flusher.enqueue(rec(20, "m-a", { mode: "initial", baseTranslationVersion: 0 }));
+		const depA = flusher.getLatestMutationId(20);
+		expect(depA).toBe("m-a");
+
+		// A confirms v1 while B is still in LLM (flusher lanes become empty)
+		await flusher.flush();
+		expect(flusher.getLatestMutationId(20)).toBeNull();
+
+		// B (quote_only) finishes LLM with base=0 + dependsOnMutationId="m-a" -> advances to base=1!
+		flusher.enqueue(
+			rec(20, "m-q", {
+				mode: "quote_only",
+				translatedText: null,
+				quotedTranslatedText: "引文",
+				baseTranslationVersion: 0,
+			}),
+			{ dependsOnMutationId: depA },
+		);
+		await flusher.flush();
+
+		// Independent stale record WITHOUT matching dependsOnMutationId keeps its original base=0 (no blind Math.max!)
+		flusher.enqueue(rec(20, "m-stale", { mode: "force", baseTranslationVersion: 0 }));
+		await flusher.flush();
+
+		expect(sent).toEqual([
+			["m-a", "initial", 0],
+			["m-q", "quote_only", 1],
+			["m-stale", "force", 0],
+		]);
+	});
+
+	test("shared keepalive budget across two flushers and deduplicated hidden -> pagehide -> dispose", async () => {
+		const storage = makeMemoryStorage();
+		const ka1 = deferred<{
+			updated: Array<{ id: number; translationVersion: number }>;
+			rejectedIds: number[];
+		}>();
+		const ka2Calls: ItemTranslationWriteInput[][] = [];
+
+		const flusher1 = createTranslationFlusher({
+			storage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 1,
+			debounceMs: 60_000,
+			keepaliveBudgetBytes: 500,
+			putBatch: async () => ka1.promise,
+		});
+		const flusher2 = createTranslationFlusher({
+			storage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 2,
+			debounceMs: 60_000,
+			keepaliveBudgetBytes: 500,
+			putBatch: async (items) => {
+				ka2Calls.push(items);
+				return {
+					updated: items.map((i) => ({ id: i.id, translationVersion: 1 })),
+					rejectedIds: [],
+				};
+			},
+		});
+
+		flusher1.enqueue(rec(1, "k1", { translatedText: "a".repeat(220) }));
+		flusher2.enqueue(rec(2, "k2", { translatedText: "b".repeat(220) }));
+
+		// First keepalive consumes ~340B of 500B shared page budget; duplicate unload events send 0
+		expect(flusher1.flushKeepalive()).toBe(1);
+		expect(flusher1.flushKeepalive()).toBe(0);
+		expect(getPageKeepaliveInFlightBytes()).toBeGreaterThan(250);
+
+		// Second watchlist cannot exceed shared 500B page budget, so its record stays safely persisted in pending-store!
+		expect(flusher2.flushKeepalive()).toBe(0);
+		expect(ka2Calls).toHaveLength(0);
+		expect([...storage.map.keys()].some((k) => k.endsWith("k2"))).toBe(true);
+
+		ka1.resolve({ updated: [{ id: 1, translationVersion: 1 }], rejectedIds: [] });
+		await vi.waitFor(() => expect(getPageKeepaliveInFlightBytes()).toBe(0));
+		expect(flusher2.flushKeepalive()).toBe(1);
+		await vi.waitFor(() => expect(ka2Calls).toHaveLength(1));
+	});
+
+	test("HTTP classification (400 unlinks full child, 401/conflict fails child), retry exhaustion, backoff & shared registry GC", async () => {
+		const events: FlusherEvent[] = [];
+		const calls: string[] = [];
+		let nowMs = 1_000;
+
+		const flusher = createTranslationFlusher({
+			debounceMs: 5,
+			maxWaitMs: 20,
+			maxRetries: 1,
+			backoffMs: [100],
+			now: () => nowMs,
+			putBatch: async (items) => {
+				for (const i of items) calls.push(i.mutationId);
+				const first = items[0];
+				if (first?.mutationId === "bad-400") throw new HttpError(400, "bad payload");
+				if (first?.mutationId === "bad-401") throw new HttpError(401, "unauth");
+				if (first?.mutationId === "conflict-1") return { updated: [], rejectedIds: [first.id] };
+				if (first?.mutationId === "retry-500") throw new HttpError(500, "server error");
+				return {
+					updated: items.map((i) => ({
+						id: i.id,
+						translationVersion: i.baseTranslationVersion + 1,
+					})),
+					rejectedIds: [],
+				};
+			},
+		});
+		flusher.subscribe((e) => events.push(e));
+
+		// 400 on parent unlinks full replacement child so child succeeds!
+		const d400 = deferred<never>();
+		const f400 = createTranslationFlusher({
+			debounceMs: 5,
+			putBatch: async (items) => {
+				if (items[0]?.mutationId === "bad-400") return d400.promise;
+				return {
+					updated: items.map((i) => ({
+						id: i.id,
+						translationVersion: i.baseTranslationVersion + 1,
+					})),
+					rejectedIds: [],
+				};
+			},
+		});
+		f400.enqueue(rec(1, "bad-400", { mode: "force", baseTranslationVersion: 2 }));
+		const p400 = f400.flush();
+		await Promise.resolve();
+		f400.enqueue(rec(1, "good-child", { mode: "force", baseTranslationVersion: 2 }));
+		d400.reject(new HttpError(400, "bad"));
+		const r400 = await p400;
+		expect(r400.failedIds).toEqual([1]);
+		expect(r400.confirmedIds).toEqual([1]);
+
+		// 401 & conflict fail permanently (separate batches so 401 doesn't mask conflict)
+		flusher.enqueue(rec(2, "bad-401"));
+		const r401 = await flusher.flush();
+		expect(r401.failedIds).toContain(2);
+
+		flusher.enqueue(rec(3, "conflict-1"));
+		const rConflict = await flusher.flush();
+		expect(rConflict.rejectedIds).toContain(3);
+
+		// 500 enters backoff (waitForBackoff: false reports pendingIds instead of bypassing backoff!)
+		flusher.enqueue(rec(4, "retry-500"));
+		const rBackoff = await flusher.flush({ waitForBackoff: false });
+		expect(rBackoff.pendingIds).toEqual([4]);
+		expect(calls.filter((m) => m === "retry-500")).toHaveLength(1);
+
+		// Advance clock past backoff -> second attempt exhausts maxRetries=1 and pauses
+		nowMs += 200;
+		const rExhausted = await flusher.flush({ waitForBackoff: true });
+		expect(rExhausted.failedIds).toContain(4);
+		expect(events.some((e) => e.type === "error" && e.status === 500 && e.permanent)).toBe(true);
+
+		// Shared pub/sub registry reuses scope across remounts and evicts cleanly when idle
+		const key = flusherScopeKey("hosted", "u1", 99);
+		const a = acquireSharedFlusher(key, () =>
+			createTranslationFlusher({
+				putBatch: async () => ({ updated: [], rejectedIds: [] }),
+			}),
+		);
+		const b = acquireSharedFlusher(key, () => {
+			throw new Error("should reuse existing flusher");
+		});
+		expect(a.flusher).toBe(b.flusher);
+		expect(getSharedFlusherRegistrySizeForTest()).toBe(1);
+		a.release();
+		expect(getSharedFlusherRegistrySizeForTest()).toBe(1);
+		b.release();
+		expect(getSharedFlusherRegistrySizeForTest()).toBe(0);
+	});
+});

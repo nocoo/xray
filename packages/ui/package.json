@@ -11,8 +11,10 @@
 		"test": "bun test src"
 	},
 	"dependencies": {
+		"@ai-sdk/openai-compatible": "3.0.112",
 		"@nocoo/basalt": "^3.10.0",
 		"@xray/shared": "workspace:*",
+		"ai": "7.1.23",
 		"clsx": "^2.1.1",
 		"react": "19.3.1",
 		"react-dom": "19.3.1",
@@ -21,7 +23,8 @@
 		"recharts": "3.11.3",
 		"remark-cjk-friendly": "2.3.5",
 		"remark-gfm": "4.0.1",
-		"tailwind-merge": "3.7.3"
+		"tailwind-merge": "3.7.3",
+		"zod": "4.6.6"
 	},
 	"devDependencies": {
 		"@tailwindcss/vite": "4.3.5",

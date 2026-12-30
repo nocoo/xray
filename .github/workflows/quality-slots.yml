@@ -146,6 +146,7 @@ jobs:
             packages/ui/src/lib/**/*.ts
             packages/ui/src/api/**/*.ts
             packages/ui/src/hooks/**/*.ts
+            packages/ui/src/translator/**/*.ts
             packages/worker/src/lib/**/*.ts
             packages/worker/src/middleware/**/*.ts
             packages/worker/src/repos/**/*.ts
@@ -162,6 +163,8 @@ jobs:
             packages/ui/src/hooks/me-context.tsx
             packages/ui/src/hooks/use-mobile.tsx
             packages/ui/src/hooks/use-columns.ts
+            packages/ui/src/translator/index.ts
+            packages/ui/src/translator/types.ts
             packages/worker/src/test/**
       - name: Record tested SHA
         id: record-sha
