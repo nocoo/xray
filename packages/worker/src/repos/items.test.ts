@@ -7,6 +7,7 @@ import {
 	encodeItemCursor,
 	insertItemIgnore,
 	listItems,
+	updateItem,
 } from "./items.js";
 import { createWatchlist } from "./watchlists.js";
 
@@ -104,5 +105,55 @@ describe("items repo", () => {
 		});
 		expect(p2.items.map((i) => i.externalId)).toEqual(["edge"]);
 		expect(p2.next_cursor).toBeNull();
+	});
+
+	test("insertItemIgnore propagates non-conflict FK errors and updateItem binds dynamic indices safely", async () => {
+		const db = createSqliteD1();
+		await seedUsers(db, "u1");
+		const wl = await createWatchlist(db, "u1", { name: "WL" });
+
+		// Targeted ON CONFLICT does NOT swallow FK violations for non-existent watchlistId
+		await expect(
+			insertItemIgnore(db, "u1", {
+				watchlistId: 99999,
+				sourceType: "custom",
+				externalId: "fk-fail",
+				text: "x",
+				createdAtMs: Date.now(),
+				payload: {},
+			}),
+		).rejects.toThrow(/FOREIGN KEY/i);
+
+		await insertItemIgnore(db, "u1", {
+			watchlistId: wl.id,
+			sourceType: "custom",
+			externalId: "u-1",
+			title: "T0",
+			authorUsername: "a0",
+			text: "Body 0",
+			createdAtMs: Date.now(),
+			payload: {},
+		});
+		const item = (await listItems(db, "u1", wl.id)).items[0];
+		expect(item).toBeDefined();
+		if (!item) return;
+
+		// Combined title + authorUsername + text edit with watchlistId scope
+		const updated = await updateItem(
+			db,
+			"u1",
+			item.id,
+			{ title: "T1", authorUsername: "a1", text: "Body 1" },
+			{ watchlistId: wl.id },
+		);
+		expect(updated).toMatchObject({
+			title: "T1",
+			authorUsername: "a1",
+			text: "Body 1",
+			contentVersion: 2,
+		});
+		expect(
+			await updateItem(db, "u1", item.id, { text: "Body 2" }, { watchlistId: 999 }),
+		).toBeNull();
 	});
 });

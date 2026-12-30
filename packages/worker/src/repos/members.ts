@@ -209,19 +209,27 @@ export async function updateMember(
 	return updated ? toMemberDto(updated) : null;
 }
 
+export function setMemberAvatarByHandleStmt(
+	db: D1Database,
+	userId: string,
+	handle: string,
+	avatarUrl: string,
+): D1PreparedStatement {
+	return db
+		.prepare(
+			`UPDATE watchlist_members SET avatar_url = ?
+       WHERE user_id = ? AND source_type = 'x.com' AND handle = ?`,
+		)
+		.bind(avatarUrl, userId, handle);
+}
+
 export async function setMemberAvatarByHandle(
 	db: D1Database,
 	userId: string,
 	handle: string,
 	avatarUrl: string,
 ): Promise<void> {
-	await db
-		.prepare(
-			`UPDATE watchlist_members SET avatar_url = ?
-       WHERE user_id = ? AND source_type = 'x.com' AND handle = ?`,
-		)
-		.bind(avatarUrl, userId, handle)
-		.run();
+	await setMemberAvatarByHandleStmt(db, userId, handle, avatarUrl).run();
 }
 
 export async function deleteMember(

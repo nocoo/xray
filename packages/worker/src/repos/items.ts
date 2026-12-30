@@ -174,50 +174,54 @@ export async function listItems(
 	return { items, next_cursor };
 }
 
+export type InsertItemInput = {
+	watchlistId: number;
+	sourceType: SourceType;
+	externalId: string;
+	memberId?: number | null;
+	authorUsername?: string | null;
+	title?: string | null;
+	text: string;
+	createdAtMs: number;
+	payload: unknown;
+};
+
+export function insertItemIgnoreStmt(
+	db: D1Database,
+	userId: string,
+	input: InsertItemInput,
+	nowMs = Date.now(),
+): D1PreparedStatement {
+	return db
+		.prepare(
+			`INSERT INTO items
+       (user_id, watchlist_id, source_type, external_id, member_id, author_username, title, text,
+        created_at_ms, ingested_at_ms, payload_json, ai_status, ai_status_updated_at_ms)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_requested', 0)
+       ON CONFLICT(watchlist_id, source_type, external_id) DO NOTHING`,
+		)
+		.bind(
+			userId,
+			input.watchlistId,
+			input.sourceType,
+			input.externalId,
+			input.memberId ?? null,
+			input.authorUsername ?? null,
+			input.title ?? null,
+			input.text,
+			input.createdAtMs,
+			nowMs,
+			JSON.stringify(input.payload ?? {}),
+		);
+}
+
 export async function insertItemIgnore(
 	db: D1Database,
 	userId: string,
-	input: {
-		watchlistId: number;
-		sourceType: SourceType;
-		externalId: string;
-		memberId?: number | null;
-		authorUsername?: string | null;
-		title?: string | null;
-		text: string;
-		createdAtMs: number;
-		payload: unknown;
-	},
+	input: InsertItemInput,
 ): Promise<"accepted" | "deduped"> {
-	const now = Date.now();
-	try {
-		const result = await db
-			.prepare(
-				`INSERT INTO items
-         (user_id, watchlist_id, source_type, external_id, member_id, author_username, title, text,
-          created_at_ms, ingested_at_ms, payload_json, ai_status, ai_status_updated_at_ms)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_requested', 0)`,
-			)
-			.bind(
-				userId,
-				input.watchlistId,
-				input.sourceType,
-				input.externalId,
-				input.memberId ?? null,
-				input.authorUsername ?? null,
-				input.title ?? null,
-				input.text,
-				input.createdAtMs,
-				now,
-				JSON.stringify(input.payload ?? {}),
-			)
-			.run();
-		return (result.meta.changes ?? 0) > 0 ? "accepted" : "deduped";
-	} catch (e) {
-		const msg = e instanceof Error ? e.message : String(e);
-		if (/UNIQUE|unique/i.test(msg)) return "deduped";
-		throw e;
-	}
+	const result = await insertItemIgnoreStmt(db, userId, input).run();
+	return (result.meta.changes ?? 0) > 0 ? "accepted" : "deduped";
 }
 
 export async function getItem(
@@ -250,41 +254,31 @@ export async function updateItem(
 ): Promise<ItemDto | null> {
 	const setClauses: string[] = [];
 	const params: unknown[] = [];
+	const bind = (value: unknown) => {
+		params.push(value);
+		return `?${params.length}`;
+	};
 
 	if (input.title !== undefined) {
-		setClauses.push("title = ?");
-		params.push(input.title?.trim() || null);
+		setClauses.push(`title = ${bind(input.title?.trim() || null)}`);
 	}
 	if (input.authorUsername !== undefined) {
-		setClauses.push("author_username = ?");
-		params.push(input.authorUsername?.trim() || null);
+		setClauses.push(`author_username = ${bind(input.authorUsername?.trim() || null)}`);
 	}
 	if (input.text !== undefined) {
-		const nextText = input.text.trim();
-		const now = Date.now();
+		const t = bind(input.text.trim());
+		const now = bind(Date.now());
 		// Compare against the live column value inside SQL so concurrent PATCHes cannot clobber edits.
 		setClauses.push(
-			"content_version = CASE WHEN text <> ? THEN content_version + 1 ELSE content_version END",
-			"translated_text = CASE WHEN text <> ? THEN NULL ELSE translated_text END",
-			"quoted_translated_text = CASE WHEN text <> ? THEN NULL ELSE quoted_translated_text END",
-			"summary_text = CASE WHEN text <> ? THEN NULL ELSE summary_text END",
-			"ai_status = CASE WHEN text <> ? THEN 'not_requested' ELSE ai_status END",
-			"ai_status_updated_at_ms = CASE WHEN text <> ? THEN ? ELSE ai_status_updated_at_ms END",
-			"translation_error = CASE WHEN text <> ? THEN NULL ELSE translation_error END",
-			"last_translation_mutation_id = CASE WHEN text <> ? THEN NULL ELSE last_translation_mutation_id END",
-			"text = ?",
-		);
-		params.push(
-			nextText,
-			nextText,
-			nextText,
-			nextText,
-			nextText,
-			nextText,
-			now,
-			nextText,
-			nextText,
-			nextText,
+			`content_version = CASE WHEN text <> ${t} THEN content_version + 1 ELSE content_version END`,
+			`translated_text = CASE WHEN text <> ${t} THEN NULL ELSE translated_text END`,
+			`quoted_translated_text = CASE WHEN text <> ${t} THEN NULL ELSE quoted_translated_text END`,
+			`summary_text = CASE WHEN text <> ${t} THEN NULL ELSE summary_text END`,
+			`ai_status = CASE WHEN text <> ${t} THEN 'not_requested' ELSE ai_status END`,
+			`ai_status_updated_at_ms = CASE WHEN text <> ${t} THEN ${now} ELSE ai_status_updated_at_ms END`,
+			`translation_error = CASE WHEN text <> ${t} THEN NULL ELSE translation_error END`,
+			`last_translation_mutation_id = CASE WHEN text <> ${t} THEN NULL ELSE last_translation_mutation_id END`,
+			`text = ${t}`,
 		);
 	}
 
@@ -292,20 +286,18 @@ export async function updateItem(
 		return getItem(db, userId, itemId, opts);
 	}
 
+	const idParam = bind(itemId);
+	const userParam = bind(userId);
 	const where =
 		opts?.watchlistId != null
-			? "id = ? AND user_id = ? AND watchlist_id = ?"
-			: "id = ? AND user_id = ?";
-	const whereParams =
-		opts?.watchlistId != null ? [itemId, userId, opts.watchlistId] : [itemId, userId];
+			? `id = ${idParam} AND user_id = ${userParam} AND watchlist_id = ${bind(opts.watchlistId)}`
+			: `id = ${idParam} AND user_id = ${userParam}`;
 
-	const res = await db
-		.prepare(`UPDATE items SET ${setClauses.join(", ")} WHERE ${where}`)
-		.bind(...params, ...whereParams)
-		.run();
-	if ((res.meta.changes ?? 0) === 0) return null;
-
-	return getItem(db, userId, itemId, opts);
+	const row = await db
+		.prepare(`UPDATE items SET ${setClauses.join(", ")} WHERE ${where} RETURNING *`)
+		.bind(...params)
+		.first<ItemRow>();
+	return row ? toItemDto(row) : null;
 }
 
 export async function setItemPreview(

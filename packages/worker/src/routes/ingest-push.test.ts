@@ -233,4 +233,133 @@ describe("ingestPushRoute", () => {
 		const members = await listMembers(h.db, "u1", watchlistId);
 		expect(members[0]?.avatarUrl).toBe(avatarUrl);
 	});
+
+	test("batches 50 items into bounded D1 stages, keeps first duplicate winner, updates avatar on duplicate, and indexes rejects", async () => {
+		const { addMember, listMembers } = await import("../repos/members.js");
+		const { listItems } = await import("../repos/items.js");
+		const { h, token, watchlistId } = await setupPush();
+		const mById = await addMember(h.db, "u1", watchlistId, {
+			sourceType: "x.com",
+			handle: "id_owner",
+			externalAuthorId: "ext-42",
+		});
+		const mByHandle = await addMember(h.db, "u1", watchlistId, {
+			sourceType: "x.com",
+			handle: "bob",
+		});
+
+		let batchCalls = 0;
+		const origBatch = h.db.batch.bind(h.db);
+		(h.db as unknown as { batch: typeof h.db.batch }).batch = (<T>(
+			stmts: D1PreparedStatement[],
+		) => {
+			batchCalls += 1;
+			return origBatch<T>(stmts);
+		}) as typeof h.db.batch;
+
+		const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, ".000Z");
+		const avatar1 = "https://pbs.twimg.com/profile_images/1/a_normal.jpg";
+		const avatar2 = "https://pbs.twimg.com/profile_images/2/a_normal.jpg";
+		const res = await h.call("/api/v1/ingest/push", {
+			method: "POST",
+			headers: h.ingestHdr(token),
+			body: JSON.stringify({
+				watchlist_id: watchlistId,
+				items: [
+					// index 0: first winner for tw-dup, matches mById via external_author_id despite different handle
+					{
+						source_type: "x.com",
+						external_id: "tw-dup",
+						created_at: nowIso,
+						body: {
+							kind: "x.post",
+							tweet: { id: "tw-dup", text: "first wins", author_id: "ext-42" },
+							includes: {
+								users: [
+									{
+										id: "ext-42",
+										name: "Id Owner",
+										username: "bob",
+										profile_image_url: avatar1,
+									},
+								],
+							},
+						},
+					},
+					// index 1: invalid schema -> rejected at index 1
+					{ source_type: "custom", external_id: "bad-1", created_at: "nope", body: {} },
+					// index 2: in-batch duplicate of tw-dup -> deduped, but updates avatar to avatar2!
+					{
+						source_type: "x.com",
+						external_id: "tw-dup",
+						created_at: nowIso,
+						body: {
+							kind: "x.post",
+							tweet: { id: "tw-dup", text: "second loses", author_id: "ext-42" },
+							includes: {
+								users: [
+									{
+										id: "ext-42",
+										name: "Id Owner",
+										username: "bob",
+										profile_image_url: avatar2,
+									},
+								],
+							},
+						},
+					},
+					// index 3: matches mByHandle by handle
+					{
+						source_type: "x.com",
+						external_id: "tw-bob",
+						created_at: nowIso,
+						body: {
+							kind: "x.post",
+							tweet: { id: "tw-bob", text: "bob post", author_id: "other-id" },
+							includes: {
+								users: [{ id: "other-id", name: "Bob", username: "Bob" }],
+							},
+						},
+					},
+				],
+			}),
+		});
+		expect(res.status).toBe(200);
+		expect(res.body).toEqual({
+			ok: true,
+			accepted: 2,
+			deduped: 1,
+			rejected: 1,
+			errors: [{ index: 1, code: "schema_mismatch", message: expect.any(String) }],
+		});
+		// 3 batch calls (preflight + write + log/touch) plus 1 auth query = 4 D1 calls total
+		expect(batchCalls).toBe(3);
+
+		const items = (await listItems(h.db, "u1", watchlistId)).items;
+		const dupItem = items.find((it) => it.externalId === "tw-dup");
+		const bobItem = items.find((it) => it.externalId === "tw-bob");
+		expect(dupItem?.text).toBe("first wins");
+		expect(dupItem?.memberId).toBe(mById.id);
+		expect(bobItem?.memberId).toBe(mByHandle.id);
+
+		const members = await listMembers(h.db, "u1", watchlistId);
+		expect(members.find((m) => m.id === mById.id)?.avatarUrl).toBe(avatar2);
+
+		// 50-item max batch executes within 3 db.batch calls
+		batchCalls = 0;
+		const fifty = Array.from({ length: 50 }, (_, i) => ({
+			source_type: "custom",
+			external_id: `batch-50-${i}`,
+			created_at: nowIso,
+			body: { kind: "custom", text: `item ${i}` },
+		}));
+		const res50 = await h.call("/api/v1/ingest/push", {
+			method: "POST",
+			headers: h.ingestHdr(token),
+			body: JSON.stringify({ watchlist_id: watchlistId, items: fifty }),
+		});
+		expect(res50.status).toBe(200);
+		expect(res50.body).toEqual({ ok: true, accepted: 50, deduped: 0, rejected: 0, errors: [] });
+		expect(batchCalls).toBe(3);
+	});
 });

@@ -7,7 +7,7 @@ export const SETTING_SUMMARY_PROMPT = "ai.summaryPrompt";
 const SETTINGS_SELECT_SQL = `SELECT key, value FROM settings WHERE user_id = ? AND key IN (?, ?, ?)`;
 type SettingKV = { key: string; value: string };
 
-function parseWindowHours(raw: string | null | undefined): number {
+export function parseWindowHours(raw: string | null | undefined): number {
 	const n = raw ? Number(raw) : 24;
 	if (!Number.isFinite(n)) return 24;
 	return Math.min(168, Math.max(1, Math.floor(n)));
