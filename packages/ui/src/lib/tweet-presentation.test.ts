@@ -10,10 +10,13 @@ import {
 	hasRawTweetUrl,
 	isArticleBodyDuplicate,
 	isRedundantPreviewTitle,
+	looksLikeMarkdown,
 	normalizeDetailText,
 	parseTweetLink,
+	prepareArticleMarkdown,
 	referencedPostToTweet,
 	splitTextTokens,
+	stripDuplicateArticleHeading,
 	stripTrailingMediaTco,
 } from "./tweet-presentation";
 
@@ -293,5 +296,52 @@ describe("tweet-presentation", () => {
 		expect(mapped.media).toEqual([
 			{ id: "ref-2137911523716825435", type: "PHOTO", url: "https://pbs.twimg.com/media/p.jpg" },
 		]);
+	});
+
+	test("detects Markdown articles, strips duplicate headings, and expands bare URLs safely", () => {
+		const mdFallback = extractFallbackArticle(
+			"# Calm Fullscreen Reader\n\nA long-form **Markdown** essay about typography and reading ergonomics.",
+			true,
+		);
+		expect(mdFallback).toEqual({
+			title: "Calm Fullscreen Reader",
+			lead: "A long-form **Markdown** essay about typography and reading ergonomics.",
+		});
+
+		expect(
+			stripDuplicateArticleHeading(
+				"# Calm Fullscreen Reader\n\n## Section 1\nBody",
+				"Calm Fullscreen Reader",
+			),
+		).toBe("## Section 1\nBody");
+		expect(
+			stripDuplicateArticleHeading("Calm Fullscreen Reader\n\nBody", "Calm Fullscreen Reader"),
+		).toBe("Body");
+		expect(stripDuplicateArticleHeading("Different line\n\nBody", "Calm Fullscreen Reader")).toBe(
+			"Different line\n\nBody",
+		);
+		expect(stripDuplicateArticleHeading("Body", null)).toBe("Body");
+
+		expect(looksLikeMarkdown("## Heading\n\nParagraph")).toBe(true);
+		expect(looksLikeMarkdown("A **bold** statement")).toBe(true);
+		expect(looksLikeMarkdown("- item one\n- item two")).toBe(true);
+		expect(looksLikeMarkdown("> Quoted thought")).toBe(true);
+		expect(looksLikeMarkdown("See [docs](https://example.com/docs)")).toBe(true);
+		expect(looksLikeMarkdown("```ts\nconst x = 1;\n```")).toBe(true);
+		expect(looksLikeMarkdown("Just a normal tweet with #hashtag and @alice!")).toBe(false);
+		expect(looksLikeMarkdown("")).toBe(false);
+
+		const map = new Map([
+			["https://t.co/a", { href: "https://example.com/a", label: "example.com/a" }],
+		]);
+		expect(
+			prepareArticleMarkdown(
+				"Bare https://t.co/a and https://t.co/a, existing [doc](https://t.co/a), angle <https://t.co/a>, raw https://other.dev/",
+				map,
+			),
+		).toBe(
+			"Bare [example.com/a](https://example.com/a) and [example.com/a](https://example.com/a), existing [doc](https://t.co/a), angle <https://t.co/a>, raw https://other.dev/",
+		);
+		expect(prepareArticleMarkdown("No map")).toBe("No map");
 	});
 });

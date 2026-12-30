@@ -1293,21 +1293,33 @@ https://t.co/2h3bTmKq5k',
 ),
 (
  990307,'xray-demo-user',1,'x.com','demo-x-article-7',1,'demo_builder',NULL,
- 'Inside X-Ray: Building a Calm Fullscreen Reader for Long-Form X Articles
+ '# Inside X-Ray: Building a Calm Fullscreen Reader for Long-Form X Articles
 
-Long-form X Articles have quietly become one of the highest-signal formats on the timeline. Instead of splitting an argument across 24 numbered replies, authors publish structured essays with a headline, a hero cover image, and multi-section prose. Yet most third-party feeds still treat them like 280-character status updates—either truncating them behind a cramped modal or dropping the cover and metadata altogether.
+Long-form **X Articles** have quietly become one of the highest-signal formats on the timeline. Instead of splitting an argument across 24 numbered replies, authors publish structured essays with a headline, a hero cover image, and multi-section Markdown prose.
 
-1. Recognizing X Articles before the user clicks
+> Treat long-form posts like documents, not oversized status cards.
 
-In the masonry feed, an X Article should look unmistakably like an article: a crisp X Article badge, a 16:9 cover image, the headline, a compact lead paragraph, and a clear "See more" entry point. No duplicated title lines, no dangling t.co shortlinks, and no nested scrollbars inside a narrow card.
+## 1. Recognizing X Articles before the user clicks
 
-2. Opening into a real reading surface
+In the masonry feed, an X Article should look unmistakably like an article:
 
-Clicking "See more" or the book icon transitions straight into the unified fullscreen reader shared with Channel reports. Your typography preferences—Charter + Chinese serif or geometric sans-serif, 16px to 22px sizing, and comfortable 65–75 character measure versus full width—carry across both surfaces seamlessly.
+- A crisp **X Article** badge and `16:9` cover image
+- Clean headline and compact lead paragraph without duplicated title lines
+- Zero dangling `t.co` shortlinks or nested scrollbars
 
-3. Keeping context and actions within reach
+## 2. Opening into a real Markdown reading surface
 
-Engagement statistics (views, likes, reposts, replies, quotes, and bookmarks), author verification, publish timestamp, original/translated toggling, re-translation, copy full text, save to zhe.to, and keyboard navigation (j / k for next and previous posts, Esc to return to your exact feed scroll position) stay in a single calm top bar.',
+Clicking **See more** transitions straight into the unified fullscreen reader shared with [Channel reports](https://developers.cloudflare.com/workers/). Typography preferences—*Charter + Chinese serif* or geometric sans-serif, `16px` to `22px` sizing, and comfortable measure versus full width—carry across both surfaces seamlessly.
+
+```ts
+const mode = preview?.kind === "x_article" || looksLikeMarkdown(body) ? "markdown" : "plain";
+```
+
+## 3. Keeping context and actions within reach
+
+1. Full engagement metrics (`views`, `likes`, `reposts`, `replies`, `quotes`, `bookmarks`)
+2. Original / translated toggling, re-translation, copy full text, and save to **zhe.to**
+3. Keyboard navigation (`j` / `k` for next and previous posts, `Esc` to return to feed)',
  unixepoch('2026-09-27T04:00:00.000Z')*1000,unixepoch('2026-09-27T04:00:00.000Z')*1000,
  json_object(
   'source_type','x.com','external_id','demo-x-article-7','created_at','2026-09-27T04:00:00.000Z',
@@ -1317,21 +1329,33 @@ Engagement statistics (views, likes, reposts, replies, quotes, and bookmarks), a
    'kind','x.post',
    'tweet',json_object(
     'id','demo-x-article-7','author_id','u-demo-builder','created_at','2026-09-27T04:00:00.000Z','lang','en',
-    'text','Inside X-Ray: Building a Calm Fullscreen Reader for Long-Form X Articles
+    'text','# Inside X-Ray: Building a Calm Fullscreen Reader for Long-Form X Articles
 
-Long-form X Articles have quietly become one of the highest-signal formats on the timeline. Instead of splitting an argument across 24 numbered replies, authors publish structured essays with a headline, a hero cover image, and multi-section prose. Yet most third-party feeds still treat them like 280-character status updates—either truncating them behind a cramped modal or dropping the cover and metadata altogether.
+Long-form **X Articles** have quietly become one of the highest-signal formats on the timeline. Instead of splitting an argument across 24 numbered replies, authors publish structured essays with a headline, a hero cover image, and multi-section Markdown prose.
 
-1. Recognizing X Articles before the user clicks
+> Treat long-form posts like documents, not oversized status cards.
 
-In the masonry feed, an X Article should look unmistakably like an article: a crisp X Article badge, a 16:9 cover image, the headline, a compact lead paragraph, and a clear "See more" entry point. No duplicated title lines, no dangling t.co shortlinks, and no nested scrollbars inside a narrow card.
+## 1. Recognizing X Articles before the user clicks
 
-2. Opening into a real reading surface
+In the masonry feed, an X Article should look unmistakably like an article:
 
-Clicking "See more" or the book icon transitions straight into the unified fullscreen reader shared with Channel reports. Your typography preferences—Charter + Chinese serif or geometric sans-serif, 16px to 22px sizing, and comfortable 65–75 character measure versus full width—carry across both surfaces seamlessly.
+- A crisp **X Article** badge and `16:9` cover image
+- Clean headline and compact lead paragraph without duplicated title lines
+- Zero dangling `t.co` shortlinks or nested scrollbars
 
-3. Keeping context and actions within reach
+## 2. Opening into a real Markdown reading surface
 
-Engagement statistics (views, likes, reposts, replies, quotes, and bookmarks), author verification, publish timestamp, original/translated toggling, re-translation, copy full text, save to zhe.to, and keyboard navigation (j / k for next and previous posts, Esc to return to your exact feed scroll position) stay in a single calm top bar.',
+Clicking **See more** transitions straight into the unified fullscreen reader shared with [Channel reports](https://developers.cloudflare.com/workers/). Typography preferences—*Charter + Chinese serif* or geometric sans-serif, `16px` to `22px` sizing, and comfortable measure versus full width—carry across both surfaces seamlessly.
+
+```ts
+const mode = preview?.kind === "x_article" || looksLikeMarkdown(body) ? "markdown" : "plain";
+```
+
+## 3. Keeping context and actions within reach
+
+1. Full engagement metrics (`views`, `likes`, `reposts`, `replies`, `quotes`, `bookmarks`)
+2. Original / translated toggling, re-translation, copy full text, and save to **zhe.to**
+3. Keyboard navigation (`j` / `k` for next and previous posts, `Esc` to return to feed)',
     'public_metrics',json_object('like_count',4280,'retweet_count',892,'reply_count',196,'quote_count',143,'impression_count',312400,'bookmark_count',2610)
    ),
    'includes',json_object(
@@ -1340,22 +1364,34 @@ Engagement statistics (views, likes, reposts, replies, quotes, and bookmarks), a
   )
  ),
  'succeeded',unixepoch('2026-09-27T04:00:00.000Z')*1000,
- '深入 X-Ray：为 X 长文打造克制的全屏阅读器
+ '# 深入 X-Ray：为 X 长文打造克制的全屏阅读器
 
-X 长文（X Articles）正悄然成为时间线上信息密度最高的内容形态之一。作者不再需要把一个观点拆成 24 条编号回复，而是直接发布带有标题、封面大图与多节正文的结构化长文。但大多数第三方阅读工具仍然把它们当成 280 字短推处理——要么塞进局促的弹窗，要么丢掉封面图和完整元信息。
+**X 长文（X Articles）** 正悄然成为时间线上信息密度最高的内容形态之一。作者不再需要把观点拆成 24 条编号回复，而是直接发布带有标题、封面大图与多节 Markdown 正文的结构化长文。
 
-1. 点击前即可一眼识别 X 长文
+> 把长文当成真正的文档来排版，而不是放大版的短推卡片。
 
-在六列瀑布流卡片中，X 长文应该明确呈现出文章质感：清晰的 X Article 标识、16:9 封面图、文章标题、紧凑导语和明确的 "See more" 入口，去掉重复标题和多余的 t.co 短链。
+## 1. 点击前即可一眼识别 X 长文
 
-2. 点开直达统一全屏阅读面
+在六列瀑布流卡片中，X 长文应该明确呈现出文章质感：
 
-点击 "See more" 或阅读图标即可无缝进入与 Channel 研报共用的全屏阅读器。你在任一处调节的衬线/无衬线字体、16px–22px 字号和舒适/全宽行宽偏好，会在 Watchlist 与 Channel 之间自动同步。
+- 清晰的 **X Article** 标识与 `16:9` 封面图
+- 干净的文章标题与紧凑导语，不重复展示标题行
+- 彻底去除多余的 `t.co` 短链与嵌套滚动条
 
-3. 互动数据与操作触手可及
+## 2. 点开直达统一的 Markdown 全屏阅读面
 
-阅读、点赞、转发、回复、引用、书签等完整统计，蓝 V 认证与发布时间，原文/译文切换、重新翻译、复制全文、保存至 Zhe.to、以及 j / k 翻篇与 Esc 原位返回，全都收口在安静克制的顶部操作栏中。',
- 'X 长文在卡片端展示封面与 X Article 标识，点开后直接复用 Channel 全屏阅读器与共享排版控件。',
+点击 **See more** 即可无缝进入与 [Channel 研报](https://developers.cloudflare.com/workers/) 共用的全屏阅读器。*衬线/无衬线* 字体、`16px`–`22px` 字号与舒适/全宽行宽偏好会在两边自动同步。
+
+```ts
+const mode = preview?.kind === "x_article" || looksLikeMarkdown(body) ? "markdown" : "plain";
+```
+
+## 3. 互动数据与操作触手可及
+
+1. 完整互动统计（`阅读`、`点赞`、`转发`、`回复`、`引用`、`书签`）
+2. 原文/译文切换、重新翻译、复制全文与保存至 **zhe.to**
+3. 键盘快捷键导航（`j` / `k` 切换上下篇，`Esc` 返回列表原位）',
+ 'X 长文在卡片端展示封面与 X Article 标识，点开后直接复用 Channel Markdown 全屏阅读器与共享排版控件。',
  json_object(
   'kind','x_article',
   'url','https://x.com/i/article/2000000000000990307',

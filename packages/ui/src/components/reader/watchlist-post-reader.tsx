@@ -36,6 +36,7 @@ import { AiInsightStrip, usePostCardActions } from "@/components/cards/post-card
 import { TweetMediaGrid } from "@/components/cards/tweet-media";
 import { PostLinkList, QuotedTweetBlock, RichPostText } from "@/components/cards/tweet-parts";
 import { PostActionButtons } from "@/components/cards/watchlist-card-footer";
+import { ChannelMarkdown } from "@/components/channel-markdown";
 import { CopyTextButton } from "@/components/copy-text-button";
 import { XVerified } from "@/components/icons/x-verified";
 import { EnvironmentSwitch } from "@/components/layout/environment-switch";
@@ -55,8 +56,11 @@ import {
 	getTweetPresentation,
 	hasRawTweetUrl,
 	isRedundantPreviewTitle,
+	looksLikeMarkdown,
 	normalizeDetailText,
+	prepareArticleMarkdown,
 	referencedPostToTweet,
+	stripDuplicateArticleHeading,
 	stripTrailingMediaTco,
 } from "@/lib/tweet-presentation";
 import { cn, formatLocalDateTime } from "@/lib/utils";
@@ -386,15 +390,22 @@ export function WatchlistPostReader({
 				)
 			: normalizeDetailText(displayCustomBody);
 
-	const detailText = useMemo(() => {
-		if (!articleHeading || !rawDetailText) return rawDetailText;
-		const lines = rawDetailText.split("\n");
-		const firstLine = lines[0]?.trim() ?? "";
-		if (firstLine.toLowerCase() === articleHeading.trim().toLowerCase()) {
-			return lines.slice(1).join("\n").trimStart();
-		}
-		return rawDetailText;
-	}, [articleHeading, rawDetailText]);
+	const detailText = useMemo(
+		() => stripDuplicateArticleHeading(rawDetailText, articleHeading),
+		[articleHeading, rawDetailText],
+	);
+
+	const renderAsMarkdown = Boolean(
+		detailText && (effectivePreview?.kind === "x_article" || looksLikeMarkdown(detailText)),
+	);
+
+	const detailMarkdown = useMemo(
+		() =>
+			renderAsMarkdown
+				? prepareArticleMarkdown(detailText, tweetPresentation?.urlReplacements)
+				: "",
+		[renderAsMarkdown, detailText, tweetPresentation?.urlReplacements],
+	);
 
 	const showRichPreview = Boolean(effectivePreview && hasRichPreview(effectivePreview));
 	const hidePreviewTitle = Boolean(
@@ -794,20 +805,32 @@ export function WatchlistPostReader({
 											</div>
 										)}
 
-										{detailText && (
-											<div
-												ref={bodyRef}
-												className={cn(
-													"break-words whitespace-pre-wrap text-basalt-foreground",
-													translating && "animate-translating-pulse",
-												)}
-											>
-												<RichPostText
-													text={detailText}
-													urlReplacements={tweetPresentation.urlReplacements}
-												/>
-											</div>
-										)}
+										{detailText &&
+											(renderAsMarkdown ? (
+												<div
+													ref={bodyRef}
+													data-testid="reader-markdown-body"
+													className={cn(
+														"text-basalt-foreground",
+														translating && "animate-translating-pulse",
+													)}
+												>
+													<ChannelMarkdown markdown={detailMarkdown} />
+												</div>
+											) : (
+												<div
+													ref={bodyRef}
+													className={cn(
+														"break-words whitespace-pre-wrap text-basalt-foreground",
+														translating && "animate-translating-pulse",
+													)}
+												>
+													<RichPostText
+														text={detailText}
+														urlReplacements={tweetPresentation.urlReplacements}
+													/>
+												</div>
+											))}
 
 										{displayTweet.media && displayTweet.media.length > 0 && (
 											<div className="reader-widget font-sans">
@@ -887,17 +910,29 @@ export function WatchlistPostReader({
 									</header>
 
 									<div className="space-y-5">
-										{detailText && (
-											<div
-												ref={bodyRef}
-												className={cn(
-													"break-words whitespace-pre-wrap text-basalt-foreground/95",
-													translating && "animate-translating-pulse",
-												)}
-											>
-												<RichPostText text={detailText} />
-											</div>
-										)}
+										{detailText &&
+											(renderAsMarkdown ? (
+												<div
+													ref={bodyRef}
+													data-testid="reader-markdown-body"
+													className={cn(
+														"text-basalt-foreground/95",
+														translating && "animate-translating-pulse",
+													)}
+												>
+													<ChannelMarkdown markdown={detailMarkdown} />
+												</div>
+											) : (
+												<div
+													ref={bodyRef}
+													className={cn(
+														"break-words whitespace-pre-wrap text-basalt-foreground/95",
+														translating && "animate-translating-pulse",
+													)}
+												>
+													<RichPostText text={detailText} />
+												</div>
+											))}
 
 										{customMeta?.url && showRichPreview && effectivePreview && (
 											<div className="reader-widget font-sans">

@@ -24,6 +24,9 @@ const X_STATUS_PATH_RE = /^\/([A-Za-z0-9_]{1,15}|i\/web)\/status\/(\d{1,30})\/?$
 const X_MEDIA_PATH_RE = /\/(?:photo|video)\/\d+\/?$/i;
 const RICH_TOKEN_RE =
 	/(https?:\/\/[^\s<>"')\]]+)|(^|[^\w/])#([A-Za-z0-9_\u4e00-\u9fff]+)|(^|[^\w/])@([A-Za-z0-9_]{1,15})\b/g;
+const MARKDOWN_SYNTAX_RE =
+	/(?:^#{1,6}\s+\S|^```|^>\s+\S|^[-*+]\s+\S|!?\[[^\]\n]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*\n]+\*\*|`[^`\n]+`|^\|.+\|\s*\n\|[\s:|-]+\|)/m;
+const HEADING_PREFIX_RE = /^#{1,6}\s+/;
 
 export const EMPTY_TWEET_METRICS: Tweet["metrics"] = {
 	retweet_count: 0,
@@ -92,7 +95,7 @@ export function isArticleBodyDuplicate(text: string, title: string | null | unde
 	return Boolean(a && b && (a === b || a.startsWith(`${b} `)));
 }
 
-/** Detect an X Article stored as plain `Title\n\nBody` text before remote preview loads. */
+/** Detect an X Article stored as plain or Markdown `Title\n\nBody` text before remote preview loads. */
 export function extractFallbackArticle(
 	text: string,
 	isTruncated = false,
@@ -101,10 +104,46 @@ export function extractFallbackArticle(
 	if (!isTruncated && normalized.length < 600) return null;
 	const split = /^([^\n]{4,140})\n[ \t]*\n([\s\S]+)$/.exec(normalized);
 	if (!split) return null;
-	const title = split[1]?.trim() ?? "";
+	const title = (split[1]?.trim() ?? "").replace(HEADING_PREFIX_RE, "").trim();
 	const lead = compactPostText(split[2] ?? "");
 	if (!title || lead.length < 40) return null;
 	return { title, lead };
+}
+
+/** Drop a leading title line (plain or Markdown heading) when already rendered in the reader header. */
+export function stripDuplicateArticleHeading(text: string, heading: string | null): string {
+	if (!heading || !text) return text;
+	const lines = text.split("\n");
+	const firstLine = (lines[0]?.trim() ?? "").replace(HEADING_PREFIX_RE, "").trim();
+	if (firstLine.toLowerCase() === heading.trim().toLowerCase()) {
+		return lines.slice(1).join("\n").trimStart();
+	}
+	return text;
+}
+
+/** Heuristic for Markdown-formatted long posts (headings, lists, quotes, code, links, bold). */
+export function looksLikeMarkdown(text: string): boolean {
+	return Boolean(text && MARKDOWN_SYNTAX_RE.test(text));
+}
+
+/** Expand bare mapped URLs into Markdown links without rewriting existing Markdown link destinations. */
+export function prepareArticleMarkdown(
+	text: string,
+	urlReplacements?: ReadonlyMap<string, { href: string; label: string }>,
+): string {
+	if (!text || !urlReplacements || urlReplacements.size === 0) return text;
+	return text.replace(
+		/(\]\([^)\s]+\)|<https?:\/\/[^>\s]+>)|(https?:\/\/[^\s<>"')\]]+)/g,
+		(match, existing: string | undefined, rawUrl: string | undefined) => {
+			if (existing || !rawUrl) return match;
+			const direct = urlReplacements.get(rawUrl);
+			if (direct) return `[${direct.label}](${direct.href})`;
+			const trimmed = rawUrl.replace(/[.,;:!?]+$/, "");
+			const trailing = rawUrl.slice(trimmed.length);
+			const mapped = trailing ? urlReplacements.get(trimmed) : undefined;
+			return mapped ? `[${mapped.label}](${mapped.href})${trailing}` : match;
+		},
+	);
 }
 
 export function stripTrailingMediaTco(text: string): string {
