@@ -105,5 +105,22 @@ describe("members repo", () => {
 			await updateMember(db, "u1", tagged.id, { tagIds: [] }, { watchlistId: wl2.id }),
 		).toBeNull();
 		expect((await listMembers(db, "u1", wl1.id))[1]?.tags).toHaveLength(3);
+
+		// Concurrent field PATCHes (note vs displayName vs tagIds) never overwrite each other
+		await Promise.all([
+			updateMember(db, "u1", tagged.id, { note: "N" }),
+			updateMember(db, "u1", tagged.id, { displayName: "D" }),
+		]);
+		const afterConcurrent = (await listMembers(db, "u1", wl1.id)).find((m) => m.id === tagged.id);
+		expect(afterConcurrent).toMatchObject({ displayName: "D", note: "N" });
+
+		// Deleting target tag before batch rolls back atomically, preserving existing tags & note
+		await db.prepare("DELETE FROM tags WHERE id = ?").bind(tB.id).run();
+		await expect(
+			updateMember(db, "u1", tagged.id, { note: "lost-note", tagIds: [tB.id] }),
+		).rejects.toBeInstanceOf(MemberValidationError);
+		const afterFailedSwap = (await listMembers(db, "u1", wl1.id)).find((m) => m.id === tagged.id);
+		expect(afterFailedSwap?.note).toBe("N");
+		expect(afterFailedSwap?.tags.map((t) => t.name)).toEqual(["Alpha", "zulu"]);
 	});
 });

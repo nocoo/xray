@@ -116,5 +116,32 @@ describe("integration-secrets zheto", () => {
 		expect((await decryptZhetoWebhookUrl(db, "u3", env))?.folder).toBeNull();
 		expect(await decryptZhetoWebhookUrl(db, "missing", env)).toBeNull();
 		expect(await getZhetoSettings(db, "missing")).toMatchObject({ configured: false });
+
+		// Partial updates never overwrite concurrently updated sibling fields (webhook vs folder)
+		await expect(upsertZhetoSettings(db, "missing", { folder: "orphan" }, env)).rejects.toThrow(
+			/webhookUrl required/,
+		);
+		const link2 = "https://zhe.to/api/link/create/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+		await upsertZhetoSettings(db, "u3", { webhookUrl: link, folder: "alpha" }, env);
+		await Promise.all([
+			upsertZhetoSettings(db, "u3", { webhookUrl: link2 }, env),
+			upsertZhetoSettings(db, "u3", { folder: "beta" }, env),
+		]);
+		expect(await decryptZhetoWebhookUrl(db, "u3", env)).toEqual({
+			webhookUrl: link2,
+			folder: "beta",
+		});
+		// Webhook-only update after folder update preserves folder; explicit null still clears folder
+		const link3 = "https://zhe.to/api/link/create/11111111-2222-4333-8444-555555555555";
+		await upsertZhetoSettings(db, "u3", { webhookUrl: link3 }, env);
+		expect(await decryptZhetoWebhookUrl(db, "u3", env)).toEqual({
+			webhookUrl: link3,
+			folder: "beta",
+		});
+		await upsertZhetoSettings(db, "u3", { folder: null }, env);
+		expect(await decryptZhetoWebhookUrl(db, "u3", env)).toEqual({
+			webhookUrl: link3,
+			folder: null,
+		});
 	});
 });

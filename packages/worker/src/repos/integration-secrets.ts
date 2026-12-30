@@ -1,11 +1,6 @@
 import type { ZhetoSettingsPublic } from "@xray/shared";
 
-import {
-	decryptSecret,
-	encryptOrKeepSecret,
-	maskSecret,
-	resolveKeks,
-} from "../lib/secrets-crypto.js";
+import { decryptSecret, encryptSecret, maskSecret, resolveKeks } from "../lib/secrets-crypto.js";
 
 export type { ZhetoSettingsPublic };
 
@@ -109,41 +104,56 @@ export async function upsertZhetoSettings(
 		ZHETO_WEBHOOK_ALLOW_HOSTS?: string;
 	},
 ): Promise<ZhetoSettingsPublic> {
-	const existing = await getZhetoRow(db, userId);
+	const trimmedWebhook = input.webhookUrl?.trim();
+	const hasFolder = input.folder !== undefined;
+	const folder = hasFolder ? input.folder?.trim().slice(0, 50) || null : null;
+	const now = Date.now();
+
+	if (!trimmedWebhook) {
+		// Scoped partial UPDATE never reads or rewrites ciphertext/key_version.
+		const written = hasFolder
+			? await db
+					.prepare(
+						`UPDATE integration_secrets
+             SET meta_json = ?, updated_at_ms = ?
+             WHERE user_id = ? AND integration = ?
+             RETURNING meta_json, updated_at_ms`,
+					)
+					.bind(JSON.stringify({ folder }), now, userId, ZHETO)
+					.first<Pick<IntegrationSecretRow, "meta_json" | "updated_at_ms">>()
+			: await db
+					.prepare(
+						`UPDATE integration_secrets
+             SET updated_at_ms = ?
+             WHERE user_id = ? AND integration = ?
+             RETURNING meta_json, updated_at_ms`,
+					)
+					.bind(now, userId, ZHETO)
+					.first<Pick<IntegrationSecretRow, "meta_json" | "updated_at_ms">>();
+		if (!written) throw new IntegrationValidationError("webhookUrl required");
+		return rowToZhetoPublic(written);
+	}
+
 	const allowHosts = env.ZHETO_WEBHOOK_ALLOW_HOSTS?.split(",")
 		.map((s) => s.trim())
 		.filter(Boolean);
+	assertZhetoWebhookUrl(trimmedWebhook, allowHosts);
+	const current = resolveKeks(env)[0];
+	if (!current) throw new Error("KEK missing");
+	const ciphertext = await encryptSecret(trimmedWebhook, current, `${userId}:zheto.webhook_url`);
 
-	const { ciphertext, keyVersion } = await encryptOrKeepSecret({
-		plaintext: input.webhookUrl,
-		existing: existing
-			? { ciphertext: existing.ciphertext, keyVersion: existing.key_version }
-			: null,
-		env,
-		aad: `${userId}:zheto.webhook_url`,
-		validate: (u) => assertZhetoWebhookUrl(u, allowHosts),
-		onMissing: () => {
-			throw new IntegrationValidationError("webhookUrl required");
-		},
-	});
-
-	const folder =
-		input.folder !== undefined
-			? input.folder?.trim().slice(0, 50) || null
-			: parseFolder(existing?.meta_json);
+	const conflictSet = hasFolder
+		? "ciphertext=excluded.ciphertext, key_version=excluded.key_version, meta_json=excluded.meta_json, updated_at_ms=excluded.updated_at_ms"
+		: "ciphertext=excluded.ciphertext, key_version=excluded.key_version, updated_at_ms=excluded.updated_at_ms";
 	const written = await db
 		.prepare(
 			`INSERT INTO integration_secrets
         (user_id, integration, ciphertext, key_version, meta_json, updated_at_ms)
        VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(user_id, integration) DO UPDATE SET
-         ciphertext=excluded.ciphertext,
-         key_version=excluded.key_version,
-         meta_json=excluded.meta_json,
-         updated_at_ms=excluded.updated_at_ms
+       ON CONFLICT(user_id, integration) DO UPDATE SET ${conflictSet}
        RETURNING meta_json, updated_at_ms`,
 		)
-		.bind(userId, ZHETO, ciphertext, keyVersion, JSON.stringify({ folder }), Date.now())
+		.bind(userId, ZHETO, ciphertext, current.version, JSON.stringify({ folder }), now)
 		.first<Pick<IntegrationSecretRow, "meta_json" | "updated_at_ms">>();
 	return rowToZhetoPublic(written);
 }

@@ -109,36 +109,3 @@ export function resolveKeks(env: {
 export function maskSecret(has: boolean): string {
 	return has ? "••••••••" : "";
 }
-
-export async function encryptOrKeepSecret(opts: {
-	plaintext: string | null | undefined;
-	existing: { ciphertext: ArrayBuffer | Uint8Array; keyVersion: number } | null;
-	env: {
-		XRAY_SECRETS_KEK?: string;
-		XRAY_SECRETS_KEK_PREV?: string;
-		XRAY_SECRETS_KEY_VERSION?: string;
-	};
-	aad: string;
-	validate?: (trimmed: string) => void;
-	onMissing: () => never;
-}): Promise<{ ciphertext: Uint8Array; keyVersion: number }> {
-	const trimmed = opts.plaintext?.trim();
-	if (trimmed) {
-		opts.validate?.(trimmed);
-		const keks = resolveKeks(opts.env);
-		const current = keks[0];
-		if (!current) throw new Error("KEK missing");
-		return {
-			ciphertext: await encryptSecret(trimmed, current, opts.aad),
-			keyVersion: current.version,
-		};
-	}
-	if (opts.existing) {
-		const c = opts.existing.ciphertext;
-		return {
-			ciphertext: c instanceof Uint8Array ? c : new Uint8Array(c),
-			keyVersion: opts.existing.keyVersion,
-		};
-	}
-	return opts.onMissing();
-}
