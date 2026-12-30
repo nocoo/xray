@@ -4,7 +4,6 @@ import * as dashboard from "./dashboard";
 import * as groups from "./groups";
 import * as me from "./me";
 import * as settings from "./settings";
-import * as translations from "./translations";
 import * as watchlists from "./watchlists";
 import * as zheto from "./zheto";
 
@@ -45,8 +44,6 @@ describe("api modules hit real client", () => {
 		await watchlists.fetchItems(1, { source_type: "custom" });
 		await watchlists.fetchItems(1, { cursor: "n" });
 		await watchlists.fetchItems(1, { days: 30 });
-		await watchlists.fetchTags();
-		await watchlists.createTag("t", "#fff");
 		await watchlists.fetchWatchlistIngestLogs(1, 5);
 		await watchlists.fetchWatchlistIngestLogs(1);
 
@@ -70,7 +67,7 @@ describe("api modules hit real client", () => {
 		await settings.patchSettings({ ingest: { windowHours: 12 } });
 
 		okData({ updated: [], skipped: [], rejected: [] });
-		await translations.putWatchlistTranslations(
+		await watchlists.putWatchlistTranslations(
 			1,
 			[
 				{

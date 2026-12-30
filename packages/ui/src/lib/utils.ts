@@ -20,7 +20,7 @@ export function formatLocalDateTime(date: Date): string {
 	return `${year}-${monthDay} ${time}`;
 }
 
-export type TimeAgoStyle = "compact" | "long" | "coarse";
+export type TimeAgoStyle = "compact" | "long";
 
 const relativeTime = new Intl.RelativeTimeFormat("en");
 
@@ -49,15 +49,6 @@ export function formatTimeAgo(
 			month: "short",
 			day: "numeric",
 		});
-	}
-
-	if (style === "coarse") {
-		if (days < 1) return "today";
-		if (days === 1) return "1d ago";
-		if (days < 30) return `${days}d ago`;
-		const months = Math.floor(days / 30);
-		if (months < 12) return `${months}mo ago`;
-		return `${Math.floor(days / 365)}y ago`;
 	}
 
 	if (mins < 1) return "just now";

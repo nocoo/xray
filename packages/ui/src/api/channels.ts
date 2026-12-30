@@ -1,4 +1,11 @@
-import type { ArticleInput, ArticlePage, Channel, ChannelArticle, ChannelKey } from "@xray/shared";
+import type {
+	ArticleInput,
+	ArticlePage,
+	Channel,
+	ChannelArticle,
+	ChannelKey,
+	LinkPreview,
+} from "@xray/shared";
 
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "./client";
 
@@ -25,7 +32,18 @@ export const updateArticle = (
 ) => apiPatch<ChannelArticle>(`/api/channels/${id}/articles/${articleId}`, input);
 export const deleteArticle = (id: number, articleId: number) =>
 	apiDelete<{ deleted: true }>(`/api/channels/${id}/articles/${articleId}`);
-export const fetchChannelKeys = (id: number) => apiGet<ChannelKey[]>(`/api/channels/${id}/keys`);
+export function fetchArticleLinkPreview(
+	channelId: number,
+	articleId: number,
+	url: string,
+	signal: AbortSignal,
+): Promise<LinkPreview> {
+	const query = new URLSearchParams({ url });
+	return apiGet<LinkPreview>(
+		`/api/channels/${channelId}/articles/${articleId}/link-preview?${query}`,
+		signal,
+	);
+}
 export const createChannelKey = (id: number, label: string, scopes?: string[]) =>
 	apiPost<ChannelKey & { token: string }>(`/api/channels/${id}/keys`, {
 		label,

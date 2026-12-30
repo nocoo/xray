@@ -1,16 +1,16 @@
 import type {
-	ColoredTag,
 	IngestLogDto,
 	ItemDto,
+	ItemTranslationWriteInput,
+	ItemTranslationWriteResult,
 	MemberDto,
 	SourceType,
 	WatchlistDto,
 } from "@xray/shared";
 
-import { apiDelete, apiGet, apiPatch, apiPost } from "./client";
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "./client";
 
 export type Watchlist = WatchlistDto;
-export type Tag = ColoredTag;
 export type Member = MemberDto;
 export type TimelineItem = ItemDto;
 export type IngestLog = IngestLogDto;
@@ -71,8 +71,17 @@ export function fetchItems(
 	);
 }
 
-export const fetchTags = () => apiGet<Tag[]>("/api/tags");
-export const createTag = (name: string, color: string) =>
-	apiPost<Tag>("/api/tags", { name, color });
 export const fetchWatchlistIngestLogs = (watchlistId: number, limit = 20) =>
 	apiGet<IngestLog[]>(`/api/watchlists/${watchlistId}/ingest-logs?limit=${limit}`);
+
+export function putWatchlistTranslations(
+	watchlistId: number,
+	items: ItemTranslationWriteInput[],
+	opts?: { keepalive?: boolean; signal?: AbortSignal },
+): Promise<ItemTranslationWriteResult> {
+	return apiPut<ItemTranslationWriteResult>(
+		`/api/watchlists/${watchlistId}/translations`,
+		{ items },
+		opts,
+	);
+}

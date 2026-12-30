@@ -3,7 +3,7 @@ import { Link2, X } from "@nocoo/basalt/icons";
 import type { ArticleLink, ChannelArticle } from "@xray/shared";
 import { useEffect, useId, useMemo, useRef } from "react";
 
-import { fetchArticleLinkPreview } from "@/api/article-links";
+import { fetchArticleLinkPreview } from "@/api/channels";
 import { LinkPreviewCard } from "@/components/link-preview-card";
 import {
 	type ArticleLinkState,

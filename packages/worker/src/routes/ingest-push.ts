@@ -1,5 +1,4 @@
 import {
-	type CanonicalItem,
 	canonicalText,
 	canonicalTitle,
 	FUTURE_SKEW_MS,
@@ -202,6 +201,3 @@ function matchMember<
 	}
 	return null;
 }
-
-// keep type used for clarity
-export type { CanonicalItem };

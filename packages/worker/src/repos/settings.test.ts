@@ -10,7 +10,6 @@ import {
 	getAiPrompts,
 	getSetting,
 	getWindowHours,
-	setSetting,
 	SETTING_TRANSLATION_PROMPT,
 } from "./settings.js";
 
@@ -37,11 +36,11 @@ function makeApp(db: D1Database) {
 }
 
 describe("settings repo & routes", () => {
-	test("window hours default and clamp via set", async () => {
+	test("window hours default and clamp via patch", async () => {
 		const db = createSqliteD1();
 		await seedUsers(db, "u1");
 		expect(await getWindowHours(db, "u1")).toBe(24);
-		await setSetting(db, "u1", "ingest.windowHours", "48");
+		await applySettingsPatch(db, "u1", { windowHours: 48 });
 		expect(await getSetting(db, "u1", "ingest.windowHours")).toBe("48");
 		expect(await getWindowHours(db, "u1")).toBe(48);
 		expect(await getAiPrompts(db, "u1")).toEqual({
@@ -54,7 +53,10 @@ describe("settings repo & routes", () => {
 		const db = createSqliteD1();
 		await seedUsers(db, "u1");
 		const legacyPrompt = "L".repeat(5000);
-		await setSetting(db, "u1", SETTING_TRANSLATION_PROMPT, legacyPrompt);
+		await db
+			.prepare(`INSERT INTO settings (user_id, key, value, updated_at_ms) VALUES (?, ?, ?, ?)`)
+			.bind("u1", SETTING_TRANSLATION_PROMPT, legacyPrompt, Date.now())
+			.run();
 
 		const app = makeApp(db);
 		const initial = await app.request("/api/settings");

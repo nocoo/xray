@@ -282,7 +282,6 @@ function resolveAuthor(
 		username,
 		name: displayName,
 		profile_image_url: avatar,
-		followers_count: fromIncludes?.public_metrics?.followers_count,
 		is_verified: fromIncludes?.verified,
 	};
 }
@@ -379,15 +378,9 @@ export function itemToTweet(item: TimelineItem): Tweet | null {
 	}
 
 	let referenced_id: string | undefined;
-	let referenced_relation: Tweet["referenced_relation"];
 	if (!quoted_tweet) {
-		if (embedRef?.id) {
-			referenced_id = embedRef.id;
-			referenced_relation = quotedRef ? "quoted" : "replied_to";
-		} else if (retweetRef?.id && !retweetedTarget) {
-			referenced_id = retweetRef.id;
-			referenced_relation = "retweeted";
-		}
+		if (embedRef?.id) referenced_id = embedRef.id;
+		else if (retweetRef?.id && !retweetedTarget) referenced_id = retweetRef.id;
 	}
 
 	const effectiveUsername = effectiveAuthor.username;
@@ -417,8 +410,7 @@ export function itemToTweet(item: TimelineItem): Tweet | null {
 		entities: entitiesFromTweet(effectiveTweet) ?? entitiesFromTweet(t),
 		media: primaryMedia,
 		quoted_tweet,
-		reply_to_id: replyRef?.id,
-		...(referenced_id ? { referenced_id, referenced_relation } : {}),
+		...(referenced_id ? { referenced_id } : {}),
 	};
 }
 
@@ -1384,5 +1376,3 @@ export function createWatchlistDetailVm(
 
 	return vm;
 }
-
-export type WatchlistDetailVm = ReturnType<typeof createWatchlistDetailVm>;

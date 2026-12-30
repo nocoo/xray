@@ -94,7 +94,7 @@ export const MemberCard = memo(function MemberCard({
 						</p>
 					</div>
 
-					<SourceChip sourceType={member.sourceType} variant="subtle" />
+					<SourceChip sourceType={member.sourceType} />
 				</div>
 
 				{member.note && (

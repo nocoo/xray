@@ -3,7 +3,6 @@ export type TweetAuthor = {
 	username: string;
 	name: string;
 	profile_image_url?: string;
-	followers_count?: number;
 	is_verified?: boolean;
 };
 
@@ -53,8 +52,6 @@ export type Tweet = {
 	media?: TweetMedia[];
 	entities?: TweetEntities;
 	quoted_tweet?: Tweet;
-	reply_to_id?: string;
 	/** Referenced tweet ID still missing from payload includes (eligible for on-demand preview). */
 	referenced_id?: string;
-	referenced_relation?: "quoted" | "replied_to" | "retweeted";
 };

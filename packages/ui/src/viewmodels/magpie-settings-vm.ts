@@ -221,5 +221,3 @@ export function createMagpieSettingsVm(deps: MagpieSettingsDeps) {
 		},
 	};
 }
-
-export type MagpieSettingsVm = ReturnType<typeof createMagpieSettingsVm>;

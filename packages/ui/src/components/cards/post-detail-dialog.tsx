@@ -272,7 +272,7 @@ export function TweetDetailDialog({
 						</div>
 					</div>
 					<div className="flex shrink-0 items-center gap-2">
-						<SourceChip sourceType="x.com" variant="subtle" />
+						<SourceChip sourceType="x.com" />
 						<DetailActionBar
 							translation={translation}
 							onRetranslate={onRetranslate}
@@ -445,7 +445,7 @@ export function CustomItemDetailDialog({
 				<div className="flex shrink-0 items-center justify-between gap-3 border-b border-basalt-border/60 px-5 py-4">
 					<div className="min-w-0 space-y-1">
 						<div className="flex flex-wrap items-center gap-2">
-							<SourceChip sourceType="custom" variant="subtle" />
+							<SourceChip sourceType="custom" />
 							{producer && <Badge className="uppercase">{producer}</Badge>}
 							{isTranslated && (
 								<span className="rounded-basalt-xs bg-basalt-muted px-2 py-1 text-basalt-xs font-medium leading-none text-basalt-muted-foreground">

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "bun:test";
 
 import * as zhetoApi from "@/api/zheto";
 
-import { canSaveToZheto, postZhetoSave, xStatusUrl } from "./zheto-save";
+import { canSaveToZheto, postZhetoSave } from "./zheto-save";
 
 describe("zheto save helpers", () => {
 	afterEach(() => {
@@ -14,10 +14,6 @@ describe("zheto save helpers", () => {
 		expect(canSaveToZheto("http://example.com/a")).toBe(false);
 		expect(canSaveToZheto(null)).toBe(false);
 		expect(canSaveToZheto("not-a-url")).toBe(false);
-	});
-
-	test("xStatusUrl", () => {
-		expect(xStatusUrl("123")).toBe("https://x.com/i/status/123");
 	});
 
 	test("postZhetoSave delegates to api client", async () => {

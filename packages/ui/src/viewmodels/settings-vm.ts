@@ -7,16 +7,6 @@ export type SettingsApi = {
 	patchSettings: (input: SettingsPatchInput) => Promise<SettingsPatchResult>;
 };
 
-export type SettingsState = {
-	email: string;
-	windowHours: number;
-	translationPrompt: string;
-	summaryPrompt: string;
-	loading: boolean;
-	error: string | null;
-	saved: boolean;
-};
-
 type Baseline = {
 	windowHours: number;
 	translationPrompt: string;
@@ -117,5 +107,3 @@ export function createSettingsVm(api: SettingsApi) {
 		},
 	};
 }
-
-export type SettingsVm = ReturnType<typeof createSettingsVm>;

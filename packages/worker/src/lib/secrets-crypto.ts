@@ -73,9 +73,6 @@ export async function decryptSecret(
 	for (let i = 0; i < keks.length; i++) {
 		const kek = keks[i];
 		if (!kek) continue;
-		if (kek.version !== version && keks.length === 1) {
-			// still try — version byte may lag during rotate
-		}
 		try {
 			const key = await importKey(kek.bytes, ["decrypt"]);
 			const pt = await crypto.subtle.decrypt(

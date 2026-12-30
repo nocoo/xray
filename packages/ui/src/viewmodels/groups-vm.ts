@@ -159,5 +159,3 @@ export function createGroupsVm(api: GroupsApi, initialSelectedId: number | null 
 
 	return vm;
 }
-
-export type GroupsVm = ReturnType<typeof createGroupsVm>;

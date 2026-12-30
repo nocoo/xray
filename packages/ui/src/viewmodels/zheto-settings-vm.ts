@@ -10,15 +10,6 @@ export type ZhetoSettingsApi = {
 	}) => Promise<ZhetoSettings>;
 };
 
-export type ZhetoSettingsState = {
-	settings: ZhetoSettings | null;
-	webhookUrl: string;
-	folder: string;
-	loading: boolean;
-	error: string | null;
-	saved: boolean;
-};
-
 export function createZhetoSettingsVm(api: ZhetoSettingsApi) {
 	const form = createFormVm(
 		{ settings: null as ZhetoSettings | null, webhookUrl: "", folder: "" },
@@ -62,5 +53,3 @@ export function createZhetoSettingsVm(api: ZhetoSettingsApi) {
 		},
 	};
 }
-
-export type ZhetoSettingsVm = ReturnType<typeof createZhetoSettingsVm>;

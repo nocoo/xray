@@ -104,14 +104,12 @@ export function createFormVm<S extends object>(initial: S, formKey: (s: S) => st
 	const store = createStore({
 		...initial,
 		loading: false,
-		saving: false,
 		error: null as string | null,
 		saved: false,
 	});
 	let baseline = formKey(initial);
 	return {
 		...store,
-		getBaseline: () => baseline,
 		setBaseline: (next: S) => {
 			baseline = formKey(next);
 		},

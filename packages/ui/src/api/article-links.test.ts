@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "bun:test";
 
-import { fetchArticleLinkPreview } from "./article-links";
+import { fetchArticleLinkPreview } from "./channels";
 
 afterEach(() => {
 	vi.unstubAllGlobals();

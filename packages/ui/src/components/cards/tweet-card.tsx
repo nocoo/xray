@@ -50,7 +50,6 @@ export interface TweetCardProps {
 	translateError?: string | null;
 	onTranslate?: () => void;
 	onRetranslate?: () => void;
-	renderBeforeActionBar?: React.ReactNode;
 	onRemove?: () => void;
 	watchlistId?: number;
 	itemId?: number;
@@ -71,7 +70,6 @@ export const TweetCard = memo(function TweetCard({
 	translateError = null,
 	onTranslate,
 	onRetranslate,
-	renderBeforeActionBar,
 	onRemove,
 	watchlistId,
 	itemId,
@@ -247,7 +245,6 @@ export const TweetCard = memo(function TweetCard({
 				cardRef={bindRefs}
 				sourceType={sourceType}
 				className={className}
-				beforeActionBar={renderBeforeActionBar}
 				translating={translating}
 				translateError={translateError}
 				showInsight={actions.isTranslated && Boolean(translation?.summaryText)}
@@ -364,7 +361,7 @@ export const TweetCard = memo(function TweetCard({
 						</a>
 					</div>
 					<div className="flex shrink-0 items-center gap-2">
-						<SourceChip sourceType={sourceType} variant="subtle" />
+						<SourceChip sourceType={sourceType} />
 					</div>
 				</div>
 

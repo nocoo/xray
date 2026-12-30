@@ -179,7 +179,6 @@ export function PostCardShell({
 	className,
 	"data-testid": testId,
 	children,
-	beforeActionBar,
 	translating = false,
 	translateError,
 	showInsight,
@@ -200,7 +199,6 @@ export function PostCardShell({
 	className?: string;
 	"data-testid"?: string;
 	children: ReactNode;
-	beforeActionBar?: ReactNode;
 	translating?: boolean;
 	translateError?: string | null;
 	showInsight?: boolean;
@@ -236,8 +234,6 @@ export function PostCardShell({
 					<AiInsightStrip text={insightText} compact revealKey={insightRevealKey} />
 				)}
 			</LayerCard.Body>
-
-			{beforeActionBar}
 
 			{translateError && (
 				<Banner

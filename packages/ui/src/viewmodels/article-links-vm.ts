@@ -5,7 +5,7 @@ import {
 	type LinkPreview,
 } from "@xray/shared";
 
-import type { fetchArticleLinkPreview } from "@/api/article-links";
+import type { fetchArticleLinkPreview } from "@/api/channels";
 
 import { createStore } from "./store";
 

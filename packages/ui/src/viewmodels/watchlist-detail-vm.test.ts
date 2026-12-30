@@ -577,7 +577,6 @@ describe("createWatchlistDetailVm", () => {
 			name: "Bob",
 			profile_image_url: "https://pbs/b.jpg",
 			is_verified: true,
-			followers_count: 9,
 		});
 
 		// no profile_image_url → letter fallback in the card, not a third-party avatar CDN
@@ -651,7 +650,7 @@ describe("createWatchlistDetailVm", () => {
 		});
 		expect(t?.is_retweet).toBe(true);
 		expect(t?.is_reply).toBe(true);
-		expect(t?.reply_to_id).toBe("parent");
+		expect(t?.referenced_id).toBe("parent");
 		// invalid tweet.created_at + createdAtMs<=0 → epoch 0
 		expect(t?.created_at).toBe(new Date(0).toISOString());
 		expect(t?.media).toHaveLength(1);
@@ -1187,7 +1186,6 @@ test("itemToTweet unwraps retweets from includes and marks missing referenced tw
 	expect(missingQuote?.is_quote).toBe(true);
 	expect(missingQuote?.quoted_tweet).toBeUndefined();
 	expect(missingQuote?.referenced_id).toBe("2137911523716825435");
-	expect(missingQuote?.referenced_relation).toBe("quoted");
 
 	// Edited X items (contentVersion > 1) use authoritative item.text over raw payload text.
 	const editedX = itemToTweet({

@@ -64,5 +64,3 @@ export function createWatchlistsVm(api: WatchlistsApi) {
 
 	return vm;
 }
-
-export type WatchlistsVm = ReturnType<typeof createWatchlistsVm>;

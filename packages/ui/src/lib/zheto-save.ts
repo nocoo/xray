@@ -12,11 +12,6 @@ export function canSaveToZheto(url: string | null | undefined): url is string {
 	}
 }
 
-/** Derive https URL for x.com status id. */
-export function xStatusUrl(tweetId: string): string {
-	return `https://x.com/i/status/${tweetId}`;
-}
-
 /** Shared save path used by custom + tweet cards (delegates to api/zheto client). */
 export async function postZhetoSave(input: {
 	url: string;

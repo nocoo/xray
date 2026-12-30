@@ -5,7 +5,6 @@ import {
 	parseLineHeightPx,
 	POST_TEXT_CLAMP_LINES,
 	PURE_TEXT_CLAMP_LINES,
-	QUOTED_TEXT_CLAMP_LINES,
 	resolveClampMaxHeight,
 	shouldOpenTextInDialog,
 	textBlockOverflows,
@@ -15,8 +14,6 @@ describe("expandable-text", () => {
 	test("clamp line counts stay positive", () => {
 		expect(POST_TEXT_CLAMP_LINES).toBeGreaterThan(0);
 		expect(PURE_TEXT_CLAMP_LINES).toBeGreaterThan(POST_TEXT_CLAMP_LINES);
-		expect(QUOTED_TEXT_CLAMP_LINES).toBeGreaterThan(0);
-		expect(QUOTED_TEXT_CLAMP_LINES).toBeLessThan(POST_TEXT_CLAMP_LINES);
 	});
 
 	test("shouldOpenTextInDialog distinguishes long articles from inline-expandable posts", () => {

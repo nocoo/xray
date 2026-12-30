@@ -104,7 +104,6 @@ describe("store primitives", () => {
 
 	test("createFormVm tracks baseline dirty state and clears saved on patch", () => {
 		const form = createFormVm({ name: "a", secret: "" }, (s) => `${s.name}:${s.secret}`);
-		expect(form.getBaseline()).toBe("a:");
 		expect(form.isDirty()).toBe(false);
 		form.setState({ saved: true });
 		form.patch({ name: "b" });

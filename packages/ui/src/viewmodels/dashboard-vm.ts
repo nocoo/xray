@@ -6,12 +6,6 @@ export type DashboardApi = {
 	fetchDashboard: () => Promise<DashboardAggregates>;
 };
 
-export type DashboardState = {
-	data: DashboardAggregates | null;
-	loading: boolean;
-	error: string | null;
-};
-
 export function createDashboardVm(api: DashboardApi) {
 	const resource = createResourceVm<DashboardAggregates | null>(api.fetchDashboard, null);
 

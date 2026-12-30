@@ -50,7 +50,6 @@ import { useNavigate, useParams } from "react-router";
 
 import { requestItemPreview } from "@/api/item-preview";
 import * as settingsApi from "@/api/settings";
-import * as translationsApi from "@/api/translations";
 import type { Member, TimelineItem } from "@/api/watchlists";
 import * as watchlistsApi from "@/api/watchlists";
 import { ActionTooltip } from "@/components/action-tooltip";
@@ -132,7 +131,7 @@ export function WatchlistDetailPage() {
 					dbScope,
 					userId,
 					fetchSettings: settingsApi.fetchSettings,
-					putTranslations: translationsApi.putWatchlistTranslations,
+					putTranslations: watchlistsApi.putWatchlistTranslations,
 					requestPreview: requestItemPreview,
 				},
 			),

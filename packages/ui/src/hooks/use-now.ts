@@ -3,9 +3,9 @@ import { useSyncExternalStore } from "react";
 type Listener = () => void;
 
 const listeners = new Set<Listener>();
+const INTERVAL_MS = 30_000;
 let nowMs = Date.now();
 let intervalId: number | null = null;
-let intervalMs = 30_000;
 
 function emit() {
 	nowMs = Date.now();
@@ -16,7 +16,7 @@ function start() {
 	if (intervalId != null || typeof window === "undefined") return;
 	// Refresh immediately so a remount after idle does not show a frozen clock.
 	nowMs = Date.now();
-	intervalId = window.setInterval(emit, intervalMs);
+	intervalId = window.setInterval(emit, INTERVAL_MS);
 }
 
 function stop() {
@@ -38,20 +38,12 @@ function getSnapshot(): number {
 	return nowMs;
 }
 
-function getServerSnapshot(): number {
-	return nowMs;
-}
-
 /**
  * Shared wall-clock tick (one interval for the whole page).
  * Relative timestamps (post time → now) stay fresh without N timers per card.
  */
-export function useNow(_intervalMs = 30_000): number {
-	// Interval is global; first subscriber wins. Arg kept for call-site compatibility.
-	if (_intervalMs > 0 && _intervalMs !== intervalMs && listeners.size === 0) {
-		intervalMs = _intervalMs;
-	}
-	return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+export function useNow(): number {
+	return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
 /** Test helper — advance the shared clock without waiting on the interval. */
