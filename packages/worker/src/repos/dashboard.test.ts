@@ -242,4 +242,34 @@ describe("dashboard aggregates", () => {
 			{ date: "2026-08-23", count: 0 },
 		]);
 	});
+
+	test("batches all dashboard queries into one D1 batch and includes day 8-14 events", async () => {
+		const db = await seededDb();
+		const day10 = Date.parse("2026-09-18T12:00:00Z"); // 9 days before 2026-09-27 (inside day 8-14 window)
+		await item(db, "day10-item", day10);
+		await report(db, "day10-report", day10);
+
+		let batchCalls = 0;
+		const wrapped = new Proxy(db, {
+			get(target, prop, receiver) {
+				if (prop === "batch") {
+					return (stmts: D1PreparedStatement[]) => {
+						batchCalls++;
+						return target.batch(stmts);
+					};
+				}
+				return Reflect.get(target, prop, receiver);
+			},
+		});
+
+		const result = await getDashboardAggregates(wrapped, "u1", now);
+		expect(batchCalls).toBe(1);
+		expect(result.contentTrend).toHaveLength(14);
+		expect(result.contentTrend.find((p) => p.date === "2026-09-18")).toEqual({
+			date: "2026-09-18",
+			watchlists: 1,
+			channels: 1,
+			channelReports: [{ id: 1, name: "Reports", count: 1 }],
+		});
+	});
 });
