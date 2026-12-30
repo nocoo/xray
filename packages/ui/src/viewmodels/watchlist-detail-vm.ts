@@ -1123,6 +1123,10 @@ export function createWatchlistDetailVm(
 					return deps.createModel ? deps.createModel(cfg) : createMagpieModel(cfg, { fetchImpl });
 				},
 				getPrompts: () => ({ status: promptsStatus, prompts }),
+				getItemOrder: (itemId) => {
+					const idx = store.getState().items.findIndex((it) => it.id === itemId);
+					return idx >= 0 ? idx : Number.MAX_SAFE_INTEGER;
+				},
 				onTranslated: handleLiveTranslated,
 				...deps.coordinatorOptions,
 			});

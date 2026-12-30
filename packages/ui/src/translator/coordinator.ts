@@ -61,6 +61,7 @@ export type CoordinatorOptions = {
 	flusher: TranslationFlusher;
 	createModel: () => LanguageModel;
 	getPrompts: () => PromptsSnapshot;
+	getItemOrder?: (itemId: number) => number;
 	onTranslated: (snapshot: LiveTranslationSnapshot) => void;
 	createMutationId?: () => string;
 	runTimeoutMs?: number;
@@ -154,6 +155,13 @@ export function createTranslationCoordinator(opts: CoordinatorOptions): Translat
 			if (entry.activeLease !== null) continue;
 			if (entry.priority) prio.push(entry);
 			else norm.push(entry);
+		}
+		const getOrder = opts.getItemOrder;
+		if (getOrder) {
+			const byFeedOrder = (a: QueueEntry, b: QueueEntry) =>
+				getOrder(a.item.id) - getOrder(b.item.id);
+			if (prio.length > 1) prio.sort(byFeedOrder);
+			if (norm.length > 1) norm.sort(byFeedOrder);
 		}
 		return [...prio, ...norm];
 	}

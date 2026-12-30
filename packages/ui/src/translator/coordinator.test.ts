@@ -800,4 +800,65 @@ describe("translator/coordinator", () => {
 		]);
 		coord.dispose();
 	});
+
+	test("getItemOrder keeps batches in strict top-to-bottom feed order even when earlier items arrive late", async () => {
+		const flusher = createTranslationFlusher({
+			debounceMs: 5,
+			putBatch: async (items) => ({
+				updated: items.map((i) => ({
+					id: i.id,
+					translationVersion: i.baseTranslationVersion + 1,
+				})),
+				rejectedIds: [],
+			}),
+		});
+		const feedOrder = new Map<number, number>([
+			[101, 0],
+			[102, 1],
+			[103, 2],
+			[104, 3],
+		]);
+		const listedBatches: number[][] = [];
+		let step = 0;
+		const model = new MockLanguageModelV4({
+			doGenerate: async ({ prompt }) => {
+				step++;
+				const last = extractLastToolOutput(prompt);
+				if (step % 2 === 1) return toolCallResult("list_pending_posts", { limit: 2 });
+				const posts = (last?.posts ?? []) as Array<{ lease_id: string; id: number }>;
+				listedBatches.push(posts.map((p) => p.id));
+				return toolCallResult("write_translations", {
+					items: posts.map((p) => ({
+						lease_id: p.lease_id,
+						id: p.id,
+						translated_text: `译文 ${p.id}`,
+					})),
+				});
+			},
+		});
+
+		const coord = createTranslationCoordinator({
+			flusher,
+			createModel: () => model,
+			maxBatchItems: 2,
+			getItemOrder: (id) => feedOrder.get(id) ?? Number.MAX_SAFE_INTEGER,
+			getPrompts: () => ({
+				status: "loaded",
+				prompts: { translationPrompt: null, summaryPrompt: null },
+			}),
+			onTranslated: () => {},
+		});
+
+		// Enqueue out of feed order (104, 102, 103, then 101) — coordinator must still translate 101, 102 then 103, 104!
+		coord.enqueue([makeItem(104), makeItem(102), makeItem(103), makeItem(101)], {
+			origin: "auto",
+			priority: false,
+		});
+		await vi.waitFor(() => expect(coord.getState().running).toBe(false));
+		expect(listedBatches).toEqual([
+			[101, 102],
+			[103, 104],
+		]);
+		coord.dispose();
+	});
 });
