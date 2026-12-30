@@ -54,8 +54,10 @@ export function createZhetoSettingsVm(api: ZhetoSettingsApi) {
 					webhookUrl: form.getState().webhookUrl === s.webhookUrl ? "" : form.getState().webhookUrl,
 					saved: true,
 				});
+				return true;
 			} catch (e) {
 				form.setState({ error: errMsg(e) });
+				return false;
 			}
 		},
 	};

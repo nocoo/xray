@@ -939,7 +939,7 @@ test.describe("L3 local Magpie translation flow", () => {
 			// Saving ONLY windowHours keeps legacy >4000-char prompt untouched via dirty-only PATCH.
 			await page.getByLabel(/Ingest window hours/i).fill("48");
 			await page.getByRole("button", { name: /Save account & prompts/i }).click();
-			await expect(page.getByText("Saved.")).toBeVisible();
+			await expect(page.getByText("Account & prompt settings saved").first()).toBeVisible();
 
 			await page.reload();
 			await expect(page.getByLabel(/Ingest window hours/i)).toHaveValue("48", { timeout: 15_000 });
@@ -949,7 +949,7 @@ test.describe("L3 local Magpie translation flow", () => {
 			await page.getByLabel("Translation prompt").fill("Keep code identifiers verbatim");
 			await page.getByLabel("Summary prompt (optional)").fill("Summarize in one sentence");
 			await page.getByRole("button", { name: /Save account & prompts/i }).click();
-			await expect(page.getByText("Saved.")).toBeVisible();
+			await expect(page.getByText("Account & prompt settings saved").first()).toBeVisible();
 
 			await page.reload();
 			await expect(page.getByLabel("Translation prompt")).toHaveValue(
@@ -963,10 +963,11 @@ test.describe("L3 local Magpie translation flow", () => {
 			// Local Magpie refresh groups, test connection, and save.
 			await page.getByRole("textbox", { name: "Gateway key" }).fill("mgp_settings_secret");
 			await page.getByRole("button", { name: "Refresh groups" }).click();
+			await expect(page.getByText(/Loaded \d+ model group/).first()).toBeVisible();
 			await page.getByRole("button", { name: "Test connection" }).click();
-			await expect(page.getByText(/Connected \(/)).toBeVisible();
+			await expect(page.getByText(/Connected \(/).first()).toBeVisible();
 			await page.getByRole("button", { name: "Save local Magpie" }).click();
-			await expect(page.getByText("Local Magpie settings saved.")).toBeVisible();
+			await expect(page.getByText("Local Magpie settings saved").first()).toBeVisible();
 
 			await page.reload();
 			await expect(page.getByRole("textbox", { name: "Gateway key" })).toHaveValue(

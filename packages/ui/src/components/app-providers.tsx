@@ -40,7 +40,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
 			<AccentProvider defaultAccent="primary" persist={false} paletteOverrides={XRAY_ACCENT}>
 				<LinkProvider render={AppLink}>
 					<TooltipProvider delayDuration={0}>
-						<Toaster />
+						<Toaster position="top-center" />
 						{children}
 					</TooltipProvider>
 				</LinkProvider>

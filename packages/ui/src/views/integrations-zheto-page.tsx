@@ -1,4 +1,4 @@
-import { Button, Field, Input, LayerCard } from "@nocoo/basalt";
+import { Button, Field, Input, LayerCard, toast } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { SensitiveInput } from "@nocoo/basalt/components/sensitive-input";
@@ -16,7 +16,7 @@ import { createZhetoSettingsVm } from "@/viewmodels/zheto-settings-vm";
 export function IntegrationsZhetoPage() {
 	usePageBreadcrumbs([{ label: "Integrations" }, { label: "zhe.to" }]);
 	const vm = useMemo(() => createZhetoSettingsVm(zhetoApi), []);
-	const { settings, webhookUrl, folder, error, saved, loading } = useVm(vm);
+	const { settings, webhookUrl, folder, error, loading } = useVm(vm);
 	useUnsavedDraft(vm.isDirty());
 
 	useEffect(() => {
@@ -34,8 +34,7 @@ export function IntegrationsZhetoPage() {
 				description="Save posts to zhe.to."
 			/>
 
-			{error && <Banner tone="danger" size="sm" description={error} />}
-			{saved && <Banner tone="neutral" size="sm" description="Saved." />}
+			{error && <Banner role="alert" tone="danger" size="sm" description={error} />}
 			<LayerCard className="max-w-lg">
 				<LayerCard.Header divided>
 					<LayerCard.Title asChild>
@@ -59,9 +58,11 @@ export function IntegrationsZhetoPage() {
 							</p>
 							<form
 								className="space-y-3"
-								onSubmit={(ev) => {
+								onSubmit={async (ev) => {
 									ev.preventDefault();
-									void vm.save();
+									if (await vm.save()) {
+										toast.success("zhe.to settings saved");
+									}
 								}}
 							>
 								<Field label="Webhook URL">

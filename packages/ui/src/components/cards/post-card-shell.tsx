@@ -1,4 +1,5 @@
-import { LayerCard } from "@nocoo/basalt";
+import { LayerCard, toast } from "@nocoo/basalt";
+import { Banner } from "@nocoo/basalt/components/banner";
 import { MessageSquareQuote } from "@nocoo/basalt/icons";
 import type { SourceType } from "@xray/shared";
 import { type ReactNode, type Ref, useCallback, useEffect, useState } from "react";
@@ -72,8 +73,10 @@ export function usePostCardActions({
 		const res = await postZhetoSave({ url: saveUrl, note: saveNote });
 		if (res.ok) {
 			setZhetoStatus("saved");
+			toast.success("Saved to zhe.to");
 		} else {
 			setZhetoStatus("error");
+			toast.danger(res.error ?? "Failed to save to zhe.to");
 			setTimeout(() => setZhetoStatus("idle"), 3000);
 		}
 	}, [saveUrl, zhetoStatus, saveNote]);
@@ -174,12 +177,14 @@ export function PostCardShell({
 			{beforeActionBar}
 
 			{translateError && (
-				<div
+				<Banner
+					role="alert"
+					tone="danger"
+					size="sm"
 					data-testid="card-translate-error"
-					className="border-t border-basalt-danger/30 bg-basalt-danger-tint px-3 py-2"
-				>
-					<p className="break-words text-xs text-basalt-danger">{translateError}</p>
-				</div>
+					description={translateError}
+					className="rounded-none border-t border-basalt-danger/30 text-xs"
+				/>
 			)}
 
 			{showFooter && (

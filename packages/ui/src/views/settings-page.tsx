@@ -1,4 +1,4 @@
-import { Button, Field, Input, LayerCard } from "@nocoo/basalt";
+import { Button, Field, Input, LayerCard, toast } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { SectionRule } from "@nocoo/basalt/components/section-rule";
@@ -41,6 +41,35 @@ export function SettingsPage() {
 		};
 	}, [accountVm, magpieVm]);
 
+	const onSaveAccount = async (ev: React.FormEvent) => {
+		ev.preventDefault();
+		if (await accountVm.save()) {
+			toast.success("Account & prompt settings saved");
+		}
+	};
+
+	const onSaveMagpie = (ev: React.FormEvent) => {
+		ev.preventDefault();
+		if (magpieVm.save()) {
+			toast.success("Local Magpie settings saved");
+		}
+	};
+
+	const onRefreshGroups = async () => {
+		if (await magpieVm.refreshGroups()) {
+			const count = magpieVm.getState().groups.length;
+			toast.success(`Loaded ${count} model group${count === 1 ? "" : "s"}`);
+		}
+	};
+
+	const onTestMagpie = async () => {
+		const ok = await magpieVm.testConnection();
+		const msg = magpieVm.getState().testMsg;
+		if (ok && msg) {
+			toast.success(msg);
+		}
+	};
+
 	return (
 		<div className="min-w-0 space-y-basalt-layout-lg">
 			<PageHeader
@@ -56,8 +85,9 @@ export function SettingsPage() {
 				id="account"
 				title={<SectionLabel icon={UserRound}>Account &amp; Prompts</SectionLabel>}
 			>
-				{account.error && <Banner tone="danger" size="sm" description={account.error} />}
-				{account.saved && <Banner tone="neutral" size="sm" description="Saved." />}
+				{account.error && (
+					<Banner role="alert" tone="danger" size="sm" description={account.error} />
+				)}
 				<LayerCard padding="none">
 					<LayerCard.Body className="space-y-basalt-layout">
 						{account.loading ? (
@@ -71,10 +101,7 @@ export function SettingsPage() {
 								)}
 								<form
 									className="grid min-w-0 gap-4 sm:grid-cols-2"
-									onSubmit={(ev) => {
-										ev.preventDefault();
-										void accountVm.save();
-									}}
+									onSubmit={(ev) => void onSaveAccount(ev)}
 								>
 									<Field label="Ingest window hours (1–168)">
 										<Input
@@ -136,13 +163,7 @@ export function SettingsPage() {
 							Stored only in this browser&apos;s local storage and never sent to X-Ray cloud.
 							Translations run locally against your Magpie gateway and sync back to D1 in batches.
 						</p>
-						<form
-							className="grid min-w-0 gap-4 sm:grid-cols-2"
-							onSubmit={(ev) => {
-								ev.preventDefault();
-								magpieVm.save();
-							}}
-						>
+						<form className="grid min-w-0 gap-4 sm:grid-cols-2" onSubmit={onSaveMagpie}>
 							<Field label="Magpie URL">
 								<Input
 									value={magpie.baseUrl}
@@ -187,7 +208,7 @@ export function SettingsPage() {
 										variant="outline"
 										size="sm"
 										disabled={magpie.refreshing || magpie.testing}
-										onClick={() => void magpieVm.refreshGroups()}
+										onClick={() => void onRefreshGroups()}
 									>
 										<RefreshCw
 											className={cn("size-4", magpie.refreshing && "animate-spin")}
@@ -199,18 +220,13 @@ export function SettingsPage() {
 								</div>
 							</Field>
 
-							{(magpie.testMsg || magpie.error || magpie.saved) && (
+							{((magpie.testOk === false && magpie.testMsg) || magpie.error) && (
 								<div className="space-y-2 sm:col-span-2">
-									{magpie.testMsg && (
-										<Banner
-											tone={magpie.testOk === false ? "danger" : "neutral"}
-											size="sm"
-											description={magpie.testMsg}
-										/>
+									{magpie.testOk === false && magpie.testMsg && (
+										<Banner role="alert" tone="danger" size="sm" description={magpie.testMsg} />
 									)}
-									{magpie.error && <Banner tone="danger" size="sm" description={magpie.error} />}
-									{magpie.saved && !magpie.error && (
-										<Banner tone="neutral" size="sm" description="Local Magpie settings saved." />
+									{magpie.error && (
+										<Banner role="alert" tone="danger" size="sm" description={magpie.error} />
 									)}
 								</div>
 							)}
@@ -222,7 +238,7 @@ export function SettingsPage() {
 									size="sm"
 									loading={magpie.testing}
 									disabled={magpie.testing || magpie.refreshing}
-									onClick={() => void magpieVm.testConnection()}
+									onClick={() => void onTestMagpie()}
 								>
 									<PlugZap className="size-4" strokeWidth={1.5} aria-hidden="true" />
 									Test connection

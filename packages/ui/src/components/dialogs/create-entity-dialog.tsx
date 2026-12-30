@@ -8,6 +8,7 @@ import {
 	Field,
 	Input,
 } from "@nocoo/basalt";
+import { Banner } from "@nocoo/basalt/components/banner";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
@@ -159,7 +160,7 @@ export function EditEntityDialog({
 						<Field label="Icon">
 							<WatchlistIconPicker value={icon} onValueChange={setIcon} />
 						</Field>
-						{error && <p className="text-sm text-basalt-danger">{error}</p>}
+						{error && <Banner role="alert" tone="danger" size="sm" description={error} />}
 					</div>
 
 					<DialogFooter>
@@ -280,7 +281,7 @@ export function CreateEntityDialog({
 						<Field label="Icon">
 							<WatchlistIconPicker value={icon} onValueChange={setIcon} />
 						</Field>
-						{error && <p className="text-sm text-basalt-danger">{error}</p>}
+						{error && <Banner role="alert" tone="danger" size="sm" description={error} />}
 					</div>
 
 					<DialogFooter>

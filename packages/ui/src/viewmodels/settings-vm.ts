@@ -109,8 +109,10 @@ export function createSettingsVm(api: SettingsApi) {
 						cur.summaryPrompt === summaryPrompt ? persisted.summaryPrompt : cur.summaryPrompt,
 					saved: true,
 				});
+				return true;
 			} catch (e) {
 				form.setState({ error: errMsg(e) });
+				return false;
 			}
 		},
 	};

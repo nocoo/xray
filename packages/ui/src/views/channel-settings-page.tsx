@@ -1,4 +1,4 @@
-import { Button, ConfirmDialog, Field, Input, LayerCard } from "@nocoo/basalt";
+import { Button, ConfirmDialog, Field, Input, LayerCard, toast } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { CodeBlock } from "@nocoo/basalt/components/code";
 import { Empty } from "@nocoo/basalt/components/empty";
@@ -92,7 +92,6 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 	const [creatingToken, setCreatingToken] = useState(false);
 	const createTokenButton = useRef<HTMLButtonElement>(null);
 	const actionButton = useRef<HTMLButtonElement | null>(null);
-	const [saved, setSaved] = useState(false);
 	const [revoking, setRevoking] = useState<ManagedToken | null>(null);
 	const [editingKey, setEditingKey] = useState<ManagedToken | null>(null);
 	const [deleting, setDeleting] = useState(false);
@@ -184,7 +183,9 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 							className="min-w-0 space-y-4"
 							onSubmit={async (event) => {
 								event.preventDefault();
-								if (await vm.update(channel.id, name, description)) setSaved(true);
+								if (await vm.update(channel.id, name, description)) {
+									toast.success("Channel updated");
+								}
 							}}
 						>
 							<div className="grid min-w-0 gap-4">
@@ -196,7 +197,6 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 										maxLength={120}
 										onChange={(event) => {
 											setName(event.target.value);
-											setSaved(false);
 										}}
 									/>
 								</Field>
@@ -208,17 +208,11 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 										maxLength={2000}
 										onChange={(event) => {
 											setDescription(event.target.value);
-											setSaved(false);
 										}}
 									/>
 								</Field>
 							</div>
 							<div className="flex flex-wrap items-center justify-end gap-3 border-t border-basalt-border pt-4">
-								{saved && (
-									<p role="status" className="text-sm text-basalt-muted-foreground">
-										Saved
-									</p>
-								)}
 								<Button size="sm" type="submit" disabled={busy || !name.trim() || !changed}>
 									Save changes
 								</Button>

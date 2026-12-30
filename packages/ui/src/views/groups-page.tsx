@@ -87,6 +87,9 @@ export function GroupsPage() {
 			if (ok) {
 				if (s.selectedId === deleteTarget.id) selectGroup(null);
 				notifyListsChanged();
+				toast.success("Group deleted");
+			} else {
+				toast.danger("Failed to delete group");
 			}
 			setDeleteTarget(null);
 		} finally {
@@ -96,11 +99,15 @@ export function GroupsPage() {
 
 	const onImport = async () => {
 		await vm.importMembers();
+		const info = vm.getState().importInfo;
+		if (info) toast.success(info);
 		notifyListsChanged();
 	};
 
 	const onCopyToWl = async () => {
 		await vm.copyToWatchlist();
+		const info = vm.getState().importInfo;
+		if (info) toast.success(info);
 		notifyListsChanged();
 	};
 
@@ -140,7 +147,7 @@ export function GroupsPage() {
 					className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
 				/>
 			)}
-			{s.error && <Banner tone="danger" size="sm" description={s.error} />}
+			{s.error && <Banner role="alert" tone="danger" size="sm" description={s.error} />}
 			{!s.loading && s.groups.length === 0 && !s.error && (
 				<LayerCard>
 					<LayerCard.Empty
@@ -391,7 +398,6 @@ export function GroupsPage() {
 								{s.copyBusy ? "Copying…" : "Copy members"}
 							</Button>
 						</div>
-						{s.importInfo && <p className="text-xs text-basalt-muted-foreground">{s.importInfo}</p>}
 					</LayerCard.Body>
 				</LayerCard>
 			)}

@@ -323,7 +323,9 @@ export function WatchlistDetailPage() {
 			{panel === "settings" ? (
 				<DockBody>
 					<div className="space-y-6" data-testid="settings-panel">
-						{s.settingsError && <Banner tone="danger" size="sm" description={s.settingsError} />}
+						{s.settingsError && (
+							<Banner role="alert" tone="danger" size="sm" description={s.settingsError} />
+						)}
 						<form className="space-y-4" onSubmit={(event) => void saveWlDetails(event)}>
 							<Field label="Name" required>
 								<Input
@@ -410,7 +412,9 @@ export function WatchlistDetailPage() {
 					</div>
 					<DockBody className="gap-0 p-0">
 						<div data-testid="ingest-logs">
-							{s.logsError && <Banner tone="danger" size="sm" description={s.logsError} />}
+							{s.logsError && (
+								<Banner role="alert" tone="danger" size="sm" description={s.logsError} />
+							)}
 							{s.logsLoading && s.logs.length === 0 ? (
 								<RowsSkeleton label="Loading activity" count={3} />
 							) : s.logs.length === 0 ? (
@@ -581,9 +585,10 @@ export function WatchlistDetailPage() {
 						}
 					/>
 
-					{s.error && <Banner tone="danger" size="sm" description={s.error} />}
+					{s.error && <Banner role="alert" tone="danger" size="sm" description={s.error} />}
 					{s.translateError && (
 						<Banner
+							role="alert"
 							data-testid="translate-error-banner"
 							tone="danger"
 							size="sm"
