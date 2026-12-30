@@ -144,6 +144,20 @@ describe("CRUD HTTP routes", () => {
 			).status,
 		).toBe(200);
 		expect(
+			(
+				await app.request(`/api/watchlists/${wl.id}/members/${member.id}`, {
+					method: "PATCH",
+					body: JSON.stringify({ note: "should-not-write", tagIds: [99999] }),
+					headers: { "content-type": "application/json" },
+				})
+			).status,
+		).toBe(400);
+		const afterInvalidPatch = (await (
+			await app.request(`/api/watchlists/${wl.id}/members`)
+		).json()) as { data: Array<{ id: number; note: string | null; tags: unknown[] }> };
+		expect(afterInvalidPatch.data.find((m) => m.id === member.id)?.note).toBe("n");
+		expect(afterInvalidPatch.data.find((m) => m.id === member.id)?.tags).toEqual([]);
+		expect(
 			(await app.request(`/api/watchlists/999/members/${member.id}`, { method: "DELETE" })).status,
 		).toBe(404);
 		expect(

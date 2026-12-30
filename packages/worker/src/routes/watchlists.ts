@@ -130,11 +130,16 @@ export async function patchMemberRoute(c: Context<AppEnv>) {
 	if (!wlId || !memberId) return jsonErr(c, "invalid id", 400);
 	const parsed = parseMemberPatchBody(await c.req.json().catch(() => null));
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
-	const data = await updateMember(c.env.DB, user.id, memberId, parsed.value, {
-		watchlistId: wlId,
-	});
-	if (!data) return jsonErr(c, "Not found", 404);
-	return jsonOk(c, data);
+	try {
+		const data = await updateMember(c.env.DB, user.id, memberId, parsed.value, {
+			watchlistId: wlId,
+		});
+		if (!data) return jsonErr(c, "Not found", 404);
+		return jsonOk(c, data);
+	} catch (e) {
+		if (e instanceof MemberValidationError) return jsonErr(c, e.message, 400);
+		throw e;
+	}
 }
 
 export async function deleteMemberRoute(c: Context<AppEnv>) {
