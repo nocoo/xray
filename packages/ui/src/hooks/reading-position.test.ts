@@ -163,3 +163,28 @@ test("ignores resize clamping from a retired scroll owner before its listener is
 	expect(element.scrollTop).toBe(0);
 	stop();
 });
+
+test("does not yank fresh articles at top=0 back to top when late images load", async () => {
+	const observe = vi.fn();
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			observe = observe;
+			disconnect() {}
+		},
+	);
+	const element = document.createElement("div");
+	element.append(document.createElement("article"));
+	element.scrollTop = 250;
+	const save = vi.fn();
+	const stop = restoreReadingPosition(element, 0, save);
+	expect(element.scrollTop).toBe(0);
+	expect(observe).not.toHaveBeenCalled();
+
+	element.scrollTop = 600;
+	element.dispatchEvent(new Event("load"));
+	expect(element.scrollTop).toBe(600);
+	element.dispatchEvent(new Event("scroll"));
+	expect(save).toHaveBeenCalledWith(600);
+	stop();
+});
