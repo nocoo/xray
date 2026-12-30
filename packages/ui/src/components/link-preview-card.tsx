@@ -114,7 +114,7 @@ export function LinkPreviewCard({
 			data-testid={testId}
 			aria-label={`${title} (opens in a new tab)`}
 			className={cn(
-				"group/link relative block overflow-hidden rounded-basalt-widget text-basalt-foreground transition-colors hover:border-basalt-primary/30 hover:bg-basalt-hover basalt-focus",
+				"group/link relative block overflow-hidden rounded-basalt-widget text-basalt-foreground no-underline transition-colors hover:border-basalt-primary/30 hover:bg-basalt-hover basalt-focus",
 				isDetail
 					? "border border-basalt-border/70 bg-basalt-background/60"
 					: "min-w-0 border border-basalt-border/60 bg-basalt-background/50",
@@ -136,7 +136,7 @@ export function LinkPreviewCard({
 						referrerPolicy="no-referrer"
 						className={
 							isDetail
-								? "max-h-64 w-full object-cover"
+								? "max-h-56 w-full object-cover"
 								: "aspect-[16/9] max-h-40 w-full object-cover transition-opacity group-hover/link:opacity-95"
 						}
 						onError={() => setFailedImage(image)}
@@ -147,7 +147,7 @@ export function LinkPreviewCard({
 				className={cn(
 					"relative",
 					isDetail
-						? "space-y-2 p-4"
+						? "space-y-1.5 p-3"
 						: showImage && hideTitle && !description
 							? "px-3 py-2"
 							: "space-y-1.5 p-3",

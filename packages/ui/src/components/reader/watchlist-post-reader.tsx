@@ -778,7 +778,7 @@ export function WatchlistPostReader({
 
 									<div className="space-y-5">
 										{showRichPreview && effectivePreview && (
-											<div className="font-sans">
+											<div className="reader-widget font-sans">
 												<LinkPreviewCard
 													url={
 														effectivePreview.url ||
@@ -810,7 +810,7 @@ export function WatchlistPostReader({
 										)}
 
 										{displayTweet.media && displayTweet.media.length > 0 && (
-											<div className="font-sans">
+											<div className="reader-widget font-sans">
 												<TweetMediaGrid
 													media={displayTweet.media}
 													tweetId={displayTweet.id}
@@ -822,13 +822,13 @@ export function WatchlistPostReader({
 										)}
 
 										{!showRichPreview && (
-											<div className="font-sans">
+											<div className="reader-widget font-sans">
 												<PostLinkList links={tweetPresentation.links} compact={false} />
 											</div>
 										)}
 
 										{displayTweet.quoted_tweet && (
-											<div className="font-sans">
+											<div className="reader-widget font-sans">
 												<QuotedTweetBlock
 													tweet={displayTweet.quoted_tweet}
 													compact={false}
@@ -845,7 +845,7 @@ export function WatchlistPostReader({
 										)}
 
 										{actions.isTranslated && translation?.summaryText && (
-											<div className="font-sans">
+											<div className="reader-widget font-sans">
 												<AiInsightStrip
 													text={translation.summaryText}
 													compact={false}
@@ -900,7 +900,7 @@ export function WatchlistPostReader({
 										)}
 
 										{customMeta?.url && showRichPreview && effectivePreview && (
-											<div className="font-sans">
+											<div className="reader-widget font-sans">
 												<LinkPreviewCard
 													url={customMeta.url}
 													kind={effectivePreview.kind}
@@ -912,7 +912,7 @@ export function WatchlistPostReader({
 										)}
 
 										{actions.isTranslated && translation?.summaryText && (
-											<div className="font-sans">
+											<div className="reader-widget font-sans">
 												<AiInsightStrip
 													text={translation.summaryText}
 													compact={false}

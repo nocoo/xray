@@ -250,6 +250,30 @@
 .channel-prose a {
 	color: hsl(var(--basalt-link));
 	text-decoration: underline;
+	text-decoration-color: hsl(var(--basalt-link) / 0.4);
+	text-underline-offset: 3px;
+}
+.channel-prose a:hover {
+	text-decoration-color: hsl(var(--basalt-link));
+}
+.channel-prose > header a,
+.channel-prose > footer a,
+.channel-prose .reader-widget a {
+	color: inherit;
+	text-decoration: none;
+}
+.channel-prose > header a:hover,
+.channel-prose .reader-widget a[data-inline-link]:hover {
+	text-decoration: underline;
+}
+.channel-prose .reader-widget p,
+.channel-prose .reader-widget blockquote,
+.channel-prose .reader-widget ul,
+.channel-prose .reader-widget ol {
+	margin-block: 0;
+}
+.channel-prose .reader-widget img {
+	margin-inline: 0;
 }
 .channel-prose pre {
 	overflow-x: auto;
