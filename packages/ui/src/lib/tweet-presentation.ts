@@ -18,10 +18,32 @@ export type TextToken =
 
 const TRAILING_TCO_RE = /(?:\s+https?:\/\/t\.co\/[\w-]+)+$/u;
 const SINGLE_TCO_RE = /^https?:\/\/t\.co\/[\w-]+$/u;
-const X_STATUS_PATH_RE = /^\/(?:i\/web|[^/]+)\/status\/(\d+)(?:\/(?:photo|video)\/\d+)?\/?$/i;
+const X_STATUS_PATH_RE = /^\/([A-Za-z0-9_]{1,15}|i\/web)\/status\/(\d{1,30})\/?$/i;
 const X_MEDIA_PATH_RE = /\/(?:photo|video)\/\d+\/?$/i;
 const RICH_TOKEN_RE =
 	/(https?:\/\/[^\s<>"')\]]+)|(^|[^\w/])#([A-Za-z0-9_\u4e00-\u9fff]+)|(^|[^\w/])@([A-Za-z0-9_]{1,15})\b/g;
+
+export const EMPTY_TWEET_METRICS: Tweet["metrics"] = {
+	retweet_count: 0,
+	like_count: 0,
+	reply_count: 0,
+	quote_count: 0,
+	view_count: 0,
+	bookmark_count: 0,
+};
+
+export function extractXStatusId(rawUrl: string): string | null {
+	let parsed: URL;
+	try {
+		parsed = new URL(rawUrl);
+	} catch {
+		return null;
+	}
+	const host = parsed.hostname.replace(/^(www|mobile)\./i, "").toLowerCase();
+	if (host !== "x.com" && host !== "twitter.com") return null;
+	if (X_MEDIA_PATH_RE.test(parsed.pathname)) return null;
+	return X_STATUS_PATH_RE.exec(parsed.pathname)?.[2] ?? null;
+}
 
 export function decodeTweetEntities(text: string): string {
 	return text.replaceAll("&amp;", "&").replaceAll("&lt;", "<").replaceAll("&gt;", ">");
@@ -97,11 +119,8 @@ function isSelfMediaOrQuoteUrl(
 	const isX = hostname === "x.com" || hostname === "twitter.com";
 	if (!isX) return false;
 	if (X_MEDIA_PATH_RE.test(parsed.pathname)) return true;
-	const statusMatch = X_STATUS_PATH_RE.exec(parsed.pathname);
-	if (statusMatch) {
-		const statusId = statusMatch[1];
-		if (statusId && (statusId === quotedTweetId || statusId === selfTweetId)) return true;
-	}
+	const statusId = X_STATUS_PATH_RE.exec(parsed.pathname)?.[2];
+	if (statusId && (statusId === quotedTweetId || statusId === selfTweetId)) return true;
 	return false;
 }
 
@@ -232,14 +251,7 @@ export function referencedPostToTweet(post: ReferencedPostPreview): Tweet {
 		},
 		created_at: post.createdAt ?? "",
 		url: post.url,
-		metrics: {
-			retweet_count: 0,
-			like_count: 0,
-			reply_count: 0,
-			quote_count: 0,
-			view_count: 0,
-			bookmark_count: 0,
-		},
+		metrics: { ...EMPTY_TWEET_METRICS },
 		is_retweet: false,
 		is_quote: false,
 		is_reply: false,
@@ -257,18 +269,16 @@ export function splitTextTokens(
 	const tokens: TextToken[] = [];
 	let lastIdx = 0;
 
+	const pushText = (end: number) => {
+		if (end > lastIdx) tokens.push({ kind: "text", value: text.slice(lastIdx, end) });
+	};
+
 	for (const match of text.matchAll(RICH_TOKEN_RE)) {
-		const rawUrl = match[1];
-		const hashPrefix = match[2];
-		const hashTag = match[3];
-		const mentionPrefix = match[4];
-		const mentionUser = match[5];
+		const [, rawUrl, hashPrefix, hashTag, mentionPrefix, mentionUser] = match;
 		const matchStart = match.index;
 
 		if (rawUrl) {
-			if (matchStart > lastIdx) {
-				tokens.push({ kind: "text", value: text.slice(lastIdx, matchStart) });
-			}
+			pushText(matchStart);
 			const mapped = urlReplacements?.get(rawUrl);
 			tokens.push({
 				kind: "url",
@@ -277,11 +287,8 @@ export function splitTextTokens(
 			});
 			lastIdx = matchStart + rawUrl.length;
 		} else if (hashTag) {
-			const prefixLen = hashPrefix?.length ?? 0;
-			const tokenStart = matchStart + prefixLen;
-			if (tokenStart > lastIdx) {
-				tokens.push({ kind: "text", value: text.slice(lastIdx, tokenStart) });
-			}
+			const tokenStart = matchStart + (hashPrefix?.length ?? 0);
+			pushText(tokenStart);
 			tokens.push({
 				kind: "hashtag",
 				tag: hashTag,
@@ -289,11 +296,8 @@ export function splitTextTokens(
 			});
 			lastIdx = tokenStart + 1 + hashTag.length;
 		} else if (mentionUser) {
-			const prefixLen = mentionPrefix?.length ?? 0;
-			const tokenStart = matchStart + prefixLen;
-			if (tokenStart > lastIdx) {
-				tokens.push({ kind: "text", value: text.slice(lastIdx, tokenStart) });
-			}
+			const tokenStart = matchStart + (mentionPrefix?.length ?? 0);
+			pushText(tokenStart);
 			tokens.push({
 				kind: "mention",
 				username: mentionUser,
@@ -303,8 +307,6 @@ export function splitTextTokens(
 		}
 	}
 
-	if (lastIdx < text.length) {
-		tokens.push({ kind: "text", value: text.slice(lastIdx) });
-	}
+	pushText(text.length);
 	return tokens;
 }

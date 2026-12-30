@@ -2112,4 +2112,147 @@ describe("watchlist-detail translation orchestration", () => {
 		});
 		vm.unmount();
 	});
+
+	test("stale reload with confirmed body + pending quote_only preserves body, and late ACK never resurrects deleted item", async () => {
+		let resolveQuotePut!: (res: ItemTranslationWriteResult) => void;
+		let resolveDeleteItemPut!: (res: ItemTranslationWriteResult) => void;
+		let putCount = 0;
+		const putTranslations = vi.fn(
+			async (
+				_wlId: number,
+				batch: ItemTranslationWriteInput[],
+			): Promise<ItemTranslationWriteResult> => {
+				putCount++;
+				if (putCount === 1) {
+					return {
+						updated: batch.map((b) => ({
+							id: b.id,
+							translationVersion: b.baseTranslationVersion + 1,
+						})),
+						skipped: [],
+						rejected: [],
+					};
+				}
+				if (putCount === 2) {
+					return new Promise<ItemTranslationWriteResult>((resolve) => {
+						resolveQuotePut = resolve;
+					});
+				}
+				return new Promise<ItemTranslationWriteResult>((resolve) => {
+					resolveDeleteItemPut = resolve;
+				});
+			},
+		);
+
+		const itemB: TimelineItem = {
+			...item,
+			id: 105,
+			externalId: "t105",
+			text: "to be deleted",
+			payload: { body: { tweet: { id: "t105", text: "to be deleted" } } },
+		};
+		const api = {
+			fetchWatchlist: vi.fn().mockResolvedValue({ ...wl, translateEnabled: true }),
+			fetchMembers: vi.fn().mockResolvedValue([]),
+			fetchItems: vi
+				.fn()
+				.mockResolvedValueOnce({ items: [item], next_cursor: null })
+				// Stale reload returning v0 untranslated while item 99 has confirmed v1 body + pending quote_only!
+				.mockResolvedValueOnce({
+					items: [
+						{
+							...item,
+							translatedText: null,
+							quotedTranslatedText: null,
+							summaryText: null,
+							translationVersion: 0,
+						},
+					],
+					next_cursor: null,
+				})
+				// Next load introduces itemB
+				.mockResolvedValueOnce({ items: [itemB], next_cursor: null }),
+			fetchWatchlistIngestLogs: vi.fn().mockResolvedValue([]),
+			deleteMember: vi.fn(),
+			deleteItem: vi.fn().mockResolvedValue({ deleted: true }),
+			deleteWatchlist: vi.fn(),
+			updateWatchlist: vi.fn(),
+		};
+
+		const vm = createWatchlistDetailVm(api, 3, {
+			storage: makeMemoryStorage(true),
+			dbScope: "e2e:stale-quote-and-delete",
+			userId: "u1",
+			fetchSettings: vi.fn().mockResolvedValue({
+				email: "a@b.c",
+				name: null,
+				image: null,
+				ingest: { windowHours: 24 },
+				ai: { translationPrompt: null, summaryPrompt: "Summary" },
+			}),
+			putTranslations,
+			createModel: () => makeAutoTranslatingModel({ summary: "Body summary" }),
+			flusherOptions: { debounceMs: 5, maxWaitMs: 20 },
+		});
+
+		vm.mount();
+		await vm.load();
+		// Wait for initial body + summary to confirm at v1
+		await vi.waitFor(() => expect(vm.getState().items[0]?.translationVersion).toBe(1));
+		expect(vm.getState().items[0]).toMatchObject({
+			translatedText: "ZH:hello world",
+			summaryText: "Body summary",
+		});
+
+		// Trigger quote_only supplement (stays pending on putCount === 2)
+		vm.onItemPreview(item.id, {
+			kind: "x_post",
+			url: "https://x.com/carol/status/q9",
+			title: "Carol",
+			description: "Late quote body",
+			imageUrl: null,
+			siteName: "X",
+			post: {
+				id: "q9",
+				url: "https://x.com/carol/status/q9",
+				text: "Late quote body",
+				authorName: "Carol",
+				authorHandle: "carol",
+				relation: "quoted",
+			},
+		});
+		await vi.waitFor(() => expect(putCount).toBe(2));
+
+		// Stale reload returning v0 null must retain BOTH confirmed v1 body/summary AND pending quote!
+		await vm.load({ silent: true });
+		expect(vm.getState().items[0]).toMatchObject({
+			translationVersion: 1,
+			translatedText: "ZH:hello world",
+			summaryText: "Body summary",
+			quotedTranslatedText: "ZH:Q:Late quote body",
+		});
+
+		resolveQuotePut({
+			updated: [{ id: item.id, translationVersion: 2 }],
+			skipped: [],
+			rejected: [],
+		});
+		await vi.waitFor(() => expect(vm.getState().items[0]?.translationVersion).toBe(2));
+
+		// Load itemB -> auto-translate puts in-flight -> delete itemB -> late ACK must not resurrect it!
+		await vm.load({ silent: true });
+		await vi.waitFor(() => expect(putCount).toBe(3));
+		expect(await vm.removeItem(itemB.id)).toBe(true);
+		expect(vm.getState().items).toEqual([]);
+
+		resolveDeleteItemPut({
+			updated: [{ id: itemB.id, translationVersion: 1 }],
+			skipped: [],
+			rejected: [],
+		});
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(vm.getState().items).toEqual([]);
+		vm.unmount();
+	});
 });

@@ -13,7 +13,11 @@ import type {
 import type { LanguageModel } from "ai";
 
 import type { IngestLog, Member, TimelineItem, Watchlist } from "@/api/watchlists";
-import { getTweetPresentation, referencedPostToTweet } from "@/lib/tweet-presentation";
+import {
+	extractXStatusId,
+	getTweetPresentation,
+	referencedPostToTweet,
+} from "@/lib/tweet-presentation";
 import type { Tweet, TweetEntities, TweetMedia } from "@/lib/tweet-types";
 import {
 	acquireSharedFlusher,
@@ -43,8 +47,6 @@ import { createStore, errMsg } from "./store";
 export const ITEMS_PAGE_LIMIT = 50;
 const PREVIEW_PREFETCH_CONCURRENCY = 3;
 const DEFAULT_PREVIEW_TIMEOUT_MS = 4_000;
-const X_MEDIA_PATH_RE = /\/(?:photo|video)\/\d+\/?$/i;
-const X_STATUS_PATH_RE = /^\/([A-Za-z0-9_]{1,15}|i\/web)\/status\/(\d{1,30})\/?$/i;
 
 export type SourceFilterValue = "all" | SourceType;
 export type TimeRangeValue = "all" | "1d" | "7d" | "30d";
@@ -437,17 +439,8 @@ export function needsReferencedPostPreview(item: TimelineItem): boolean {
 	if (tweet.referenced_id) return true;
 	const presentation = getTweetPresentation(tweet);
 	for (const link of presentation.links) {
-		try {
-			const parsed = new URL(link.url);
-			const host = parsed.hostname.replace(/^(www|mobile)\./i, "").toLowerCase();
-			if (host !== "x.com" && host !== "twitter.com") continue;
-			if (X_MEDIA_PATH_RE.test(parsed.pathname)) continue;
-			const match = X_STATUS_PATH_RE.exec(parsed.pathname);
-			const statusId = match?.[2];
-			if (statusId && statusId !== tweet.id) return true;
-		} catch {
-			// Ignore invalid link URLs.
-		}
+		const statusId = extractXStatusId(link.url);
+		if (statusId && statusId !== tweet.id) return true;
 	}
 	return false;
 }
@@ -542,6 +535,32 @@ type ConfirmedHighWater = {
 	summaryText: string | null;
 };
 
+type TranslationPatch = {
+	quoteOnly: boolean;
+	translatedText?: string | null;
+	quotedTranslatedText: string | null;
+	summaryText?: string | null;
+	translationVersion?: number;
+};
+
+function applyTranslationPatch(item: TimelineItem, patch: TranslationPatch): TimelineItem {
+	return {
+		...item,
+		...(patch.translationVersion !== undefined
+			? { translationVersion: patch.translationVersion }
+			: {}),
+		...(patch.quoteOnly
+			? {}
+			: {
+					translatedText: patch.translatedText ?? null,
+					summaryText: patch.summaryText ?? null,
+				}),
+		quotedTranslatedText: patch.quotedTranslatedText,
+		aiStatus: "succeeded",
+		translationError: null,
+	};
+}
+
 async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | null> {
 	if (timeoutMs <= 0) return promise;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -607,6 +626,7 @@ export function createWatchlistDetailVm(
 
 	const pendingOverlays = new Map<number, PendingOverlay>();
 	const confirmedHighWater = new Map<number, ConfirmedHighWater>();
+	const deletedItemIds = new Set<number>();
 
 	let manualError: string | null = null;
 	let flusherError: string | null = null;
@@ -644,74 +664,45 @@ export function createWatchlistDetailVm(
 	}
 
 	function mergeIncomingItem(incoming: TimelineItem): TimelineItem {
-		const pending = pendingOverlays.get(incoming.id);
-		if (pending) {
-			if (incoming.contentVersion > pending.contentVersion) {
-				pendingOverlays.delete(incoming.id);
-				const confirmed = confirmedHighWater.get(incoming.id);
-				if (confirmed && incoming.contentVersion > confirmed.contentVersion) {
-					confirmedHighWater.delete(incoming.id);
-				}
-			} else {
-				const confirmed = confirmedHighWater.get(incoming.id);
-				const effectiveVersion =
-					confirmed && confirmed.contentVersion === incoming.contentVersion
-						? Math.max(incoming.translationVersion, confirmed.translationVersion)
-						: incoming.translationVersion;
-				if (pending.mode === "quote_only") {
-					return {
-						...incoming,
-						translationVersion: effectiveVersion,
-						quotedTranslatedText: pending.quotedTranslatedText,
-						aiStatus: "succeeded",
-						translationError: null,
-					};
-				}
-				return {
-					...incoming,
-					translationVersion: effectiveVersion,
-					translatedText: pending.translatedText,
-					quotedTranslatedText: pending.quotedTranslatedText,
-					summaryText: pending.summaryText,
-					aiStatus: "succeeded",
-					translationError: null,
-				};
-			}
-		}
-
 		const confirmed = confirmedHighWater.get(incoming.id);
+		let base = incoming;
 		if (confirmed) {
 			if (incoming.contentVersion > confirmed.contentVersion) {
 				confirmedHighWater.delete(incoming.id);
-				return incoming;
+			} else if (incoming.translationVersion < confirmed.translationVersion) {
+				base = applyTranslationPatch(incoming, confirmed);
+			} else if (!pendingOverlays.has(incoming.id)) {
+				// Server caught up to confirmed high-water version and no local overlay remains.
+				confirmedHighWater.delete(incoming.id);
 			}
-			if (incoming.translationVersion < confirmed.translationVersion) {
-				if (confirmed.quoteOnly) {
-					return {
-						...incoming,
-						translationVersion: confirmed.translationVersion,
-						quotedTranslatedText: confirmed.quotedTranslatedText,
-						aiStatus: "succeeded",
-						translationError: null,
-					};
-				}
-				return {
-					...incoming,
-					translationVersion: confirmed.translationVersion,
-					translatedText: confirmed.translatedText,
-					quotedTranslatedText: confirmed.quotedTranslatedText,
-					summaryText: confirmed.summaryText,
-					aiStatus: "succeeded",
-					translationError: null,
-				};
-			}
-			// Server caught up to confirmed high-water version.
-			confirmedHighWater.delete(incoming.id);
 		}
-		return incoming;
+
+		const pending = pendingOverlays.get(incoming.id);
+		if (!pending) return base;
+		if (incoming.contentVersion > pending.contentVersion) {
+			pendingOverlays.delete(incoming.id);
+			return base;
+		}
+		if (pending.mode === "quote_only") {
+			// Preserve optimistic body from an in-flight initial write if incoming is still untranslated.
+			const preserveBody = !base.translatedText && pending.translatedText != null;
+			return applyTranslationPatch(base, {
+				quoteOnly: !preserveBody,
+				translatedText: pending.translatedText,
+				quotedTranslatedText: pending.quotedTranslatedText,
+				summaryText: pending.summaryText,
+			});
+		}
+		return applyTranslationPatch(base, {
+			quoteOnly: false,
+			translatedText: pending.translatedText,
+			quotedTranslatedText: pending.quotedTranslatedText,
+			summaryText: pending.summaryText,
+		});
 	}
 
 	function handleLiveTranslated(snapshot: LiveTranslationSnapshot) {
+		if (deletedItemIds.has(snapshot.itemId)) return;
 		const curItems = store.getState().items;
 		const existing = curItems.find((it) => it.id === snapshot.itemId);
 		const prevOverlay = pendingOverlays.get(snapshot.itemId);
@@ -742,25 +733,16 @@ export function createWatchlistDetailVm(
 
 		if (existing && existing.contentVersion === snapshot.contentVersion) {
 			store.setState({
-				items: curItems.map((it) => {
-					if (it.id !== snapshot.itemId) return it;
-					if (isQuoteOnly) {
-						return {
-							...it,
-							quotedTranslatedText: snapshot.quotedTranslatedText,
-							aiStatus: "succeeded",
-							translationError: null,
-						};
-					}
-					return {
-						...it,
-						translatedText: snapshot.translatedText,
-						quotedTranslatedText: snapshot.quotedTranslatedText,
-						summaryText: snapshot.summaryText,
-						aiStatus: "succeeded",
-						translationError: null,
-					};
-				}),
+				items: curItems.map((it) =>
+					it.id === snapshot.itemId
+						? applyTranslationPatch(it, {
+								quoteOnly: isQuoteOnly,
+								translatedText: snapshot.translatedText,
+								quotedTranslatedText: snapshot.quotedTranslatedText,
+								summaryText: snapshot.summaryText,
+							})
+						: it,
+				),
 			});
 		}
 		syncTranslationState();
@@ -769,6 +751,10 @@ export function createWatchlistDetailVm(
 	function handleFlusherEvent(event: FlusherEvent, snap: FlusherSnapshot) {
 		if (event.type === "confirmed") {
 			const { itemId, mutationId, translationVersion, record } = event;
+			if (deletedItemIds.has(itemId)) {
+				syncTranslationState(snap);
+				return;
+			}
 			const curItems = store.getState().items;
 			const existingItem = curItems.find((it) => it.id === itemId);
 			const activeOverlay = pendingOverlays.get(itemId);
@@ -809,24 +795,13 @@ export function createWatchlistDetailVm(
 						if (!overlayMatches) {
 							return { ...it, translationVersion: nextVersion };
 						}
-						if (isQuoteOnly) {
-							return {
-								...it,
-								translationVersion: nextVersion,
-								quotedTranslatedText: record.quotedTranslatedText,
-								aiStatus: "succeeded",
-								translationError: null,
-							};
-						}
-						return {
-							...it,
+						return applyTranslationPatch(it, {
+							quoteOnly: isQuoteOnly,
 							translationVersion: nextVersion,
 							translatedText: record.translatedText,
 							quotedTranslatedText: record.quotedTranslatedText,
 							summaryText: record.summaryText,
-							aiStatus: "succeeded",
-							translationError: null,
-						};
+						});
 					}),
 				});
 			}
@@ -835,6 +810,10 @@ export function createWatchlistDetailVm(
 		}
 
 		if (event.type === "rejected") {
+			if (deletedItemIds.has(event.itemId)) {
+				syncTranslationState(snap);
+				return;
+			}
 			const activeOverlay = pendingOverlays.get(event.itemId);
 			if (activeOverlay?.mutationId === event.mutationId) {
 				pendingOverlays.delete(event.itemId);
@@ -862,7 +841,7 @@ export function createWatchlistDetailVm(
 			if (event.permanent) {
 				flusherError = event.message;
 				for (const id of event.itemIds) {
-					flusherItemErrors.set(id, event.message);
+					if (!deletedItemIds.has(id)) flusherItemErrors.set(id, event.message);
 				}
 			}
 			syncTranslationState(snap);
@@ -967,39 +946,67 @@ export function createWatchlistDetailVm(
 		);
 	}
 
+	function dispatchTranslation(
+		targets: TimelineItem[],
+		opts: {
+			origin: "auto" | "manual";
+			priority: boolean;
+			force: boolean;
+			stopEpoch: number;
+			awaitPreviews?: boolean;
+		},
+	): Promise<void> | undefined {
+		const coord = coordinator;
+		if (!coord || targets.length === 0) return;
+		const readyNow: TimelineItem[] = [];
+		const needPreview: TimelineItem[] = [];
+		for (const it of targets) {
+			if (needsReferencedPostPreview(it)) needPreview.push(it);
+			else readyNow.push(it);
+		}
+		if (readyNow.length > 0) {
+			coord.enqueue(readyNow.map(toTranslatableItem), {
+				origin: opts.origin,
+				priority: opts.priority,
+				force: opts.force,
+			});
+		}
+		if (needPreview.length > 0) {
+			const pending = preResolvePreviewsAndEnqueue(needPreview, opts);
+			if (opts.awaitPreviews) return pending;
+			void pending;
+		}
+	}
+
 	function maybeAutoTranslate(items: TimelineItem[], capturedStopEpoch: number) {
 		if (!mounted || !coordinator) return;
 		if (!store.getState().wl?.translateEnabled) return;
 		if (promptsStatus !== "loaded") return;
 		if (coordinator.getStopEpoch() !== capturedStopEpoch) return;
-		const cfg = loadMagpieConfig(deps?.storage);
-		if (!isMagpieConfigured(cfg)) return;
+		if (!isMagpieConfigured(loadMagpieConfig(deps?.storage))) return;
 
 		const untranslated = items.filter((it) => !it.translatedText?.trim());
-		if (untranslated.length === 0) return;
+		dispatchTranslation(untranslated, {
+			origin: "auto",
+			priority: false,
+			force: false,
+			stopEpoch: capturedStopEpoch,
+		});
+	}
 
-		const readyNow: TimelineItem[] = [];
-		const needPreview: TimelineItem[] = [];
-		for (const it of untranslated) {
-			if (needsReferencedPostPreview(it)) needPreview.push(it);
-			else readyNow.push(it);
-		}
-
-		if (readyNow.length > 0) {
-			coordinator.enqueue(readyNow.map(toTranslatableItem), {
-				origin: "auto",
-				priority: false,
-				force: false,
-			});
-		}
-		if (needPreview.length > 0) {
-			void preResolvePreviewsAndEnqueue(needPreview, {
-				origin: "auto",
-				priority: false,
-				force: false,
-				stopEpoch: capturedStopEpoch,
-			});
-		}
+	async function runSingleItemTranslation(itemId: number, force: boolean) {
+		if (!(await ensureManualReady(itemId))) return;
+		const coord = coordinator;
+		if (!coord) return;
+		const target = store.getState().items.find((it) => it.id === itemId);
+		if (!target) return;
+		await dispatchTranslation([target], {
+			origin: "manual",
+			priority: true,
+			force,
+			stopEpoch: coord.getStopEpoch(),
+			awaitPreviews: true,
+		});
 	}
 
 	async function ensureManualReady(targetItemId?: number): Promise<boolean> {
@@ -1135,7 +1142,7 @@ export function createWatchlistDetailVm(
 					api.fetchItems(id, itemOpts),
 				]);
 				if (seq !== loadSeq) return;
-				const merged = it.items.map(mergeIncomingItem);
+				const merged = it.items.filter((row) => !deletedItemIds.has(row.id)).map(mergeIncomingItem);
 				store.setState({
 					wl: w,
 					members: m,
@@ -1259,78 +1266,22 @@ export function createWatchlistDetailVm(
 			if (!(await ensureManualReady())) return;
 			const coord = coordinator;
 			if (!coord) return;
-			const capturedStopEpoch = coord.getStopEpoch();
 			const untranslated = store.getState().items.filter((it) => !it.translatedText?.trim());
-			if (untranslated.length === 0) return;
-
-			const readyNow: TimelineItem[] = [];
-			const needPreview: TimelineItem[] = [];
-			for (const it of untranslated) {
-				if (needsReferencedPostPreview(it)) needPreview.push(it);
-				else readyNow.push(it);
-			}
-			if (readyNow.length > 0) {
-				coord.enqueue(readyNow.map(toTranslatableItem), {
-					origin: "manual",
-					priority: true,
-					force: false,
-				});
-			}
-			if (needPreview.length > 0) {
-				void preResolvePreviewsAndEnqueue(needPreview, {
-					origin: "manual",
-					priority: true,
-					force: false,
-					stopEpoch: capturedStopEpoch,
-				});
-			}
+			dispatchTranslation(untranslated, {
+				origin: "manual",
+				priority: true,
+				force: false,
+				stopEpoch: coord.getStopEpoch(),
+			});
 		},
 		async stopTranslate() {
 			await coordinator?.cancel({ flushMode: "normal" });
 		},
 		async translateItem(itemId: number) {
-			if (!(await ensureManualReady(itemId))) return;
-			const coord = coordinator;
-			if (!coord) return;
-			const target = store.getState().items.find((it) => it.id === itemId);
-			if (!target) return;
-			const capturedStopEpoch = coord.getStopEpoch();
-			if (needsReferencedPostPreview(target)) {
-				await preResolvePreviewsAndEnqueue([target], {
-					origin: "manual",
-					priority: true,
-					force: false,
-					stopEpoch: capturedStopEpoch,
-				});
-				return;
-			}
-			coord.enqueue([toTranslatableItem(target)], {
-				origin: "manual",
-				priority: true,
-				force: false,
-			});
+			await runSingleItemTranslation(itemId, false);
 		},
 		async retranslateItem(itemId: number) {
-			if (!(await ensureManualReady(itemId))) return;
-			const coord = coordinator;
-			if (!coord) return;
-			const target = store.getState().items.find((it) => it.id === itemId);
-			if (!target) return;
-			const capturedStopEpoch = coord.getStopEpoch();
-			if (needsReferencedPostPreview(target)) {
-				await preResolvePreviewsAndEnqueue([target], {
-					origin: "manual",
-					priority: true,
-					force: true,
-					stopEpoch: capturedStopEpoch,
-				});
-				return;
-			}
-			coord.enqueue([toTranslatableItem(target)], {
-				origin: "manual",
-				priority: true,
-				force: true,
-			});
+			await runSingleItemTranslation(itemId, true);
 		},
 		async loadMore() {
 			const {
@@ -1349,7 +1300,9 @@ export function createWatchlistDetailVm(
 				const itemOpts = buildItemOpts(sourceFilter, timeRange, nextCursor);
 				const it = await api.fetchItems(id, itemOpts);
 				if (seq !== loadSeq) return;
-				const mergedNew = it.items.map(mergeIncomingItem);
+				const mergedNew = it.items
+					.filter((row) => !deletedItemIds.has(row.id))
+					.map(mergeIncomingItem);
 				const existingIds = new Set(store.getState().items.map((row) => row.id));
 				const uniqueNew = mergedNew.filter((row) => !existingIds.has(row.id));
 				store.setState({
@@ -1375,6 +1328,7 @@ export function createWatchlistDetailVm(
 		async removeItem(itemId: number, onBeforeRemove?: () => Promise<void> | void) {
 			try {
 				await api.deleteItem(itemId);
+				deletedItemIds.add(itemId);
 				coordinator?.removeItem(itemId);
 				pendingOverlays.delete(itemId);
 				confirmedHighWater.delete(itemId);

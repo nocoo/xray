@@ -164,3 +164,34 @@ test("member loading preserves refresh data and ignores superseded group respons
 		error: null,
 	});
 });
+
+test("out-of-order group loads discard stale results and parallel reloads preserve member errors", async () => {
+	const g2 = { ...group, id: 2, name: "Fresh" };
+	let resolveSlowLoad!: (v: (typeof group)[]) => void;
+	const a = api();
+	vi.mocked(a.fetchGroups)
+		.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					resolveSlowLoad = resolve;
+				}),
+		)
+		.mockResolvedValueOnce([g2]);
+
+	const vm = createGroupsVm(a, 1);
+	const slow = vm.load();
+	await vm.load();
+	expect(vm.getState().groups).toEqual([g2]);
+	resolveSlowLoad([group]);
+	await slow;
+	expect(vm.getState().groups).toEqual([g2]);
+
+	// removeMember runs loadMembers + load in parallel so a failing loadMembers error is not wiped by load()
+	vi.mocked(a.fetchGroupMembers).mockRejectedValueOnce(new Error("members down"));
+	vi.mocked(a.fetchGroups).mockResolvedValueOnce([g2]);
+	await vm.removeMember(10);
+	expect(vm.getState().membersError).toBe("members down");
+	expect(vm.getState().error).toBe("members down");
+	expect(vm.getState().loading).toBe(false);
+	expect(vm.getState().membersLoading).toBe(false);
+});

@@ -167,5 +167,21 @@ describe("createMagpieSettingsVm", () => {
 		expect(await vm.testConnection()).toBe(false);
 		expect(vm.getState().testOk).toBe(false);
 		expect(vm.getState().testMsg).toMatch(/401/);
+
+		// refreshGroups surfaces HTTP error and clears refreshing flag
+		expect(await vm.refreshGroups()).toBe(false);
+		expect(vm.getState().refreshing).toBe(false);
+		expect(vm.getState().error).toMatch(/401/);
+
+		// Custom group not in /models list still reports responded message when probe succeeds
+		const customFetch = vi
+			.fn()
+			.mockResolvedValueOnce(Response.json({ data: [{ id: "group/fast" }] }))
+			.mockResolvedValueOnce(Response.json({ choices: [{ message: { content: "ok" } }] }));
+		const vm2 = createMagpieSettingsVm({ storage, fetchImpl: customFetch });
+		vm2.load();
+		vm2.patchForm({ apiKey: "mgp_ok", group: "group/custom" });
+		expect(await vm2.testConnection()).toBe(true);
+		expect(vm2.getState().testMsg).toMatch(/group "group\/custom" responded/);
 	});
 });

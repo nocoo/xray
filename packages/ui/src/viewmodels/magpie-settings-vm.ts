@@ -72,6 +72,27 @@ export function createMagpieSettingsVm(deps: MagpieSettingsDeps) {
 		}
 	}
 
+	async function runAbortable<T>(
+		run: (signal: AbortSignal) => Promise<T>,
+		onSuccess: (value: T) => boolean,
+		onError: (message: string) => void,
+	): Promise<boolean> {
+		const seq = requestSeq;
+		const ac = new AbortController();
+		activeAbort = ac;
+		try {
+			const result = await run(ac.signal);
+			if (seq !== requestSeq) return false;
+			return onSuccess(result);
+		} catch (e) {
+			if (seq !== requestSeq) return false;
+			onError(errMsg(e));
+			return false;
+		} finally {
+			if (activeAbort === ac) activeAbort = null;
+		}
+	}
+
 	return {
 		...form,
 		load() {
@@ -143,7 +164,6 @@ export function createMagpieSettingsVm(deps: MagpieSettingsDeps) {
 		},
 		async refreshGroups(): Promise<boolean> {
 			cancelPendingRequest();
-			const seq = requestSeq;
 			const cur = form.getState();
 			const norm = normalizeMagpieOrigin(cur.baseUrl);
 			if (!norm.ok) {
@@ -154,67 +174,54 @@ export function createMagpieSettingsVm(deps: MagpieSettingsDeps) {
 				form.setState({ error: "Magpie Gateway Key is required", refreshing: false });
 				return false;
 			}
-			const ac = new AbortController();
-			activeAbort = ac;
 			const snapshot = {
 				baseUrl: norm.origin,
 				apiKey: cur.apiKey.trim(),
 				group: cur.group.trim() || DEFAULT_MAGPIE_GROUP,
 			};
 			form.setState({ refreshing: true, error: null });
-			try {
-				const groups = await listMagpieGroups(snapshot, { fetchImpl, signal: ac.signal });
-				if (seq !== requestSeq) return false;
-				activeAbort = null;
-				form.setState({
-					refreshing: false,
-					groups: mergeGroupOptions(groups, snapshot.group),
-					error: null,
-				});
-				return true;
-			} catch (e) {
-				if (seq !== requestSeq) return false;
-				activeAbort = null;
-				form.setState({ refreshing: false, error: errMsg(e) });
-				return false;
-			}
+			return runAbortable(
+				(signal) => listMagpieGroups(snapshot, { fetchImpl, signal }),
+				(groups) => {
+					form.setState({
+						refreshing: false,
+						groups: mergeGroupOptions(groups, snapshot.group),
+						error: null,
+					});
+					return true;
+				},
+				(message) => form.setState({ refreshing: false, error: message }),
+			);
 		},
 		async testConnection(): Promise<boolean> {
 			cancelPendingRequest();
-			const seq = requestSeq;
 			const cur = form.getState();
-			const ac = new AbortController();
-			activeAbort = ac;
 			const snapshot = {
 				baseUrl: cur.baseUrl,
 				apiKey: cur.apiKey,
 				group: cur.group.trim() || DEFAULT_MAGPIE_GROUP,
 			};
 			form.setState({ testing: true, testOk: null, testMsg: null, error: null });
-			try {
-				const res = await testMagpieConnection(snapshot, { fetchImpl, signal: ac.signal });
-				if (seq !== requestSeq) return false;
-				activeAbort = null;
-				const nextGroups =
-					res.groups.length > 0 ? mergeGroupOptions(res.groups, snapshot.group) : cur.groups;
-				const msg = res.ok
-					? res.groupFound
-						? `Connected (${res.latencyMs}ms · ${res.groups.length} groups)`
-						: `Connected (${res.latencyMs}ms · group "${snapshot.group}" responded)`
-					: (res.error ?? "Connection failed");
-				form.setState({
-					testing: false,
-					groups: nextGroups,
-					testOk: res.ok,
-					testMsg: msg,
-				});
-				return res.ok;
-			} catch (e) {
-				if (seq !== requestSeq) return false;
-				activeAbort = null;
-				form.setState({ testing: false, testOk: false, testMsg: errMsg(e) });
-				return false;
-			}
+			return runAbortable(
+				(signal) => testMagpieConnection(snapshot, { fetchImpl, signal }),
+				(res) => {
+					const nextGroups =
+						res.groups.length > 0 ? mergeGroupOptions(res.groups, snapshot.group) : cur.groups;
+					const msg = res.ok
+						? res.groupFound
+							? `Connected (${res.latencyMs}ms · ${res.groups.length} groups)`
+							: `Connected (${res.latencyMs}ms · group "${snapshot.group}" responded)`
+						: (res.error ?? "Connection failed");
+					form.setState({
+						testing: false,
+						groups: nextGroups,
+						testOk: res.ok,
+						testMsg: msg,
+					});
+					return res.ok;
+				},
+				(message) => form.setState({ testing: false, testOk: false, testMsg: message }),
+			);
 		},
 		dispose() {
 			cancelPendingRequest();

@@ -4,6 +4,7 @@ import {
 	compactPostText,
 	decodeTweetEntities,
 	extractFallbackArticle,
+	extractXStatusId,
 	getTweetPresentation,
 	isArticleBodyDuplicate,
 	isRedundantPreviewTitle,
@@ -22,6 +23,11 @@ describe("tweet-presentation", () => {
 			"check https://t.co/a1 for details",
 		);
 		expect(stripTrailingMediaTco("https://t.co/only")).toBe("https://t.co/only");
+		expect(extractXStatusId("https://x.com/alice/status/123456")).toBe("123456");
+		expect(extractXStatusId("https://mobile.twitter.com/i/web/status/789/")).toBe("789");
+		expect(extractXStatusId("https://x.com/alice/status/123/photo/1")).toBeNull();
+		expect(extractXStatusId("https://example.com/alice/status/123")).toBeNull();
+		expect(extractXStatusId("not-a-url")).toBeNull();
 	});
 
 	test("parseTweetLink classifies external links, X articles, and filters self media/quotes", () => {

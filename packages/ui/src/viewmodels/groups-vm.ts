@@ -56,6 +56,7 @@ export function createGroupsVm(api: GroupsApi, initialSelectedId: number | null 
 		copyBusy: false,
 	});
 
+	const listSeq = createSequencer();
 	const membersSeq = createSequencer();
 	const vm = {
 		...store,
@@ -77,12 +78,12 @@ export function createGroupsVm(api: GroupsApi, initialSelectedId: number | null 
 		},
 		async load() {
 			store.setState({ loading: true, error: null });
-			try {
-				const [groups, watchlists] = await Promise.all([api.fetchGroups(), api.fetchWatchlists()]);
-				store.setState({ groups, watchlists, loading: false });
-			} catch (e) {
-				store.setState({ error: errMsg(e), loading: false });
-			}
+			await runSequenced(
+				listSeq,
+				() => Promise.all([api.fetchGroups(), api.fetchWatchlists()]),
+				([groups, watchlists]) => store.setState({ groups, watchlists, loading: false }),
+				(message) => store.setState({ error: message, loading: false }),
+			);
 		},
 		async loadMembers(id: number) {
 			if (id !== store.getState().selectedId) return;
@@ -116,8 +117,7 @@ export function createGroupsVm(api: GroupsApi, initialSelectedId: number | null 
 			if (selectedId == null) return;
 			try {
 				await api.deleteGroupMember(selectedId, memberId);
-				await vm.loadMembers(selectedId);
-				await vm.load();
+				await Promise.all([vm.loadMembers(selectedId), vm.load()]);
 			} catch (e) {
 				store.setState({ error: errMsg(e) });
 			}
@@ -133,8 +133,7 @@ export function createGroupsVm(api: GroupsApi, initialSelectedId: number | null 
 					importText: "",
 					importBusy: false,
 				});
-				await vm.loadMembers(selectedId);
-				await vm.load();
+				await Promise.all([vm.loadMembers(selectedId), vm.load()]);
 			} catch (e) {
 				store.setState({ error: errMsg(e), importBusy: false });
 			}
