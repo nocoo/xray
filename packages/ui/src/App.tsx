@@ -71,6 +71,7 @@ export function App() {
 						<Route path="/" element={<DashboardPage />} />
 						<Route path="/watchlist" element={<WatchlistsPage />} />
 						<Route path="/watchlist/:id" element={<WatchlistDetailPage />} />
+						<Route path="/watchlist/:id/items/:itemId" element={<WatchlistDetailPage />} />
 						<Route path="/channels" element={<ChannelsManagePage />} />
 						<Route path="/channels/:channelId/settings" element={<ChannelSettingsPage />} />
 						<Route path="/channels/:channelId" element={<ChannelsPage />} />

@@ -1,7 +1,7 @@
 import { Button } from "@nocoo/basalt";
 import { MessageCircle, Quote, Repeat2 } from "@nocoo/basalt/icons";
 import type { ItemPreview, SourceType } from "@xray/shared";
-import { memo, type Ref, useCallback, useMemo, useRef, useState } from "react";
+import { memo, type Ref, useCallback, useMemo, useRef } from "react";
 
 import { ExpandableText } from "@/components/expandable-text";
 import { XVerified } from "@/components/icons/x-verified";
@@ -27,7 +27,6 @@ import { cn } from "@/lib/utils";
 
 import type { LightboxMediaItem, LightboxSlide } from "./media-lightbox";
 import { type CardTranslationData, PostCardShell, usePostCardActions } from "./post-card-shell";
-import { TweetDetailDialog } from "./post-detail-dialog";
 import { TweetMediaGrid } from "./tweet-media";
 import { PostLinkList, QuotedTweetBlock, RichPostText } from "./tweet-parts";
 
@@ -45,6 +44,7 @@ export interface TweetCardProps {
 	translateError?: string | null;
 	onTranslate?: () => void;
 	onRetranslate?: () => void;
+	onOpenDetail?: (opener?: HTMLElement) => void;
 	onRemove?: () => void;
 	watchlistId?: number;
 	itemId?: number;
@@ -65,13 +65,12 @@ export const TweetCard = memo(function TweetCard({
 	translateError = null,
 	onTranslate,
 	onRetranslate,
+	onOpenDetail,
 	onRemove,
 	watchlistId,
 	itemId,
 	onOpenMedia,
 }: TweetCardProps) {
-	const [detailOpen, setDetailOpen] = useState(false);
-	const detailOpenerRef = useRef<HTMLElement | null>(null);
 	const localCardRef = useRef<HTMLDivElement | null>(null);
 	const bindRefs = useMergedRef(localCardRef, cardRef);
 
@@ -91,10 +90,12 @@ export const TweetCard = memo(function TweetCard({
 		[onOpenMedia],
 	);
 
-	const openDetail = useCallback((opener: HTMLElement) => {
-		detailOpenerRef.current = opener;
-		setDetailOpen(true);
-	}, []);
+	const openDetail = useCallback(
+		(opener?: HTMLElement) => {
+			onOpenDetail?.(opener);
+		},
+		[onOpenDetail],
+	);
 
 	const originalPresentation = useMemo(() => getTweetPresentation(tweet), [tweet]);
 	const hasMainMedia = Boolean(tweet.media && tweet.media.length > 0);
@@ -213,7 +214,7 @@ export const TweetCard = memo(function TweetCard({
 				translation={actions.translationControl}
 				onRetranslate={actions.retranslate}
 				save={saveControl}
-				onOpenDetail={openDetail}
+				onOpenDetail={onOpenDetail ? openDetail : undefined}
 				onRemove={onRemove}
 			>
 				{(tweet.is_retweet || tweet.is_reply || tweet.is_quote) && (
@@ -320,7 +321,7 @@ export const TweetCard = memo(function TweetCard({
 						lines={bodyClampLines}
 						contentKey={compactText}
 						revealKey={actions.bodyRevealKey}
-						onOpenDialog={openBodyInDialog ? openDetail : undefined}
+						onOpenDialog={openBodyInDialog && onOpenDetail ? openDetail : undefined}
 						className={cn(
 							"break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground",
 							translating && "animate-translating-pulse",
@@ -350,7 +351,7 @@ export const TweetCard = memo(function TweetCard({
 							variant={hasMainMedia ? "strip" : "card"}
 							hideTitle={hidePreviewTitle}
 						/>
-						{showArticleDialogLink && (
+						{showArticleDialogLink && onOpenDetail && (
 							<Button
 								type="button"
 								variant="link"
@@ -385,29 +386,10 @@ export const TweetCard = memo(function TweetCard({
 									: "Open original post on X"
 						}
 						onOpenSlide={openSlide}
-						onOpenDetail={openDetail}
+						onOpenDetail={onOpenDetail ? openDetail : undefined}
 					/>
 				)}
 			</PostCardShell>
-
-			{detailOpen && (
-				<TweetDetailDialog
-					open={detailOpen}
-					onOpenChange={setDetailOpen}
-					returnFocusRef={detailOpenerRef}
-					tweet={displayTweet}
-					preview={effectivePreview}
-					insightText={translation?.summaryText ?? null}
-					bodyRevealKey={actions.bodyRevealKey}
-					quoteRevealKey={actions.quoteRevealKey}
-					insightRevealKey={actions.insightRevealKey}
-					translateError={translateError}
-					translation={actions.translationControl}
-					onRetranslate={actions.retranslate}
-					save={saveControl}
-					onOpenSlide={openSlide}
-				/>
-			)}
 		</>
 	);
 });

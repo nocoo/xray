@@ -5,25 +5,14 @@ import {
 	PopoverTitle,
 	PopoverTrigger,
 } from "@nocoo/basalt/components/popover";
-import {
-	AArrowDown,
-	AArrowUp,
-	Ellipsis,
-	Link2,
-	Menu,
-	Pencil,
-	Settings,
-	Trash2,
-	Type,
-} from "@nocoo/basalt/icons";
+import { Ellipsis, Link2, Menu, Pencil, Settings, Trash2 } from "@nocoo/basalt/icons";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { Link } from "react-router";
 
-import type { readPreferences } from "@/lib/channel-reader";
+import { ReaderPreferencesPopover } from "@/components/reader/reader-preferences-controls";
+import type { ReaderPreferences } from "@/components/reader/use-reader-preferences";
 
 import { CopyTextButton } from "./copy-text-button";
-
-type Preferences = ReturnType<typeof readPreferences>;
 
 const actionClassName =
 	"min-h-11 w-full justify-start gap-3 px-3 text-left text-sm font-medium [&_svg]:stroke-[1.5]";
@@ -46,8 +35,8 @@ export function MobileReaderActions({
 	channelId: number;
 	text: string;
 	disabled: boolean;
-	preferences: Preferences;
-	onPreferences: (preferences: Preferences) => void;
+	preferences: ReaderPreferences;
+	onPreferences: (preferences: ReaderPreferences) => void;
 	onEdit: () => void;
 	onDelete: () => void;
 	linkCount: number;
@@ -65,58 +54,7 @@ export function MobileReaderActions({
 	}
 	return (
 		<>
-			<Popover>
-				<PopoverTrigger asChild>
-					<Button variant="ghost" size="icon" className="h-11 w-11" aria-label="Reading settings">
-						<Type className="h-5 w-5" aria-hidden="true" />
-					</Button>
-				</PopoverTrigger>
-				<PopoverContent
-					align="end"
-					arrow={false}
-					collisionPadding={12}
-					className="w-64 max-w-[calc(100vw-1.5rem)] p-3"
-					aria-label="Reading settings"
-				>
-					<PopoverTitle className="text-sm font-semibold leading-5">Reading settings</PopoverTitle>
-					<fieldset className="mt-3 space-y-3" aria-label="Reading preferences">
-						<div className="flex items-center justify-between gap-3">
-							<Button
-								variant="outline"
-								size="icon"
-								className="h-11 w-11"
-								aria-label="Decrease font size"
-								disabled={preferences.size <= 16}
-								onClick={() => onPreferences({ ...preferences, size: preferences.size - 2 })}
-							>
-								<AArrowDown className="h-5 w-5" aria-hidden="true" />
-							</Button>
-							<output className="text-sm tabular-nums" aria-live="polite">
-								{preferences.size}px
-							</output>
-							<Button
-								variant="outline"
-								size="icon"
-								className="h-11 w-11"
-								aria-label="Increase font size"
-								disabled={preferences.size >= 22}
-								onClick={() => onPreferences({ ...preferences, size: preferences.size + 2 })}
-							>
-								<AArrowUp className="h-5 w-5" aria-hidden="true" />
-							</Button>
-						</div>
-						<Button
-							variant="outline"
-							className="min-h-11 w-full"
-							aria-label="Use sans-serif font"
-							aria-pressed={preferences.sans}
-							onClick={() => onPreferences({ ...preferences, sans: !preferences.sans })}
-						>
-							{preferences.sans ? "Sans-serif font" : "Serif font"}
-						</Button>
-					</fieldset>
-				</PopoverContent>
-			</Popover>
+			<ReaderPreferencesPopover preferences={preferences} onPreferences={onPreferences} />
 			<Popover open={open} onOpenChange={setOpen}>
 				<PopoverTrigger asChild>
 					<Button

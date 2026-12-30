@@ -597,24 +597,24 @@ test.describe("L3 local Magpie translation flow", () => {
 		await expect(tweetCard.getByText("V2:Tweet body alpha")).toBeVisible({ timeout: 15_000 });
 		await expect(tweetCard.getByTestId("ai-insight")).toHaveCount(0);
 
-		// 2) Re-translate CustomItemCard via Detail Dialog header.
+		// 2) Re-translate CustomItemCard via Fullscreen Reader header.
 		const customCard = page.locator(
 			'[data-testid="posts-masonry-card"][data-source-type="custom"]',
 		);
 		await customCard.getByRole("button", { name: "Read full post" }).click();
-		const dialog = page.getByRole("dialog");
-		await expect(dialog.getByText("V1:Custom body beta")).toBeVisible();
-		await dialog.getByRole("button", { name: "Re-translate" }).click();
-		await expect(dialog.getByText("V2:Custom body beta")).toBeVisible({ timeout: 15_000 });
-		await expect(dialog.getByTestId("ai-insight")).toHaveCount(0);
+		const reader = page.getByTestId("watchlist-post-reader");
+		await expect(reader.getByText("V1:Custom body beta")).toBeVisible();
+		await reader.getByRole("button", { name: "Re-translate" }).click();
+		await expect(reader.getByText("V2:Custom body beta")).toBeVisible({ timeout: 15_000 });
+		await expect(reader.getByTestId("ai-insight")).toHaveCount(0);
 
-		// 3) Failed Re-translate keeps V2 translation visible AND shows error in BOTH dialog and card.
+		// 3) Failed Re-translate keeps V2 translation visible AND shows error in BOTH reader and card.
 		magpie.setFailStatus(401);
-		await dialog.getByRole("button", { name: "Re-translate" }).click();
-		await expect(dialog.getByTestId("detail-translate-error")).toContainText(/401/i, {
+		await reader.getByRole("button", { name: "Re-translate" }).click();
+		await expect(reader.getByTestId("detail-translate-error")).toContainText(/401/i, {
 			timeout: 15_000,
 		});
-		await expect(dialog.getByText("V2:Custom body beta")).toBeVisible();
+		await expect(reader.getByText("V2:Custom body beta")).toBeVisible();
 		await page.keyboard.press("Escape");
 		await expect(customCard.getByTestId("card-translate-error")).toContainText(/401/i);
 		await expect(customCard.getByText("V2:Custom body beta")).toBeVisible();

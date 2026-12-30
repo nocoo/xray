@@ -1,6 +1,6 @@
 import { Badge } from "@nocoo/basalt";
 import type { ItemPreview, SourceType } from "@xray/shared";
-import { memo, type Ref, useCallback, useMemo, useRef, useState } from "react";
+import { memo, type Ref, useCallback, useMemo, useRef } from "react";
 
 import { ExpandableText } from "@/components/expandable-text";
 import { hasRichPreview, LinkPreviewCard } from "@/components/link-preview-card";
@@ -15,7 +15,6 @@ import { compactPostText, isRedundantPreviewTitle } from "@/lib/tweet-presentati
 import { cn } from "@/lib/utils";
 
 import { type CardTranslationData, PostCardShell, usePostCardActions } from "./post-card-shell";
-import { CustomItemDetailDialog } from "./post-detail-dialog";
 import { RichPostText } from "./tweet-parts";
 
 export type CustomItemCardProps = {
@@ -34,6 +33,7 @@ export type CustomItemCardProps = {
 	translateError?: string | null;
 	onTranslate?: () => void;
 	onRetranslate?: () => void;
+	onOpenDetail?: (opener?: HTMLElement) => void;
 	onRemove?: () => void;
 	watchlistId?: number;
 	itemId?: number;
@@ -56,12 +56,11 @@ export const CustomItemCard = memo(function CustomItemCard({
 	translateError = null,
 	onTranslate,
 	onRetranslate,
+	onOpenDetail,
 	onRemove,
 	watchlistId,
 	itemId,
 }: CustomItemCardProps) {
-	const [detailOpen, setDetailOpen] = useState(false);
-	const detailOpenerRef = useRef<HTMLElement | null>(null);
 	const localCardRef = useRef<HTMLDivElement | null>(null);
 	const bindRefs = useMergedRef(localCardRef, cardRef);
 
@@ -85,10 +84,12 @@ export const CustomItemCard = memo(function CustomItemCard({
 		onPreviewLoaded,
 	});
 
-	const openDetail = useCallback((opener: HTMLElement) => {
-		detailOpenerRef.current = opener;
-		setDetailOpen(true);
-	}, []);
+	const openDetail = useCallback(
+		(opener?: HTMLElement) => {
+			onOpenDetail?.(opener);
+		},
+		[onOpenDetail],
+	);
 
 	const saveControl = actions.canSave
 		? { state: actions.zhetoStatus, onClick: () => void actions.save() }
@@ -113,7 +114,7 @@ export const CustomItemCard = memo(function CustomItemCard({
 				translation={actions.translationControl}
 				onRetranslate={actions.retranslate}
 				save={saveControl}
-				onOpenDetail={openDetail}
+				onOpenDetail={onOpenDetail ? openDetail : undefined}
 				onRemove={onRemove}
 			>
 				<div className="flex min-w-0 items-center justify-between gap-2">
@@ -133,7 +134,9 @@ export const CustomItemCard = memo(function CustomItemCard({
 					lines={loadedPreview?.imageUrl ? POST_TEXT_CLAMP_LINES : PURE_TEXT_CLAMP_LINES}
 					contentKey={compactBody}
 					revealKey={actions.bodyRevealKey}
-					onOpenDialog={shouldOpenTextInDialog({ text: compactBody }) ? openDetail : undefined}
+					onOpenDialog={
+						shouldOpenTextInDialog({ text: compactBody }) && onOpenDetail ? openDetail : undefined
+					}
 					className={cn(
 						"break-words text-basalt-md leading-5 whitespace-pre-wrap text-basalt-foreground/90",
 						translating && "animate-translating-pulse",
@@ -151,28 +154,6 @@ export const CustomItemCard = memo(function CustomItemCard({
 					/>
 				)}
 			</PostCardShell>
-
-			{detailOpen && (
-				<CustomItemDetailDialog
-					open={detailOpen}
-					onOpenChange={setDetailOpen}
-					returnFocusRef={detailOpenerRef}
-					title={title}
-					body={displayBody}
-					createdAt={createdAt}
-					authorName={authorName}
-					producer={producer}
-					url={url}
-					preview={loadedPreview}
-					insightText={translation?.summaryText ?? null}
-					bodyRevealKey={actions.bodyRevealKey}
-					insightRevealKey={actions.insightRevealKey}
-					translateError={translateError}
-					translation={actions.translationControl}
-					onRetranslate={actions.retranslate}
-					save={saveControl}
-				/>
-			)}
 		</>
 	);
 });

@@ -4,19 +4,15 @@ import { Banner } from "@nocoo/basalt/components/banner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@nocoo/basalt/components/dialog";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import {
-	AArrowDown,
-	AArrowUp,
 	ArrowLeft,
 	BookOpen,
 	Bot,
 	CalendarDays,
 	CheckCheck,
 	Clock,
-	Columns2,
 	Inbox,
 	Link2,
 	ListFilter,
-	Maximize2,
 	Menu,
 	Pencil,
 	Radio,
@@ -25,7 +21,6 @@ import {
 	Settings,
 	Trash2,
 	TriangleAlert,
-	Type,
 	UserRound,
 } from "@nocoo/basalt/icons";
 import { type ChannelArticle, type ChannelArticleSummary, extractArticleLinks } from "@xray/shared";
@@ -62,6 +57,12 @@ import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { EnvironmentSwitch } from "@/components/layout/environment-switch";
 import { ArticleSkeleton, RowsSkeleton } from "@/components/loading-skeletons";
 import { MobileReaderActions } from "@/components/mobile-reader-actions";
+import { ReaderPreferencesToolbar } from "@/components/reader/reader-preferences-controls";
+import { ReaderSurface } from "@/components/reader/reader-surface";
+import {
+	type ReaderPreferences,
+	useReaderPreferences,
+} from "@/components/reader/use-reader-preferences";
 import { SectionLabel } from "@/components/section-label";
 import { TagLabels } from "@/components/tag-labels";
 import { UnreadDot } from "@/components/unread-dot";
@@ -73,9 +74,7 @@ import {
 	articlePath,
 	initialArticle,
 	readerAction,
-	readerStorageKey,
 	readPosition,
-	readPreferences,
 	writeReaderValue,
 } from "@/lib/channel-reader";
 import { formatLocalDateTime } from "@/lib/utils";
@@ -256,6 +255,7 @@ const ChannelListPane = memo(function ChannelListPane({
 });
 
 const ChannelReaderPane = memo(function ChannelReaderPane({
+	isMobile,
 	article,
 	articleId,
 	articleLoading,
@@ -268,6 +268,7 @@ const ChannelReaderPane = memo(function ChannelReaderPane({
 	stackedLinksPanel,
 	onRetryReport,
 }: {
+	isMobile: boolean;
 	article: ChannelArticle | null;
 	articleId: number;
 	articleLoading: boolean;
@@ -275,96 +276,90 @@ const ChannelReaderPane = memo(function ChannelReaderPane({
 	emptyList: boolean;
 	filterQuery: string;
 	error: string | null;
-	preferences: ReturnType<typeof readPreferences>;
+	preferences: ReaderPreferences;
 	documentRef: RefObject<HTMLDivElement | null>;
 	stackedLinksPanel: ReactNode;
 	onRetryReport: () => void;
 }) {
 	return (
-		<div className="channel-detail">
-			<div
-				ref={documentRef}
-				role="document"
-				aria-label="Article content"
-				tabIndex={-1}
-				className="channel-document"
-				data-full-width={preferences.fullWidth}
-				aria-busy={articleLoading || (!article && listLoading)}
-			>
-				{article ? (
-					<article
-						className={`channel-prose${preferences.sans ? " channel-sans" : ""}`}
-						style={{ fontSize: preferences.size }}
-					>
-						<header className="mb-6 space-y-3 font-sans">
-							<h1 className="text-xl font-semibold leading-snug">{article.title}</h1>
-							<TagLabels tags={article.tags} />
-							<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-basalt-muted-foreground">
+		<ReaderSurface
+			isMobile={isMobile}
+			preferences={preferences}
+			documentRef={documentRef}
+			ariaLabel="Article content"
+			busy={articleLoading || (!article && listLoading)}
+			wrapArticle={Boolean(article)}
+			afterArticle={stackedLinksPanel}
+		>
+			{article ? (
+				<>
+					<header className="mb-6 space-y-3 font-sans">
+						<h1 className="text-xl font-semibold leading-snug">{article.title}</h1>
+						<TagLabels tags={article.tags} />
+						<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-basalt-muted-foreground">
+							<span className="inline-flex items-center gap-1">
+								<CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+								<time dateTime={article.reportDate} title="Report date">
+									{article.reportDate}
+								</time>
+							</span>
+							<span className="inline-flex items-center gap-1" title="Received">
+								<Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+								<span className="sr-only">Received</span>
+								<time dateTime={new Date(article.createdAtMs).toISOString()}>
+									{formatLocalDateTime(new Date(article.createdAtMs))}
+								</time>
+							</span>
+							{article.author && (
 								<span className="inline-flex items-center gap-1">
-									<CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-									<time dateTime={article.reportDate} title="Report date">
-										{article.reportDate}
-									</time>
+									<UserRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+									<span className="sr-only">Author:</span>
+									<span>{article.author}</span>
 								</span>
-								<span className="inline-flex items-center gap-1" title="Received">
-									<Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-									<span className="sr-only">Received</span>
-									<time dateTime={new Date(article.createdAtMs).toISOString()}>
-										{formatLocalDateTime(new Date(article.createdAtMs))}
-									</time>
-								</span>
-								{article.author && (
-									<span className="inline-flex items-center gap-1">
-										<UserRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-										<span className="sr-only">Author:</span>
-										<span>{article.author}</span>
-									</span>
-								)}
-								<span className="inline-flex items-center gap-1">
-									<Bot className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-									<span className="sr-only">Agent:</span>
-									<span>{article.sourceLabel}</span>
-								</span>
-							</div>
-						</header>
-						<ChannelMarkdown markdown={article.markdown} />
-					</article>
-				) : articleLoading || listLoading ? (
-					<ArticleSkeleton />
-				) : (
-					<LayerCard.Empty
-						className="channel-empty"
-						role="status"
-						icon={
-							error ? (
-								<TriangleAlert aria-hidden="true" />
-							) : emptyList && filterQuery ? (
-								<SearchX aria-hidden="true" />
-							) : (
-								<BookOpen aria-hidden="true" />
-							)
-						}
-						title={
-							error
-								? "Report unavailable"
-								: emptyList
-									? filterQuery
-										? "No matching reports"
-										: "Ready for your first report"
-									: "Select a report"
-						}
-						action={
-							error && articleId ? (
-								<Button variant="outline" size="sm" onClick={onRetryReport}>
-									Retry report
-								</Button>
-							) : undefined
-						}
-					/>
-				)}
-				{stackedLinksPanel}
-			</div>
-		</div>
+							)}
+							<span className="inline-flex items-center gap-1">
+								<Bot className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+								<span className="sr-only">Agent:</span>
+								<span>{article.sourceLabel}</span>
+							</span>
+						</div>
+					</header>
+					<ChannelMarkdown markdown={article.markdown} />
+				</>
+			) : articleLoading || listLoading ? (
+				<ArticleSkeleton />
+			) : (
+				<LayerCard.Empty
+					className="channel-empty"
+					role="status"
+					icon={
+						error ? (
+							<TriangleAlert aria-hidden="true" />
+						) : emptyList && filterQuery ? (
+							<SearchX aria-hidden="true" />
+						) : (
+							<BookOpen aria-hidden="true" />
+						)
+					}
+					title={
+						error
+							? "Report unavailable"
+							: emptyList
+								? filterQuery
+									? "No matching reports"
+									: "Ready for your first report"
+								: "Select a report"
+					}
+					action={
+						error && articleId ? (
+							<Button variant="outline" size="sm" onClick={onRetryReport}>
+								Retry report
+							</Button>
+						) : undefined
+					}
+				/>
+			)}
+		</ReaderSurface>
 	);
 });
 
@@ -383,10 +378,11 @@ export function ChannelsPage() {
 	const { key: navigationKey } = useLocation();
 	const navigationType = useNavigationType();
 	const user = useAuthUser();
-	const scope = readerStorageKey(user.id);
-	const [preferences, setPreferences] = useState(() =>
-		readPreferences(sessionStorage, `${scope}:preferences`),
-	);
+	const {
+		scope,
+		preferences,
+		updatePreferences: changePreferences,
+	} = useReaderPreferences(user.id);
 	const [mobileList, setMobileList] = useState(false);
 	const [editing, setEditing] = useState(false);
 	const [deleting, setDeleting] = useState(false);
@@ -597,10 +593,6 @@ export function ChannelsPage() {
 	const handleRetryReport = useCallback(() => {
 		void vm.selectArticle(channelId, articleId);
 	}, [vm, channelId, articleId]);
-	function changePreferences(next: typeof preferences) {
-		setPreferences(next);
-		writeReaderValue(sessionStorage, `${scope}:preferences`, JSON.stringify(next));
-	}
 
 	const linksPanel = article && hasLinks && (
 		<ArticleLinksPanel
@@ -759,71 +751,10 @@ export function ChannelsPage() {
 									</ActionTooltip>
 								)}
 								<div className="flex items-center gap-2">
-									<fieldset
-										className="flex min-w-0 items-center gap-2"
-										aria-label="Reading preferences"
-									>
-										<ActionTooltip
-											label={preferences.sans ? "Use serif font" : "Use sans-serif font"}
-										>
-											<Button
-												variant={preferences.sans ? "secondary" : "ghost"}
-												size="icon"
-												aria-label="Use sans-serif font"
-												aria-pressed={preferences.sans}
-												onClick={() =>
-													changePreferences({ ...preferences, sans: !preferences.sans })
-												}
-											>
-												<Type aria-hidden="true" className="h-4 w-4" />
-											</Button>
-										</ActionTooltip>
-										<ActionTooltip label={`Decrease font size · ${preferences.size}px`}>
-											<Button
-												variant="ghost"
-												size="icon"
-												aria-label="Decrease font size"
-												disabled={preferences.size <= 16}
-												onClick={() =>
-													changePreferences({ ...preferences, size: preferences.size - 2 })
-												}
-											>
-												<AArrowDown aria-hidden="true" className="h-4 w-4" />
-											</Button>
-										</ActionTooltip>
-										<ActionTooltip label={`Increase font size · ${preferences.size}px`}>
-											<Button
-												variant="ghost"
-												size="icon"
-												aria-label="Increase font size"
-												disabled={preferences.size >= 22}
-												onClick={() =>
-													changePreferences({ ...preferences, size: preferences.size + 2 })
-												}
-											>
-												<AArrowUp aria-hidden="true" className="h-4 w-4" />
-											</Button>
-										</ActionTooltip>
-										<ActionTooltip
-											label={preferences.fullWidth ? "Use readable width" : "Use full width"}
-										>
-											<Button
-												variant={preferences.fullWidth ? "secondary" : "ghost"}
-												size="icon"
-												aria-label="Use full reading width"
-												aria-pressed={preferences.fullWidth}
-												onClick={() =>
-													changePreferences({ ...preferences, fullWidth: !preferences.fullWidth })
-												}
-											>
-												{preferences.fullWidth ? (
-													<Columns2 aria-hidden="true" className="h-4 w-4" />
-												) : (
-													<Maximize2 aria-hidden="true" className="h-4 w-4" />
-												)}
-											</Button>
-										</ActionTooltip>
-									</fieldset>
+									<ReaderPreferencesToolbar
+										preferences={preferences}
+										onPreferences={changePreferences}
+									/>
 									<ActionTooltip label={`Related links (${links.length})`}>
 										<Button
 											ref={linksButton}
@@ -888,21 +819,20 @@ export function ChannelsPage() {
 						onLoadMore={handleLoadMore}
 					/>
 				</PaneSurface>
-				<PaneSurface isMobile={isMobile} className="channel-reading-panel">
-					<ChannelReaderPane
-						article={article}
-						articleId={articleId}
-						articleLoading={state.articleLoading}
-						listLoading={listLoading}
-						emptyList={emptyList}
-						filterQuery={filterQuery}
-						error={state.error}
-						preferences={preferences}
-						documentRef={documentRef}
-						stackedLinksPanel={stackedLinks ? linksPanel : null}
-						onRetryReport={handleRetryReport}
-					/>
-				</PaneSurface>
+				<ChannelReaderPane
+					isMobile={isMobile}
+					article={article}
+					articleId={articleId}
+					articleLoading={state.articleLoading}
+					listLoading={listLoading}
+					emptyList={emptyList}
+					filterQuery={filterQuery}
+					error={state.error}
+					preferences={preferences}
+					documentRef={documentRef}
+					stackedLinksPanel={stackedLinks ? linksPanel : null}
+					onRetryReport={handleRetryReport}
+				/>
 				{!stackedLinks && linksPanel}
 			</div>
 			{article && (

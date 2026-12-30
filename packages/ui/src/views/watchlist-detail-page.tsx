@@ -33,7 +33,7 @@ import {
 	Users,
 } from "@nocoo/basalt/icons";
 import type { ItemPreview } from "@xray/shared";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { requestItemPreview } from "@/api/item-preview";
@@ -51,6 +51,7 @@ import { MemberDialog } from "@/components/dialogs/member-dialog";
 import { EntityDetailsFields } from "@/components/entity-details-fields";
 import { usePageBreadcrumbs } from "@/components/layout/breadcrumbs-context";
 import { CardsSkeleton, RowsSkeleton } from "@/components/loading-skeletons";
+import { WatchlistPostReader } from "@/components/reader/watchlist-post-reader";
 import { SectionLabel } from "@/components/section-label";
 import { SourceFilter } from "@/components/source-filter";
 import { TimeRangeFilter } from "@/components/time-range-filter";
@@ -84,6 +85,7 @@ const WatchlistPostRow = memo(function WatchlistPostRow({
 	translateError,
 	bindCardRef,
 	actions,
+	onOpenDetail,
 	onOpenMedia,
 	onRemove,
 }: {
@@ -95,6 +97,7 @@ const WatchlistPostRow = memo(function WatchlistPostRow({
 	translateError: string | null;
 	bindCardRef: (itemId: number, el: HTMLDivElement | null) => void;
 	actions: PostRowActions;
+	onOpenDetail: (itemId: number) => void;
 	onOpenMedia: (media: LightboxMediaItem | null) => void;
 	onRemove: (item: TimelineItem) => void;
 }) {
@@ -112,6 +115,7 @@ const WatchlistPostRow = memo(function WatchlistPostRow({
 	const handleRetranslate = useCallback(() => {
 		void actions.retranslateItem(item.id);
 	}, [actions, item.id]);
+	const handleOpenDetail = useCallback(() => onOpenDetail(item.id), [onOpenDetail, item.id]);
 	const handleRemove = useCallback(() => onRemove(item), [onRemove, item]);
 
 	const translation = useMemo(
@@ -155,6 +159,7 @@ const WatchlistPostRow = memo(function WatchlistPostRow({
 					translateError={translateError}
 					onTranslate={handleTranslate}
 					onRetranslate={handleRetranslate}
+					onOpenDetail={handleOpenDetail}
 					onRemove={handleRemove}
 				/>
 			) : tweet ? (
@@ -174,6 +179,7 @@ const WatchlistPostRow = memo(function WatchlistPostRow({
 					translateError={translateError}
 					onTranslate={handleTranslate}
 					onRetranslate={handleRetranslate}
+					onOpenDetail={handleOpenDetail}
 					onOpenMedia={onOpenMedia}
 					onRemove={handleRemove}
 				/>
@@ -183,8 +189,9 @@ const WatchlistPostRow = memo(function WatchlistPostRow({
 });
 
 export function WatchlistDetailPage() {
-	const { id } = useParams();
+	const { id, itemId: itemIdParam } = useParams();
 	const watchlistId = Number(id);
+	const activeItemId = Number(itemIdParam) || 0;
 	const navigate = useNavigate();
 	const authUser = useAuthUserOptional();
 	const userId = authUser?.id ?? "anonymous";
@@ -206,6 +213,7 @@ export function WatchlistDetailPage() {
 	const isMobile = useIsMobile();
 	const cardRefs = useRef(new Map<number, HTMLDivElement>());
 	const postsScrollRef = useRef<HTMLDivElement>(null);
+	const savedScrollTopRef = useRef<number | null>(null);
 	const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
 
 	const bindCardRef = useCallback((itemId: number, el: HTMLDivElement | null) => {
@@ -294,12 +302,17 @@ export function WatchlistDetailPage() {
 	const confirmRemoveItem = useCallback(async () => {
 		if (!deleteTarget || deletingItem) return;
 		const target = deleteTarget;
+		const wasReadingTarget = activeItemId === target.id;
 		setDeletingItem(true);
 		try {
 			const ok = await vm.removeItem(target.id, async () => {
 				setDeleteTarget(null);
 				setDeletingItem(false);
-				await destroyCard(cardRefs.current.get(target.id) ?? null);
+				if (wasReadingTarget) {
+					navigate(`/watchlist/${watchlistId}`, { replace: true });
+				} else {
+					await destroyCard(cardRefs.current.get(target.id) ?? null);
+				}
 			});
 			if (ok) {
 				toast.success("Post removed");
@@ -309,7 +322,7 @@ export function WatchlistDetailPage() {
 		} finally {
 			setDeletingItem(false);
 		}
-	}, [deleteTarget, deletingItem, vm]);
+	}, [deleteTarget, deletingItem, vm, activeItemId, navigate, watchlistId]);
 
 	useEffect(() => {
 		vm.mount();
@@ -327,13 +340,63 @@ export function WatchlistDetailPage() {
 		};
 	}, [vm]);
 
+	const activeItemIndex = useMemo(
+		() => (activeItemId > 0 ? s.items.findIndex((item) => item.id === activeItemId) : -1),
+		[activeItemId, s.items],
+	);
+	const activeItem = activeItemIndex >= 0 ? (s.items[activeItemIndex] ?? null) : null;
+
+	const openPostReader = useCallback(
+		(targetItemId: number) => {
+			savedScrollTopRef.current = isMobile
+				? window.scrollY
+				: (postsScrollRef.current?.scrollTop ?? 0);
+			void navigate(`/watchlist/${watchlistId}/items/${targetItemId}`);
+		},
+		[isMobile, navigate, watchlistId],
+	);
+
+	const closePostReader = useCallback(() => {
+		void navigate(`/watchlist/${watchlistId}`);
+	}, [navigate, watchlistId]);
+
+	const openAdjacentPost = useCallback(
+		(offset: -1 | 1) => {
+			if (activeItemIndex < 0) return;
+			const next = s.items[activeItemIndex + offset];
+			if (next) void navigate(`/watchlist/${watchlistId}/items/${next.id}`, { replace: true });
+		},
+		[activeItemIndex, s.items, navigate, watchlistId],
+	);
+
+	useLayoutEffect(() => {
+		if (activeItemId > 0 || savedScrollTopRef.current === null) return;
+		const top = savedScrollTopRef.current;
+		savedScrollTopRef.current = null;
+		if (isMobile) window.scrollTo({ top });
+		else if (postsScrollRef.current) postsScrollRef.current.scrollTop = top;
+	}, [activeItemId, isMobile]);
+
 	usePageBreadcrumbs([
 		{ label: "Watchlists", href: "/watchlist" },
-		{ label: s.wl?.name ?? `#${watchlistId}` },
+		activeItemId > 0
+			? { label: s.wl?.name ?? `#${watchlistId}`, href: `/watchlist/${watchlistId}` }
+			: { label: s.wl?.name ?? `#${watchlistId}` },
+		...(activeItem
+			? [
+					{
+						label:
+							activeItem.title ||
+							(activeItem.authorUsername
+								? `@${activeItem.authorUsername}`
+								: `Post #${activeItem.id}`),
+					},
+				]
+			: []),
 	]);
 
 	useEffect(() => {
-		if (s.activeTab !== "posts" || !s.nextCursor) return;
+		if (activeItemId > 0 || s.activeTab !== "posts" || !s.nextCursor) return;
 		const root = postsScrollRef.current;
 		const target = loadMoreSentinelRef.current;
 		if (!root || !target) return;
@@ -347,7 +410,7 @@ export function WatchlistDetailPage() {
 		);
 		io.observe(target);
 		return () => io.disconnect();
-	}, [s.activeTab, s.nextCursor, vm]);
+	}, [activeItemId, s.activeTab, s.nextCursor, vm]);
 
 	const filteredMembers = useMemo(
 		() => filterMembers(s.members, s.sourceFilter, memberQuery),
@@ -524,302 +587,328 @@ export function WatchlistDetailPage() {
 
 	return (
 		<>
-			<div className="relative flex min-h-0 flex-1 flex-col">
-				<Tabs
-					value={s.activeTab}
-					onValueChange={(v) => vm.setActiveTab(v as "members" | "posts")}
-					className={cn("flex flex-col gap-basalt-layout", postsFeedActive && "min-h-0 flex-1")}
-				>
-					<PageHeader
-						title={<SectionLabel icon={resolveIcon(s.wl?.icon)}>{title}</SectionLabel>}
-						description={s.wl?.description ?? undefined}
-						actions={
-							<>
-								<ActionTooltip label="Reload">
-									<Button
-										variant="ghost"
-										size="icon"
-										type="button"
-										disabled={s.loading}
-										onClick={() => void vm.load()}
-										aria-label="Reload"
-									>
-										<RefreshCw
-											className={cn(
-												"h-4 w-4",
-												s.loading && "animate-spin motion-reduce:animate-none",
-											)}
-											aria-hidden="true"
-										/>
-									</Button>
-								</ActionTooltip>
-								<ActionTooltip label="Activity & ingest logs">
-									<Button
-										variant={panel === "activity" ? "secondary" : "ghost"}
-										size="icon"
-										type="button"
-										onClick={toggleActivity}
-										aria-label="Open activity panel"
-										aria-pressed={panel === "activity"}
-									>
-										<ScrollText className="h-4 w-4" aria-hidden="true" />
-									</Button>
-								</ActionTooltip>
-								<ActionTooltip label="Settings">
-									<Button
-										variant={panel === "settings" ? "secondary" : "ghost"}
-										size="icon"
-										type="button"
-										onClick={() => openPanel("settings")}
-										aria-label="Open settings panel"
-										aria-pressed={panel === "settings"}
-									>
-										<Settings className="h-4 w-4" aria-hidden="true" />
-									</Button>
-								</ActionTooltip>
-								{s.activeTab === "members" && (
-									<Button type="button" onClick={onAddMember}>
-										<Plus className="h-4 w-4" aria-hidden="true" />
-										Add member
-									</Button>
-								)}
-								{s.activeTab === "posts" &&
-									(s.translating ? (
-										<ActionTooltip label={stopTooltip}>
-											<Button
-												variant="secondary"
-												size="sm"
-												type="button"
-												data-testid="stop-translate-btn"
-												onClick={() => void vm.stopTranslate()}
-												aria-label="Stop translation"
-												className="gap-1.5 tabular-nums"
-											>
-												<Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-												{s.translationTotal > 0
-													? `${s.translationCompleted}/${s.translationTotal}`
-													: "Stop"}
-											</Button>
-										</ActionTooltip>
-									) : (
-										<ActionTooltip label="Translate untranslated posts">
-											<Button
-												variant="ghost"
-												size="icon"
-												type="button"
-												data-testid="translate-all-btn"
-												onClick={() => void vm.translateAll()}
-												aria-label="Translate posts"
-											>
-												<Languages className="h-4 w-4" aria-hidden="true" />
-											</Button>
-										</ActionTooltip>
-									))}
-							</>
-						}
-						filters={
-							<div className="flex w-full flex-wrap items-center justify-between gap-basalt-space-lg">
-								<TabsList aria-label="Watchlist view" className="shrink-0 flex-nowrap">
-									<TabsTrigger value="members" className="gap-basalt-control-gap">
-										<Users className="size-4" strokeWidth={1.5} aria-hidden="true" />
-										Members ({s.members.length})
-									</TabsTrigger>
-									<TabsTrigger value="posts" className="gap-basalt-control-gap">
-										<ScrollText className="size-4" strokeWidth={1.5} aria-hidden="true" />
-										Posts ({s.items.length})
-									</TabsTrigger>
-								</TabsList>
-								<div className="flex flex-wrap items-center gap-basalt-space-lg">
-									{s.activeTab === "members" && (
-										<InputGroup className="w-full sm:w-56">
-											<InputGroup.Addon>
-												<Search aria-hidden="true" strokeWidth={1.5} />
-											</InputGroup.Addon>
-											<InputGroup.Input
-												aria-label="Filter members"
-												placeholder="Filter members…"
-												value={memberQuery}
-												onChange={(event) => setMemberQuery(event.target.value)}
+			{activeItemId > 0 ? (
+				<WatchlistPostReader
+					watchlistId={watchlistId}
+					watchlistName={title}
+					watchlistIcon={s.wl?.icon}
+					item={activeItem}
+					loading={s.loading && !activeItem}
+					translating={activeItem ? s.translatingIds.has(activeItem.id) : false}
+					translateError={activeItem ? (s.itemTranslateErrors.get(activeItem.id) ?? null) : null}
+					hasPrev={activeItemIndex > 0}
+					hasNext={activeItemIndex >= 0 && activeItemIndex < s.items.length - 1}
+					positionLabel={
+						activeItemIndex >= 0 ? `${activeItemIndex + 1} / ${s.items.length}` : undefined
+					}
+					onBack={closePostReader}
+					onPrev={() => openAdjacentPost(-1)}
+					onNext={() => openAdjacentPost(1)}
+					onPreviewLoaded={vm.onItemPreview}
+					onTranslate={(idToTranslate) => void vm.translateItem(idToTranslate)}
+					onRetranslate={(idToRetranslate) => void vm.retranslateItem(idToRetranslate)}
+					onRemove={setDeleteTarget}
+					onOpenMedia={setLightboxMedia}
+				/>
+			) : (
+				<div className="relative flex min-h-0 flex-1 flex-col">
+					<Tabs
+						value={s.activeTab}
+						onValueChange={(v) => vm.setActiveTab(v as "members" | "posts")}
+						className={cn("flex flex-col gap-basalt-layout", postsFeedActive && "min-h-0 flex-1")}
+					>
+						<PageHeader
+							title={<SectionLabel icon={resolveIcon(s.wl?.icon)}>{title}</SectionLabel>}
+							description={s.wl?.description ?? undefined}
+							actions={
+								<>
+									<ActionTooltip label="Reload">
+										<Button
+											variant="ghost"
+											size="icon"
+											type="button"
+											disabled={s.loading}
+											onClick={() => void vm.load()}
+											aria-label="Reload"
+										>
+											<RefreshCw
+												className={cn(
+													"h-4 w-4",
+													s.loading && "animate-spin motion-reduce:animate-none",
+												)}
+												aria-hidden="true"
 											/>
-										</InputGroup>
+										</Button>
+									</ActionTooltip>
+									<ActionTooltip label="Activity & ingest logs">
+										<Button
+											variant={panel === "activity" ? "secondary" : "ghost"}
+											size="icon"
+											type="button"
+											onClick={toggleActivity}
+											aria-label="Open activity panel"
+											aria-pressed={panel === "activity"}
+										>
+											<ScrollText className="h-4 w-4" aria-hidden="true" />
+										</Button>
+									</ActionTooltip>
+									<ActionTooltip label="Settings">
+										<Button
+											variant={panel === "settings" ? "secondary" : "ghost"}
+											size="icon"
+											type="button"
+											onClick={() => openPanel("settings")}
+											aria-label="Open settings panel"
+											aria-pressed={panel === "settings"}
+										>
+											<Settings className="h-4 w-4" aria-hidden="true" />
+										</Button>
+									</ActionTooltip>
+									{s.activeTab === "members" && (
+										<Button type="button" onClick={onAddMember}>
+											<Plus className="h-4 w-4" aria-hidden="true" />
+											Add member
+										</Button>
 									)}
-									<SourceFilter
-										value={s.sourceFilter}
-										onChange={(v) => vm.setSourceFilter(v)}
-										counts={s.activeTab === "members" ? memberCounts : counts}
+									{s.activeTab === "posts" &&
+										(s.translating ? (
+											<ActionTooltip label={stopTooltip}>
+												<Button
+													variant="secondary"
+													size="sm"
+													type="button"
+													data-testid="stop-translate-btn"
+													onClick={() => void vm.stopTranslate()}
+													aria-label="Stop translation"
+													className="gap-1.5 tabular-nums"
+												>
+													<Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+													{s.translationTotal > 0
+														? `${s.translationCompleted}/${s.translationTotal}`
+														: "Stop"}
+												</Button>
+											</ActionTooltip>
+										) : (
+											<ActionTooltip label="Translate untranslated posts">
+												<Button
+													variant="ghost"
+													size="icon"
+													type="button"
+													data-testid="translate-all-btn"
+													onClick={() => void vm.translateAll()}
+													aria-label="Translate posts"
+												>
+													<Languages className="h-4 w-4" aria-hidden="true" />
+												</Button>
+											</ActionTooltip>
+										))}
+								</>
+							}
+							filters={
+								<div className="flex w-full flex-wrap items-center justify-between gap-basalt-space-lg">
+									<TabsList aria-label="Watchlist view" className="shrink-0 flex-nowrap">
+										<TabsTrigger value="members" className="gap-basalt-control-gap">
+											<Users className="size-4" strokeWidth={1.5} aria-hidden="true" />
+											Members ({s.members.length})
+										</TabsTrigger>
+										<TabsTrigger value="posts" className="gap-basalt-control-gap">
+											<ScrollText className="size-4" strokeWidth={1.5} aria-hidden="true" />
+											Posts ({s.items.length})
+										</TabsTrigger>
+									</TabsList>
+									<div className="flex flex-wrap items-center gap-basalt-space-lg">
+										{s.activeTab === "members" && (
+											<InputGroup className="w-full sm:w-56">
+												<InputGroup.Addon>
+													<Search aria-hidden="true" strokeWidth={1.5} />
+												</InputGroup.Addon>
+												<InputGroup.Input
+													aria-label="Filter members"
+													placeholder="Filter members…"
+													value={memberQuery}
+													onChange={(event) => setMemberQuery(event.target.value)}
+												/>
+											</InputGroup>
+										)}
+										<SourceFilter
+											value={s.sourceFilter}
+											onChange={(v) => vm.setSourceFilter(v)}
+											counts={s.activeTab === "members" ? memberCounts : counts}
+										/>
+										{s.activeTab === "posts" && (
+											<TimeRangeFilter value={s.timeRange} onChange={(v) => vm.setTimeRange(v)} />
+										)}
+									</div>
+								</div>
+							}
+						/>
+
+						{s.error && <Banner role="alert" tone="danger" size="sm" description={s.error} />}
+						{s.translateError && (
+							<Banner
+								role="alert"
+								data-testid="translate-error-banner"
+								tone="danger"
+								size="sm"
+								description={s.translateError}
+							/>
+						)}
+
+						<TabsContent value="members" className="mt-0">
+							{s.loading && !s.wl ? (
+								<CardsSkeleton label="Loading members" className={POST_FEED_GRID_CLASS} />
+							) : (
+								<div>
+									{filteredMembers.length > 0 ? (
+										<div className={POST_FEED_GRID_CLASS}>
+											{filteredMembers.map((m, index) => (
+												<div key={m.id} className="animate-fade-up" style={staggerStyle(index)}>
+													<MemberCard
+														member={m}
+														avatarUrl={
+															m.avatarUrl ??
+															memberAvatars.byId.get(m.id) ??
+															memberAvatars.byHandle.get(m.handle.toLowerCase())
+														}
+														onEdit={() => setEditMember(m)}
+														onDelete={() => setDeleteMemberTarget(m)}
+													/>
+												</div>
+											))}
+										</div>
+									) : (
+										<LayerCard>
+											<LayerCard.Empty
+												icon={<Users aria-hidden="true" strokeWidth={1.5} />}
+												title={s.members.length > 0 ? "No matching members." : "No members yet."}
+												description={
+													s.members.length > 0
+														? "Try a different search query or source filter."
+														: "Add X accounts or custom sources to track in this watchlist."
+												}
+												action={
+													s.members.length > 0 ? (
+														<Button
+															variant="outline"
+															size="sm"
+															type="button"
+															onClick={() => {
+																setMemberQuery("");
+																vm.setSourceFilter("all");
+															}}
+														>
+															Clear filters
+														</Button>
+													) : (
+														<Button size="sm" type="button" onClick={onAddMember}>
+															<Plus aria-hidden="true" strokeWidth={1.5} />
+															Add member
+														</Button>
+													)
+												}
+											/>
+										</LayerCard>
+									)}
+									<MemberDialog
+										mode="edit"
+										open={editMember != null}
+										onOpenChange={(o) => {
+											if (!o) setEditMember(null);
+										}}
+										watchlistId={watchlistId}
+										member={editMember}
+										onSaved={() => void vm.load()}
 									/>
-									{s.activeTab === "posts" && (
-										<TimeRangeFilter value={s.timeRange} onChange={(v) => vm.setTimeRange(v)} />
+								</div>
+							)}
+						</TabsContent>
+
+						<TabsContent
+							value="posts"
+							className={cn("mt-0", postsFeedActive && "flex min-h-0 flex-1 flex-col")}
+						>
+							{s.loading && !s.items.length && <CardsSkeleton label="Loading posts" feed />}
+							{!s.loading && s.items.length === 0 && (
+								<LayerCard>
+									{s.sourceFilter !== "all" || s.timeRange !== "all" ? (
+										<LayerCard.Empty
+											icon={<Eye aria-hidden="true" strokeWidth={1.5} />}
+											title="No matching posts."
+											description="Try a wider time range or another source."
+											action={
+												<Button variant="outline" type="button" onClick={() => vm.resetFilters()}>
+													Show all
+												</Button>
+											}
+										/>
+									) : (
+										<LayerCard.Empty
+											icon={<Eye aria-hidden="true" strokeWidth={1.5} />}
+											title="No items yet."
+											description="Push posts with a watchlist token."
+										/>
+									)}
+								</LayerCard>
+							)}
+
+							{postsFeedActive && (
+								<div
+									ref={postsScrollRef}
+									data-testid="posts-scroll"
+									aria-busy={s.loading || s.loadingMore}
+									className={cn(
+										"min-h-0 flex-1 overflow-y-auto scroll-smooth",
+										"-mx-3 -mt-2 -mb-3 px-3 pt-2 scroll-pt-2 md:-mx-5 md:-mt-2 md:-mb-5 md:px-5 md:pt-2",
+										isMobile && "snap-y snap-proximity",
+									)}
+								>
+									<AnimatedCardList className={POST_FEED_GRID_CLASS} data-testid="posts-masonry">
+										{s.items.map((item, index) => (
+											<WatchlistPostRow
+												key={item.id}
+												item={item}
+												index={index}
+												isMobile={isMobile}
+												watchlistId={watchlistId}
+												translating={s.translatingIds.has(item.id)}
+												translateError={s.itemTranslateErrors.get(item.id) ?? null}
+												bindCardRef={bindCardRef}
+												actions={vm}
+												onOpenDetail={openPostReader}
+												onOpenMedia={setLightboxMedia}
+												onRemove={setDeleteTarget}
+											/>
+										))}
+									</AnimatedCardList>
+
+									{s.nextCursor ? (
+										<div
+											ref={loadMoreSentinelRef}
+											data-testid="load-more-sentinel"
+											className="flex h-12 items-center justify-center"
+											aria-hidden
+										>
+											{s.loadingMore ? (
+												<Skeleton className="h-3" style={{ width: "calc(var(--spacing) * 32)" }} />
+											) : null}
+										</div>
+									) : (
+										<div
+											data-testid="feed-end"
+											className="flex min-h-40 flex-col items-center justify-center gap-3 py-16 text-center"
+										>
+											<div className="h-px w-10 bg-basalt-border" aria-hidden />
+											<p className="text-xs tracking-wide text-basalt-muted-foreground/80">
+												End of feed
+											</p>
+										</div>
 									)}
 								</div>
-							</div>
-						}
-					/>
-
-					{s.error && <Banner role="alert" tone="danger" size="sm" description={s.error} />}
-					{s.translateError && (
-						<Banner
-							role="alert"
-							data-testid="translate-error-banner"
-							tone="danger"
-							size="sm"
-							description={s.translateError}
-						/>
-					)}
-
-					<TabsContent value="members" className="mt-0">
-						{s.loading && !s.wl ? (
-							<CardsSkeleton label="Loading members" className={POST_FEED_GRID_CLASS} />
-						) : (
-							<div>
-								{filteredMembers.length > 0 ? (
-									<div className={POST_FEED_GRID_CLASS}>
-										{filteredMembers.map((m, index) => (
-											<div key={m.id} className="animate-fade-up" style={staggerStyle(index)}>
-												<MemberCard
-													member={m}
-													avatarUrl={
-														m.avatarUrl ??
-														memberAvatars.byId.get(m.id) ??
-														memberAvatars.byHandle.get(m.handle.toLowerCase())
-													}
-													onEdit={() => setEditMember(m)}
-													onDelete={() => setDeleteMemberTarget(m)}
-												/>
-											</div>
-										))}
-									</div>
-								) : (
-									<LayerCard>
-										<LayerCard.Empty
-											icon={<Users aria-hidden="true" strokeWidth={1.5} />}
-											title={s.members.length > 0 ? "No matching members." : "No members yet."}
-											description={
-												s.members.length > 0
-													? "Try a different search query or source filter."
-													: "Add X accounts or custom sources to track in this watchlist."
-											}
-											action={
-												s.members.length > 0 ? (
-													<Button
-														variant="outline"
-														size="sm"
-														type="button"
-														onClick={() => {
-															setMemberQuery("");
-															vm.setSourceFilter("all");
-														}}
-													>
-														Clear filters
-													</Button>
-												) : (
-													<Button size="sm" type="button" onClick={onAddMember}>
-														<Plus aria-hidden="true" strokeWidth={1.5} />
-														Add member
-													</Button>
-												)
-											}
-										/>
-									</LayerCard>
-								)}
-								<MemberDialog
-									mode="edit"
-									open={editMember != null}
-									onOpenChange={(o) => {
-										if (!o) setEditMember(null);
-									}}
-									watchlistId={watchlistId}
-									member={editMember}
-									onSaved={() => void vm.load()}
-								/>
-							</div>
-						)}
-					</TabsContent>
-
-					<TabsContent
-						value="posts"
-						className={cn("mt-0", postsFeedActive && "flex min-h-0 flex-1 flex-col")}
-					>
-						{s.loading && !s.items.length && <CardsSkeleton label="Loading posts" feed />}
-						{!s.loading && s.items.length === 0 && (
-							<LayerCard>
-								{s.sourceFilter !== "all" || s.timeRange !== "all" ? (
-									<LayerCard.Empty
-										icon={<Eye aria-hidden="true" strokeWidth={1.5} />}
-										title="No matching posts."
-										description="Try a wider time range or another source."
-										action={
-											<Button variant="outline" type="button" onClick={() => vm.resetFilters()}>
-												Show all
-											</Button>
-										}
-									/>
-								) : (
-									<LayerCard.Empty
-										icon={<Eye aria-hidden="true" strokeWidth={1.5} />}
-										title="No items yet."
-										description="Push posts with a watchlist token."
-									/>
-								)}
-							</LayerCard>
-						)}
-
-						{postsFeedActive && (
-							<div
-								ref={postsScrollRef}
-								data-testid="posts-scroll"
-								aria-busy={s.loading || s.loadingMore}
-								className={cn(
-									"min-h-0 flex-1 overflow-y-auto scroll-smooth",
-									"-mx-3 -mt-2 -mb-3 px-3 pt-2 scroll-pt-2 md:-mx-5 md:-mt-2 md:-mb-5 md:px-5 md:pt-2",
-									isMobile && "snap-y snap-proximity",
-								)}
-							>
-								<AnimatedCardList className={POST_FEED_GRID_CLASS} data-testid="posts-masonry">
-									{s.items.map((item, index) => (
-										<WatchlistPostRow
-											key={item.id}
-											item={item}
-											index={index}
-											isMobile={isMobile}
-											watchlistId={watchlistId}
-											translating={s.translatingIds.has(item.id)}
-											translateError={s.itemTranslateErrors.get(item.id) ?? null}
-											bindCardRef={bindCardRef}
-											actions={vm}
-											onOpenMedia={setLightboxMedia}
-											onRemove={setDeleteTarget}
-										/>
-									))}
-								</AnimatedCardList>
-
-								{s.nextCursor ? (
-									<div
-										ref={loadMoreSentinelRef}
-										data-testid="load-more-sentinel"
-										className="flex h-12 items-center justify-center"
-										aria-hidden
-									>
-										{s.loadingMore ? (
-											<Skeleton className="h-3" style={{ width: "calc(var(--spacing) * 32)" }} />
-										) : null}
-									</div>
-								) : (
-									<div
-										data-testid="feed-end"
-										className="flex min-h-40 flex-col items-center justify-center gap-3 py-16 text-center"
-									>
-										<div className="h-px w-10 bg-basalt-border" aria-hidden />
-										<p className="text-xs tracking-wide text-basalt-muted-foreground/80">
-											End of feed
-										</p>
-									</div>
-								)}
-							</div>
-						)}
-					</TabsContent>
-				</Tabs>
-			</div>
+							)}
+						</TabsContent>
+					</Tabs>
+				</div>
+			)}
 			{panelSheet}
 			<MediaLightbox media={lightboxMedia} onClose={() => setLightboxMedia(null)} />
 			<ConfirmDialog
