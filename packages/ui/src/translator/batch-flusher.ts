@@ -325,6 +325,22 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		cleanupWalSet(entry.deferredParentWalIds);
 	}
 
+	function retireEntryWal(entry: MutationEntry, retainSelfWal = false) {
+		cleanupWalSet(entry.supersededWalIds);
+		cleanupWalSet(entry.deferredParentWalIds);
+		if (retainSelfWal) return;
+		if (entry.supersededWalIds?.size) {
+			// A superseded WAL key failed removal: replace this entry with a non-executable tombstone
+			// carrying the remaining supersedesMutationIds so a later reload still excludes the old key.
+			pendingStore?.save({
+				...toPersisted(entry),
+				tombstone: true,
+			});
+			return;
+		}
+		pendingStore?.remove(entry.mutationId);
+	}
+
 	function saveEntry(entry: MutationEntry): boolean {
 		entry.persisted = true;
 		entry.persistedOk = pendingStore?.save(toPersisted(entry)) ?? false;
@@ -440,8 +456,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		entry: MutationEntry,
 		reason: "conflict" | "client_error" | "parent_failed",
 	) {
-		pendingStore?.remove(entry.mutationId);
-		cleanupStaleWalIds(entry);
+		retireEntryWal(entry);
 		keepaliveDispatchedIds.delete(entry.mutationId);
 		if (reason === "conflict") notifyWaiters("rejected", itemId);
 		else notifyWaiters("failed", itemId);
@@ -499,6 +514,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 				if (!saved && sameContent) {
 					retainParentWal = true;
 					addDeferredParentWalId(nextHead, active.mutationId);
+					copySupersededWalIds(nextHead, active.supersededWalIds);
 				}
 			}
 			lane.pending[0] = nextHead;
@@ -508,10 +524,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		else if (head === active) lane.pending.shift();
 		cleanupLane(itemId);
 
-		if (!retainParentWal) {
-			pendingStore?.remove(active.mutationId);
-		}
-		cleanupStaleWalIds(active);
+		retireEntryWal(active, retainParentWal);
 		keepaliveDispatchedIds.delete(active.mutationId);
 		notifyWaiters("confirmed", itemId);
 		emit({
@@ -941,8 +954,8 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		for (const [id, list] of byItem.entries()) {
 			if (list.length === 0) continue;
 
-			// 1. Exclude mutations explicitly superseded by a newer persisted replacement/merge
-			//    (guards the crash window between setItem(replacement) and removeItem(replaced)).
+			// 1. Exclude mutations explicitly superseded by a newer persisted replacement/merge or tombstone
+			//    (guards crash windows and consecutive removeItem failures before old keys clear).
 			const supersededIds = new Set<string>();
 			for (const rec of list) {
 				if (!rec.supersedesMutationIds) continue;
@@ -950,7 +963,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 					if (oldId !== rec.mutationId) supersededIds.add(oldId);
 				}
 			}
-			const activeList = list.filter((r) => !supersededIds.has(r.mutationId));
+			const activeList = list.filter((r) => !r.tombstone && !supersededIds.has(r.mutationId));
 
 			// 2. Build explicit causal chains while preserving ALL independent roots intact
 			//    (e.g. concurrent tabs sharing localStorage with independent local seqCounters).
@@ -991,11 +1004,20 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 				}
 			}
 
+			// Remove stale non-tombstone records first; remove tombstones only once all superseded keys clear.
 			const failedStaleRemovals = new Set<string>();
 			for (const stale of list) {
-				if (!visited.has(stale.mutationId) && !pendingStore.remove(stale.mutationId)) {
+				if (stale.tombstone || visited.has(stale.mutationId)) continue;
+				if (!pendingStore.remove(stale.mutationId)) {
 					failedStaleRemovals.add(stale.mutationId);
 				}
+			}
+			for (const rec of list) {
+				if (!rec.tombstone) continue;
+				const stillBlocked = rec.supersedesMutationIds?.some((oldId) =>
+					failedStaleRemovals.has(oldId),
+				);
+				if (!stillBlocked) pendingStore.remove(rec.mutationId);
 			}
 
 			const entries = ordered.map((rec, idx) => {
@@ -1030,8 +1052,7 @@ export function createTranslationFlusher(opts: FlusherOptions): TranslationFlush
 		if (!lane) return;
 		const entries = lane.inFlight ? [lane.inFlight, ...lane.pending] : lane.pending;
 		for (const entry of entries) {
-			pendingStore?.remove(entry.mutationId);
-			cleanupStaleWalIds(entry);
+			retireEntryWal(entry);
 			keepaliveDispatchedIds.delete(entry.mutationId);
 			keepaliveInFlightIds.delete(entry.mutationId);
 		}

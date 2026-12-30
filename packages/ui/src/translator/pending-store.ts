@@ -103,10 +103,15 @@ export function createPendingStore(opts: {
 					];
 					if (deduped.length > 0) supersedesMutationIds = deduped;
 				}
+				if (parsed.tombstone !== undefined && parsed.tombstone !== true) {
+					removeKeySafe(key);
+					continue;
+				}
 				valid.push({
 					mutationId: parsed.mutationId,
 					parentMutationId: parsed.parentMutationId ?? null,
 					...(supersedesMutationIds ? { supersedesMutationIds } : {}),
+					...(parsed.tombstone ? { tombstone: true as const } : {}),
 					seq: parsed.seq,
 					createdAtMs: parsed.createdAtMs,
 					record: norm.value,

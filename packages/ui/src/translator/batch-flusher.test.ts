@@ -1862,5 +1862,120 @@ describe("translator/batch-flusher", () => {
 		expect(crashSrv).toEqual({ version: 1, lastMutationId: "new-c", translatedText: "new" });
 		expect(crashRes.rejectedIds).toEqual([]);
 		expect(crashBacking.map.size).toBe(0);
+
+		// Consecutive removeItem("old-b") failures across recovery + 401 terminal cleanup:
+		// Persist B -> C supersedes B -> crash before deleting B -> reload (remove B fails #1) ->
+		// C receives 401 (remove B fails #2 -> C persisted as terminal tombstone) ->
+		// storage recovers -> reload submits ZERO PUTs and empties WAL!
+		const tombBacking = makeMemoryStorage();
+		let failRemoveOldBCount = 0;
+		const tombStorage: StorageLike = {
+			get length() {
+				return tombBacking.length;
+			},
+			key: (i) => tombBacking.key(i),
+			getItem: (k) => tombBacking.getItem(k),
+			setItem: (k, v) => tombBacking.setItem(k, v),
+			removeItem: (k) => {
+				if (failRemoveOldBCount > 0 && k.endsWith("tomb-b")) {
+					failRemoveOldBCount--;
+					throw new Error("StorageRemoveFailed");
+				}
+				tombBacking.removeItem(k);
+			},
+		};
+		const tombStore = createPendingStore({
+			storage: tombStorage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 604,
+			now: () => clock,
+		});
+		tombStore.save({
+			mutationId: "tomb-b",
+			parentMutationId: null,
+			seq: 1,
+			createdAtMs: baseNow,
+			record: rec(1, "tomb-b", { mode: "force", baseTranslationVersion: 0, translatedText: "old" }),
+		});
+		tombStore.save({
+			mutationId: "tomb-c",
+			parentMutationId: null,
+			supersedesMutationIds: ["tomb-b"],
+			seq: 2,
+			createdAtMs: baseNow + 1_000,
+			record: rec(1, "tomb-c", { mode: "force", baseTranslationVersion: 0, translatedText: "new" }),
+		});
+
+		// Recovery attempt #1: removeItem("tomb-b") throws on recovery AND again on 401 failEntry ->
+		// tomb-c turns into a terminal tombstone protecting tomb-b from resurrection!
+		failRemoveOldBCount = 2;
+		const r401 = createTranslationFlusher({
+			storage: tombStorage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 604,
+			debounceMs: 5,
+			now: () => clock,
+			putBatch: async () => {
+				throw new HttpError(401, "unauth");
+			},
+		});
+		expect(r401.recoverPendingOnce()).toBe(1);
+		const r401Res = await r401.flush();
+		expect(r401Res).toEqual({ confirmedIds: [], rejectedIds: [], failedIds: [1], pendingIds: [] });
+
+		const after401Wal = createPendingStore({
+			storage: tombBacking,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 604,
+			now: () => clock,
+		}).loadAll();
+		expect(
+			after401Wal.map((r) => [r.mutationId, Boolean(r.tombstone), r.supersedesMutationIds ?? []]),
+		).toEqual([
+			["tomb-b", false, []],
+			["tomb-c", true, ["tomb-b"]],
+		]);
+
+		// Recovery attempt #2 (even if removeItem("tomb-b") fails a 3rd time!): zero PUTs, tombstone stays!
+		failRemoveOldBCount = 1;
+		const puts2: string[] = [];
+		const rStillFlaky = createTranslationFlusher({
+			storage: tombStorage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 604,
+			debounceMs: 5,
+			now: () => clock,
+			putBatch: async (items) => {
+				puts2.push(...items.map((i) => i.mutationId));
+				return { updated: [], rejectedIds: [] };
+			},
+		});
+		expect(rStillFlaky.recoverPendingOnce()).toBe(0);
+		await rStillFlaky.flush();
+		expect(puts2).toEqual([]);
+		expect(tombBacking.map.size).toBe(2);
+
+		// Recovery attempt #3 (storage recovered): zero PUTs and WAL completely emptied!
+		const puts3: string[] = [];
+		const rRecovered = createTranslationFlusher({
+			storage: tombStorage,
+			dbScope: "hosted",
+			userId: "u1",
+			watchlistId: 604,
+			debounceMs: 5,
+			now: () => clock,
+			putBatch: async (items) => {
+				puts3.push(...items.map((i) => i.mutationId));
+				return { updated: [], rejectedIds: [] };
+			},
+		});
+		expect(rRecovered.recoverPendingOnce()).toBe(0);
+		await rRecovered.flush();
+		expect(puts3).toEqual([]);
+		expect(tombBacking.map.size).toBe(0);
 	});
 });

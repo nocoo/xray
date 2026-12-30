@@ -87,12 +87,23 @@ describe("translator/pending-store", () => {
 			["mut-b", "mut-a", 2],
 		]);
 		expect(loadedA[1]?.supersedesMutationIds).toEqual(["mut-old"]);
-		// Malformed supersedesMutationIds is pruned cleanly
+		// Malformed supersedesMutationIds or tombstone is pruned cleanly
 		storage.setItem(
 			`${storeA.scopePrefix}bad-sup`,
 			JSON.stringify({ ...makeRecord("bad-sup", 9), supersedesMutationIds: [123] }),
 		);
+		storage.setItem(
+			`${storeA.scopePrefix}bad-tomb`,
+			JSON.stringify({ ...makeRecord("bad-tomb", 10), tombstone: "yes" }),
+		);
 		expect(storeA.loadAll().map((r) => r.mutationId)).toEqual(["mut-a", "mut-b"]);
+		expect(
+			storeA.save(
+				makeRecord("mut-tomb", 11, { tombstone: true, supersedesMutationIds: ["mut-old"] }),
+			),
+		).toBe(true);
+		expect(storeA.loadAll().at(-1)?.tombstone).toBe(true);
+		expect(storeA.remove("mut-tomb")).toBe(true);
 		// After Demo DB reset (ownerId changed), stale records from owner-1 are invisible
 		expect(storeAfterReset.loadAll()).toEqual([]);
 

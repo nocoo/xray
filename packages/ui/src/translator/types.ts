@@ -66,6 +66,7 @@ export type PersistedMutationRecord = {
 	mutationId: string;
 	parentMutationId: string | null;
 	supersedesMutationIds?: string[];
+	tombstone?: true;
 	seq: number;
 	createdAtMs: number;
 	record: NormalizedTranslationWriteItem;
