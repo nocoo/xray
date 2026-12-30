@@ -102,66 +102,7 @@ export function LinkPreviewCard({
 		);
 	}
 
-	if (variant === "detail") {
-		return (
-			<a
-				href={url}
-				target="_blank"
-				rel="noopener noreferrer"
-				title={url}
-				onClick={(e) => e.stopPropagation()}
-				data-testid={testId}
-				aria-label={`${title} (opens in a new tab)`}
-				className={cn(
-					"group/link relative block overflow-hidden rounded-basalt-widget border border-basalt-border/70 bg-basalt-background/60 text-basalt-foreground transition-colors hover:border-basalt-primary/30 hover:bg-basalt-hover basalt-focus",
-					className,
-				)}
-			>
-				{showImage && image && (
-					<div className="overflow-hidden border-b border-basalt-border/60 bg-basalt-secondary">
-						<img
-							src={image}
-							alt=""
-							loading="lazy"
-							decoding="async"
-							referrerPolicy="no-referrer"
-							className="max-h-64 w-full object-cover"
-							onError={() => setFailedImage(image)}
-						/>
-					</div>
-				)}
-				<div className="relative space-y-2 p-4">
-					{isXArticle && !showImage && (
-						<XLogo
-							className="pointer-events-none absolute -top-2 -right-2 size-24 text-basalt-foreground/[0.04]"
-							aria-hidden="true"
-						/>
-					)}
-					<div className="flex min-w-0 items-center gap-2 text-basalt-xs font-medium text-basalt-muted-foreground">
-						<Icon className="size-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-						<span className="min-w-0 truncate">{siteLabel}</span>
-					</div>
-					{!hideTitle && (
-						<p className="break-words text-sm font-semibold leading-5 [overflow-wrap:anywhere] group-hover/link:underline">
-							{title}
-						</p>
-					)}
-					{description && (
-						<p className="line-clamp-3 break-words text-xs leading-5 text-basalt-muted-foreground [overflow-wrap:anywhere]">
-							{description}
-						</p>
-					)}
-					<div className="flex items-center justify-between gap-2 pt-0.5 text-xs">
-						<span className="min-w-0 truncate text-basalt-muted-foreground">{hostname}</span>
-						<span className="inline-flex shrink-0 items-center gap-1 font-medium text-basalt-foreground group-hover/link:text-basalt-primary">
-							{isXArticle ? "Read article" : isXPost ? "Open post" : "Open link"}
-							<ArrowUpRight className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
-						</span>
-					</div>
-				</div>
-			</a>
-		);
-	}
+	const isDetail = variant === "detail";
 
 	return (
 		<a
@@ -173,44 +114,75 @@ export function LinkPreviewCard({
 			data-testid={testId}
 			aria-label={`${title} (opens in a new tab)`}
 			className={cn(
-				"group/link relative block min-w-0 overflow-hidden rounded-basalt-widget border border-basalt-border/60 bg-basalt-background/50 text-basalt-foreground transition-colors hover:border-basalt-primary/30 hover:bg-basalt-hover basalt-focus",
+				"group/link relative block overflow-hidden rounded-basalt-widget text-basalt-foreground transition-colors hover:border-basalt-primary/30 hover:bg-basalt-hover basalt-focus",
+				isDetail
+					? "border border-basalt-border/70 bg-basalt-background/60"
+					: "min-w-0 border border-basalt-border/60 bg-basalt-background/50",
 				className,
 			)}
 		>
 			{showImage && image && (
-				<div className="overflow-hidden border-b border-basalt-border/50 bg-basalt-secondary">
+				<div
+					className={cn(
+						"overflow-hidden bg-basalt-secondary",
+						isDetail ? "border-b border-basalt-border/60" : "border-b border-basalt-border/50",
+					)}
+				>
 					<img
 						src={image}
 						alt=""
 						loading="lazy"
 						decoding="async"
 						referrerPolicy="no-referrer"
-						className="aspect-[16/9] max-h-40 w-full object-cover transition-opacity group-hover/link:opacity-95"
+						className={
+							isDetail
+								? "max-h-64 w-full object-cover"
+								: "aspect-[16/9] max-h-40 w-full object-cover transition-opacity group-hover/link:opacity-95"
+						}
 						onError={() => setFailedImage(image)}
 					/>
 				</div>
 			)}
-			<div className="relative space-y-1.5 p-3">
+			<div className={cn("relative", isDetail ? "space-y-2 p-4" : "space-y-1.5 p-3")}>
 				{isXArticle && !showImage && (
 					<XLogo
-						className="pointer-events-none absolute -top-2 -right-2 size-20 text-basalt-foreground/[0.04]"
+						className={cn(
+							"pointer-events-none absolute -top-2 -right-2 text-basalt-foreground/[0.04]",
+							isDetail ? "size-24" : "size-20",
+						)}
 						aria-hidden="true"
 					/>
 				)}
-				<div className="flex min-w-0 items-center gap-1.5 text-basalt-xs text-basalt-muted-foreground">
-					<Icon className="size-3 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-					<span className="min-w-0 flex-1 truncate">{siteLabel}</span>
-					<ArrowUpRight
-						className="size-3.5 shrink-0 transition-colors group-hover/link:text-basalt-primary"
+				<div
+					className={cn(
+						"flex min-w-0 items-center text-basalt-xs text-basalt-muted-foreground",
+						isDetail ? "gap-2 font-medium" : "gap-1.5",
+					)}
+				>
+					<Icon
+						className={cn("shrink-0", isDetail ? "size-3.5" : "size-3")}
 						strokeWidth={1.5}
 						aria-hidden="true"
 					/>
+					<span className={cn("min-w-0 truncate", !isDetail && "flex-1")}>{siteLabel}</span>
+					{!isDetail && (
+						<ArrowUpRight
+							className="size-3.5 shrink-0 transition-colors group-hover/link:text-basalt-primary"
+							strokeWidth={1.5}
+							aria-hidden="true"
+						/>
+					)}
 				</div>
 				{!hideTitle && (
 					<p
 						className={cn(
-							"line-clamp-2 break-words font-semibold leading-snug text-basalt-foreground [overflow-wrap:anywhere] group-hover/link:underline",
-							isXArticle ? "text-sm" : "text-xs",
+							"break-words font-semibold [overflow-wrap:anywhere] group-hover/link:underline",
+							isDetail
+								? "text-sm leading-5"
+								: cn(
+										"line-clamp-2 leading-snug text-basalt-foreground",
+										isXArticle ? "text-sm" : "text-xs",
+									),
 						)}
 					>
 						{title}
@@ -219,12 +191,26 @@ export function LinkPreviewCard({
 				{description && (
 					<p
 						className={cn(
-							"break-words text-xs leading-relaxed text-basalt-muted-foreground [overflow-wrap:anywhere]",
-							showImage ? "line-clamp-3" : isXArticle ? "line-clamp-6" : "line-clamp-4",
+							"break-words text-xs text-basalt-muted-foreground [overflow-wrap:anywhere]",
+							isDetail
+								? "line-clamp-3 leading-5"
+								: cn(
+										"leading-relaxed",
+										showImage ? "line-clamp-3" : isXArticle ? "line-clamp-6" : "line-clamp-4",
+									),
 						)}
 					>
 						{description}
 					</p>
+				)}
+				{isDetail && (
+					<div className="flex items-center justify-between gap-2 pt-0.5 text-xs">
+						<span className="min-w-0 truncate text-basalt-muted-foreground">{hostname}</span>
+						<span className="inline-flex shrink-0 items-center gap-1 font-medium text-basalt-foreground group-hover/link:text-basalt-primary">
+							{isXArticle ? "Read article" : isXPost ? "Open post" : "Open link"}
+							<ArrowUpRight className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+						</span>
+					</div>
 				)}
 			</div>
 		</a>

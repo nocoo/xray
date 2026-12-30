@@ -51,6 +51,11 @@ export type PostFooterTranslation = {
 	onClick: () => void;
 };
 
+export type PostSaveControl = {
+	state: ZhetoSaveState;
+	onClick: () => void;
+};
+
 const detailMetrics = [
 	{ key: "like_count", label: "Likes", Icon: Heart },
 	{ key: "retweet_count", label: "Reposts", Icon: Repeat2 },
@@ -60,15 +65,138 @@ const detailMetrics = [
 	{ key: "bookmark_count", label: "Saved", fullLabel: "Bookmarks", Icon: Bookmark },
 ] as const;
 
-const saveLabels = {
+const SAVE_LABELS: Record<ZhetoSaveState, string> = {
 	idle: "Save to zhe.to",
 	saving: "Saving to zhe.to…",
 	saved: "Saved to zhe.to",
 	error: "Save failed — retry",
-} satisfies Record<ZhetoSaveState, string>;
+};
 
 const toolClass =
 	"text-basalt-muted-foreground max-sm:min-h-basalt-touch max-sm:min-w-basalt-touch pointer-coarse:min-h-basalt-touch pointer-coarse:min-w-basalt-touch";
+
+export function PostActionButtons({
+	translation,
+	onRetranslate,
+	onOpenDetail,
+	save,
+	url,
+	buttonClassName,
+	stopPropagation = false,
+}: {
+	translation?: PostFooterTranslation;
+	onRetranslate?: () => void;
+	onOpenDetail?: (opener: HTMLElement) => void;
+	save?: PostSaveControl;
+	url?: string | null;
+	buttonClassName?: string;
+	stopPropagation?: boolean;
+}) {
+	const showing = translation?.showing;
+	const translateLabel =
+		showing === "translated"
+			? "Show original"
+			: showing === "original"
+				? "Show translation"
+				: "Translate";
+	const TranslationIcon = showing ? ArrowLeftRight : Languages;
+
+	return (
+		<>
+			{translation && (
+				<ActionTooltip label={translateLabel}>
+					<Button
+						variant={showing === "translated" ? "secondary" : "ghost"}
+						size="icon-sm"
+						className={cn(
+							buttonClassName,
+							showing === "translated" && buttonClassName && "text-basalt-foreground",
+						)}
+						aria-label={translateLabel}
+						aria-pressed={showing === "translated"}
+						loading={translation.loading}
+						icon={<TranslationIcon aria-hidden="true" />}
+						onClick={(e) => {
+							if (stopPropagation) e.stopPropagation();
+							translation.onClick();
+						}}
+					/>
+				</ActionTooltip>
+			)}
+			{onRetranslate && (
+				<ActionTooltip label="Re-translate">
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						className={buttonClassName}
+						aria-label="Re-translate"
+						disabled={translation?.loading}
+						onClick={onRetranslate}
+					>
+						<RefreshCw
+							className={cn("size-4", translation?.loading && "animate-spin")}
+							aria-hidden="true"
+						/>
+					</Button>
+				</ActionTooltip>
+			)}
+			{onOpenDetail && (
+				<ActionTooltip label="Read full post">
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						className={buttonClassName}
+						aria-label="Read full post"
+						onClick={(e) => {
+							if (stopPropagation) e.stopPropagation();
+							onOpenDetail(e.currentTarget);
+						}}
+					>
+						<BookOpen aria-hidden="true" />
+					</Button>
+				</ActionTooltip>
+			)}
+			{save && (
+				<ActionTooltip label={SAVE_LABELS[save.state]}>
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						className={cn(
+							buttonClassName,
+							save.state === "saved" && "text-basalt-success disabled:opacity-100",
+							save.state === "error" && "text-basalt-danger hover:text-basalt-danger",
+						)}
+						aria-label={SAVE_LABELS[save.state]}
+						loading={save.state === "saving"}
+						disabled={save.state === "saved"}
+						icon={
+							save.state === "saved" ? (
+								<Check aria-hidden="true" />
+							) : (
+								<LinkIcon aria-hidden="true" />
+							)
+						}
+						onClick={save.onClick}
+					/>
+				</ActionTooltip>
+			)}
+			{url && (
+				<ActionTooltip label="Open source">
+					<Button asChild variant="ghost" size="icon-sm" className={buttonClassName}>
+						<a
+							href={url}
+							target="_blank"
+							rel="noopener noreferrer"
+							aria-label="Open source (opens in a new tab)"
+						>
+							<ExternalLink aria-hidden="true" />
+						</a>
+					</Button>
+				</ActionTooltip>
+			)}
+		</>
+	);
+}
 
 async function copyWithToast(text: string, successLabel: string) {
 	const result = await copyChannelText(text, navigator.clipboard);
@@ -91,7 +219,7 @@ export function WatchlistCardFooter({
 	details?: PostFooterDetails;
 	translation?: PostFooterTranslation;
 	onRetranslate?: () => void;
-	save?: { state: ZhetoSaveState; onClick: () => void };
+	save?: PostSaveControl;
 	onOpenDetail?: (opener: HTMLElement) => void;
 	onRemove?: () => void;
 }) {
@@ -105,15 +233,6 @@ export function WatchlistCardFooter({
 	const hasTopPanel = Boolean(hasMetaHeader || metrics);
 	const hasCopyOrNav = Boolean(copyText || url || hasAuthorLink || onRetranslate);
 	const hasMore = Boolean(hasTopPanel || hasCopyOrNav || onRemove);
-
-	const showing = translation?.showing;
-	const translateLabel =
-		showing === "translated"
-			? "Show original"
-			: showing === "original"
-				? "Show translation"
-				: "Translate";
-	const TranslationIcon = showing ? ArrowLeftRight : Languages;
 
 	if (!url && !translation && !save && !onOpenDetail && !hasMore && !validDate) return null;
 
@@ -136,77 +255,14 @@ export function WatchlistCardFooter({
 				</ActionTooltip>
 			) : null}
 			<div className="ml-auto flex shrink-0 items-center gap-1">
-				{translation && (
-					<ActionTooltip label={translateLabel}>
-						<Button
-							variant={showing === "translated" ? "secondary" : "ghost"}
-							size="icon-sm"
-							className={cn(toolClass, showing === "translated" && "text-basalt-foreground")}
-							aria-label={translateLabel}
-							aria-pressed={showing === "translated"}
-							loading={translation.loading}
-							icon={<TranslationIcon aria-hidden="true" />}
-							onClick={(e) => {
-								e.stopPropagation();
-								translation.onClick();
-							}}
-						/>
-					</ActionTooltip>
-				)}
-				{onOpenDetail && (
-					<ActionTooltip label="Read full post">
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							className={toolClass}
-							aria-label="Read full post"
-							onClick={(e) => {
-								e.stopPropagation();
-								onOpenDetail(e.currentTarget);
-							}}
-						>
-							<BookOpen aria-hidden="true" />
-						</Button>
-					</ActionTooltip>
-				)}
-				{save && (
-					<ActionTooltip label={saveLabels[save.state]}>
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							className={cn(
-								toolClass,
-								save.state === "saved" && "text-basalt-success disabled:opacity-100",
-								save.state === "error" && "text-basalt-danger hover:text-basalt-danger",
-							)}
-							aria-label={saveLabels[save.state]}
-							loading={save.state === "saving"}
-							disabled={save.state === "saved"}
-							icon={
-								save.state === "saved" ? (
-									<Check aria-hidden="true" />
-								) : (
-									<LinkIcon aria-hidden="true" />
-								)
-							}
-							onClick={save.onClick}
-						/>
-					</ActionTooltip>
-				)}
-				{url && (
-					<ActionTooltip label="Open source">
-						<Button asChild variant="ghost" size="icon-sm" className={toolClass}>
-							<a
-								href={url}
-								target="_blank"
-								rel="noopener noreferrer"
-								aria-label="Open source (opens in a new tab)"
-							>
-								<ExternalLink aria-hidden="true" />
-							</a>
-						</Button>
-					</ActionTooltip>
-				)}
+				<PostActionButtons
+					translation={translation}
+					onOpenDetail={onOpenDetail}
+					save={save}
+					url={url}
+					buttonClassName={toolClass}
+					stopPropagation
+				/>
 				{hasMore && (
 					<DropdownMenu>
 						<DropdownMenuTrigger asChild>

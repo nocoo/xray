@@ -1,18 +1,14 @@
 import { Button } from "@nocoo/basalt";
 import { MessageCircle, Quote, Repeat2 } from "@nocoo/basalt/icons";
 import type { ItemPreview, SourceType } from "@xray/shared";
-import { memo, type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type Ref, useCallback, useMemo, useRef, useState } from "react";
 
-import { requestItemPreview } from "@/api/item-preview";
 import { ExpandableText } from "@/components/expandable-text";
 import { XVerified } from "@/components/icons/x-verified";
-import {
-	hasItemPreviewData,
-	hasRichPreview,
-	LinkPreviewCard,
-} from "@/components/link-preview-card";
+import { hasRichPreview, LinkPreviewCard } from "@/components/link-preview-card";
 import { SourceChip } from "@/components/source-chip";
 import { XAvatar } from "@/components/x-avatar";
+import { useItemPreview, useMergedRef } from "@/hooks/use-item-preview";
 import {
 	POST_TEXT_CLAMP_LINES,
 	PURE_TEXT_CLAMP_LINES,
@@ -77,22 +73,7 @@ export const TweetCard = memo(function TweetCard({
 	const [detailOpen, setDetailOpen] = useState(false);
 	const detailOpenerRef = useRef<HTMLElement | null>(null);
 	const localCardRef = useRef<HTMLDivElement | null>(null);
-	const [loadedPreview, setLoadedPreview] = useState<ItemPreview | null>(initialPreview ?? null);
-
-	useEffect(() => {
-		setLoadedPreview(initialPreview ?? null);
-	}, [initialPreview]);
-
-	const bindRefs = useCallback(
-		(el: HTMLDivElement | null) => {
-			localCardRef.current = el;
-			if (typeof cardRef === "function") cardRef(el);
-			else if (cardRef && "current" in cardRef) {
-				(cardRef as { current: HTMLDivElement | null }).current = el;
-			}
-		},
-		[cardRef],
-	);
+	const bindRefs = useMergedRef(localCardRef, cardRef);
 
 	const actions = usePostCardActions({
 		translation,
@@ -114,6 +95,25 @@ export const TweetCard = memo(function TweetCard({
 		detailOpenerRef.current = opener;
 		setDetailOpen(true);
 	}, []);
+
+	const originalPresentation = useMemo(() => getTweetPresentation(tweet), [tweet]);
+	const hasMainMedia = Boolean(tweet.media && tweet.media.length > 0);
+	const fallbackArticle = useMemo(
+		() => (hasMainMedia ? null : extractFallbackArticle(originalPresentation.text, truncated)),
+		[hasMainMedia, originalPresentation.text, truncated],
+	);
+
+	const loadedPreview = useItemPreview({
+		initialPreview,
+		watchlistId,
+		itemId,
+		enabled:
+			Boolean(tweet.referenced_id) ||
+			originalPresentation.links.length > 0 ||
+			(!hasMainMedia && (truncated || tweet.text.length >= 600 || Boolean(fallbackArticle))),
+		targetRef: localCardRef,
+		onPreviewLoaded,
+	});
 
 	const baseQuotedTweet = useMemo(
 		() =>
@@ -141,55 +141,7 @@ export const TweetCard = memo(function TweetCard({
 	}, [tweet, actions.isTranslated, translation?.translatedText, resolvedQuotedTweet]);
 
 	const presentation = useMemo(() => getTweetPresentation(displayTweet), [displayTweet]);
-	const originalPresentation = useMemo(() => getTweetPresentation(tweet), [tweet]);
 	const authorInitial = tweet.author.name[0]?.toUpperCase() ?? "X";
-	const hasMainMedia = Boolean(tweet.media && tweet.media.length > 0);
-	const fallbackArticle = useMemo(
-		() => (hasMainMedia ? null : extractFallbackArticle(originalPresentation.text, truncated)),
-		[hasMainMedia, originalPresentation.text, truncated],
-	);
-
-	const needsPreviewFetch =
-		watchlistId != null &&
-		itemId != null &&
-		!loadedPreview &&
-		(Boolean(tweet.referenced_id) ||
-			originalPresentation.links.length > 0 ||
-			(!hasMainMedia && (truncated || tweet.text.length >= 600 || Boolean(fallbackArticle))));
-
-	useEffect(() => {
-		if (!needsPreviewFetch || watchlistId == null || itemId == null) return;
-		let cancelled = false;
-		const trigger = () => {
-			void requestItemPreview(watchlistId, itemId).then((resolved) => {
-				if (cancelled || !resolved) return;
-				setLoadedPreview(resolved);
-				if (hasItemPreviewData(resolved)) onPreviewLoaded?.(resolved);
-			});
-		};
-		if (typeof IntersectionObserver === "undefined") {
-			trigger();
-			return () => {
-				cancelled = true;
-			};
-		}
-		const el = localCardRef.current;
-		if (!el) return;
-		const io = new IntersectionObserver(
-			(entries) => {
-				if (entries.some((entry) => entry.isIntersecting)) {
-					io.disconnect();
-					trigger();
-				}
-			},
-			{ rootMargin: "200px 0px" },
-		);
-		io.observe(el);
-		return () => {
-			cancelled = true;
-			io.disconnect();
-		};
-	}, [needsPreviewFetch, watchlistId, itemId, onPreviewLoaded]);
 
 	const effectivePreview = useMemo<ItemPreview | null>(() => {
 		if (loadedPreview?.post) return null;

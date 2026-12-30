@@ -1,30 +1,9 @@
-import {
-	Badge,
-	Button,
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogTitle,
-} from "@nocoo/basalt";
+import { Badge, Dialog, DialogContent, DialogDescription, DialogTitle } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
-import {
-	ArrowLeftRight,
-	Bookmark,
-	Check,
-	ExternalLink,
-	Eye,
-	Heart,
-	Languages,
-	LinkIcon,
-	MessageCircle,
-	Quote,
-	RefreshCw,
-	Repeat2,
-} from "@nocoo/basalt/icons";
+import { Bookmark, Eye, Heart, MessageCircle, Quote, Repeat2 } from "@nocoo/basalt/icons";
 import type { ItemPreview } from "@xray/shared";
-import { type RefObject, useLayoutEffect, useRef } from "react";
+import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 
-import { ActionTooltip } from "@/components/action-tooltip";
 import { XVerified } from "@/components/icons/x-verified";
 import { hasRichPreview, LinkPreviewCard } from "@/components/link-preview-card";
 import { SourceChip } from "@/components/source-chip";
@@ -33,115 +12,112 @@ import { animateTextReveal } from "@/lib/motion";
 import { getTweetPresentation, normalizeDetailText } from "@/lib/tweet-presentation";
 import type { Tweet } from "@/lib/tweet-types";
 import { cn, formatCount, formatLocalDateTime } from "@/lib/utils";
-import type { ZhetoSaveState } from "@/lib/zheto-save";
 
 import type { LightboxSlide } from "./media-lightbox";
 import { AiInsightStrip } from "./post-card-shell";
 import { TweetMediaGrid } from "./tweet-media";
 import { PostLinkList, QuotedTweetBlock, RichPostText } from "./tweet-parts";
-import type { PostFooterTranslation } from "./watchlist-card-footer";
+import {
+	PostActionButtons,
+	type PostFooterTranslation,
+	type PostSaveControl,
+} from "./watchlist-card-footer";
 
-type DetailSave = {
-	state: ZhetoSaveState;
-	onClick: () => void;
-};
+function formatDetailTimestamp(raw: string): string {
+	const parsed = new Date(raw);
+	return Number.isFinite(parsed.getTime()) ? formatLocalDateTime(parsed) : raw;
+}
 
-const SAVE_LABELS: Record<ZhetoSaveState, string> = {
-	idle: "Save to zhe.to",
-	saving: "Saving to zhe.to…",
-	saved: "Saved to zhe.to",
-	error: "Save failed — retry",
-};
+function useBodyReveal(open: boolean, revealKey: number) {
+	const ref = useRef<HTMLParagraphElement>(null);
+	useLayoutEffect(() => {
+		if (!open || revealKey <= 0) return;
+		const anim = animateTextReveal(ref.current);
+		return () => {
+			anim?.cancel();
+		};
+	}, [open, revealKey]);
+	return ref;
+}
 
-function DetailActionBar({
+function TranslatedPill() {
+	return (
+		<span className="rounded-basalt-xs bg-basalt-muted px-2 py-1 text-basalt-xs font-medium leading-none text-basalt-muted-foreground">
+			Translated
+		</span>
+	);
+}
+
+function PostDetailDialogShell({
+	open,
+	onOpenChange,
+	returnFocusRef,
+	srTitle,
+	srDescription,
+	headerLead,
+	headerRightLead,
 	translation,
 	onRetranslate,
 	save,
 	url,
+	translateError,
+	children,
 }: {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	returnFocusRef: RefObject<HTMLElement | null>;
+	srTitle: string;
+	srDescription: string;
+	headerLead: ReactNode;
+	headerRightLead?: ReactNode;
 	translation?: PostFooterTranslation;
 	onRetranslate?: () => void;
-	save?: DetailSave;
+	save?: PostSaveControl;
 	url?: string | null;
+	translateError?: string | null;
+	children: ReactNode;
 }) {
-	const showing = translation?.showing;
-	const translateLabel =
-		showing === "translated"
-			? "Show original"
-			: showing === "original"
-				? "Show translation"
-				: "Translate";
-	const TranslationIcon = showing ? ArrowLeftRight : Languages;
-
 	return (
-		<div className="flex shrink-0 items-center gap-1 pr-8">
-			{translation && (
-				<ActionTooltip label={translateLabel}>
-					<Button
-						variant={showing === "translated" ? "secondary" : "ghost"}
-						size="icon-sm"
-						aria-label={translateLabel}
-						aria-pressed={showing === "translated"}
-						loading={translation.loading}
-						icon={<TranslationIcon aria-hidden="true" />}
-						onClick={translation.onClick}
-					/>
-				</ActionTooltip>
-			)}
-			{onRetranslate && (
-				<ActionTooltip label="Re-translate">
-					<Button
-						variant="ghost"
-						size="icon-sm"
-						aria-label="Re-translate"
-						disabled={translation?.loading}
-						onClick={onRetranslate}
-					>
-						<RefreshCw
-							className={cn("size-4", translation?.loading && "animate-spin")}
-							aria-hidden="true"
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent
+				size="xl"
+				className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden p-0 sm:p-0"
+				onCloseAutoFocus={(event) => {
+					event.preventDefault();
+					returnFocusRef.current?.focus();
+				}}
+			>
+				<DialogTitle className="sr-only">{srTitle}</DialogTitle>
+				<DialogDescription className="sr-only">{srDescription}</DialogDescription>
+
+				<div className="flex shrink-0 items-center justify-between gap-3 border-b border-basalt-border/60 px-5 py-4">
+					{headerLead}
+					<div className="flex shrink-0 items-center gap-2">
+						{headerRightLead}
+						<div className="flex shrink-0 items-center gap-1 pr-8">
+							<PostActionButtons
+								translation={translation}
+								onRetranslate={onRetranslate}
+								save={save}
+								url={url}
+							/>
+						</div>
+					</div>
+				</div>
+
+				<div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+					{translateError && (
+						<Banner
+							data-testid="detail-translate-error"
+							tone="danger"
+							size="sm"
+							description={translateError}
 						/>
-					</Button>
-				</ActionTooltip>
-			)}
-			{save && (
-				<ActionTooltip label={SAVE_LABELS[save.state]}>
-					<Button
-						variant="ghost"
-						size="icon-sm"
-						className={cn(
-							save.state === "saved" && "text-basalt-success disabled:opacity-100",
-							save.state === "error" && "text-basalt-danger hover:text-basalt-danger",
-						)}
-						aria-label={SAVE_LABELS[save.state]}
-						loading={save.state === "saving"}
-						disabled={save.state === "saved"}
-						icon={
-							save.state === "saved" ? (
-								<Check aria-hidden="true" />
-							) : (
-								<LinkIcon aria-hidden="true" />
-							)
-						}
-						onClick={save.onClick}
-					/>
-				</ActionTooltip>
-			)}
-			{url && (
-				<ActionTooltip label="Open source">
-					<Button asChild variant="ghost" size="icon-sm">
-						<a
-							href={url}
-							target="_blank"
-							rel="noopener noreferrer"
-							aria-label="Open source (opens in a new tab)"
-						>
-							<ExternalLink aria-hidden="true" />
-						</a>
-					</Button>
-				</ActionTooltip>
-			)}
-		</div>
+					)}
+					{children}
+				</div>
+			</DialogContent>
+		</Dialog>
 	);
 }
 
@@ -173,26 +149,15 @@ export function TweetDetailDialog({
 	translateError?: string | null;
 	translation?: PostFooterTranslation;
 	onRetranslate?: () => void;
-	save?: DetailSave;
+	save?: PostSaveControl;
 	onOpenSlide?: (items: LightboxSlide[], index: number, opener: HTMLElement) => void;
 }) {
 	const presentation = getTweetPresentation(tweet);
 	const detailText = normalizeDetailText(presentation.text);
-	const bodyRef = useRef<HTMLParagraphElement>(null);
+	const bodyRef = useBodyReveal(open, bodyRevealKey);
 	const initial = tweet.author.name[0]?.toUpperCase() ?? "X";
-	const parsedDate = new Date(tweet.created_at);
-	const fullDate = Number.isFinite(parsedDate.getTime())
-		? formatLocalDateTime(parsedDate)
-		: tweet.created_at;
+	const fullDate = formatDetailTimestamp(tweet.created_at);
 	const isTranslated = translation?.showing === "translated";
-
-	useLayoutEffect(() => {
-		if (!open || bodyRevealKey <= 0) return;
-		const anim = animateTextReveal(bodyRef.current);
-		return () => {
-			anim?.cancel();
-		};
-	}, [open, bodyRevealKey]);
 
 	const metrics = [
 		{ icon: Heart, label: "Likes", count: tweet.metrics.like_count },
@@ -206,171 +171,142 @@ export function TweetDetailDialog({
 	].filter((item) => item.count > 0);
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent
-				size="xl"
-				className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden p-0 sm:p-0"
-				onCloseAutoFocus={(event) => {
-					event.preventDefault();
-					returnFocusRef.current?.focus();
-				}}
-			>
-				<DialogTitle className="sr-only">
-					Post by {tweet.author.name} (@{tweet.author.username})
-				</DialogTitle>
-				<DialogDescription className="sr-only">
-					Full post content, attachments, and metrics.
-				</DialogDescription>
-
-				<div className="flex shrink-0 items-center justify-between gap-3 border-b border-basalt-border/60 px-5 py-4">
-					<div className="flex min-w-0 items-center gap-3">
-						<a
-							href={`https://x.com/${tweet.author.username}`}
-							target="_blank"
-							rel="noopener noreferrer"
-							className="shrink-0"
-						>
-							<XAvatar
-								avatarUrl={tweet.author.profile_image_url}
-								handle={
-									tweet.author.username.toLowerCase() !== "unknown"
-										? tweet.author.username
-										: undefined
-								}
-								alt={tweet.author.name}
-								fallback={initial}
-								className="size-10 ring-1 ring-basalt-border/60"
-								fallbackClassName="text-sm font-semibold"
-							/>
-						</a>
-						<div className="min-w-0 space-y-1">
-							<div className="flex items-center gap-2">
-								<a
-									href={`https://x.com/${tweet.author.username}`}
-									target="_blank"
-									rel="noopener noreferrer"
-									className="truncate text-sm font-semibold hover:underline"
-								>
-									{tweet.author.name}
-								</a>
-								{tweet.author.is_verified && <XVerified className="size-4" />}
-								{isTranslated && (
-									<span className="rounded-basalt-xs bg-basalt-muted px-2 py-1 text-basalt-xs font-medium leading-none text-basalt-muted-foreground">
-										Translated
-									</span>
-								)}
-							</div>
-							<div className="flex flex-wrap items-center gap-x-2 text-xs text-basalt-muted-foreground">
-								<span className="truncate">@{tweet.author.username}</span>
-								<span aria-hidden="true">·</span>
-								<time dateTime={tweet.created_at} className="tabular-nums">
-									{fullDate}
-								</time>
-							</div>
-						</div>
-					</div>
-					<div className="flex shrink-0 items-center gap-2">
-						<SourceChip sourceType="x.com" />
-						<DetailActionBar
-							translation={translation}
-							onRetranslate={onRetranslate}
-							save={save}
-							url={tweet.url}
-						/>
-					</div>
-				</div>
-
-				<div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
-					{translateError && (
-						<Banner
-							data-testid="detail-translate-error"
-							tone="danger"
-							size="sm"
-							description={translateError}
-						/>
-					)}
-
-					{hasRichPreview(preview) && preview && (
-						<LinkPreviewCard
-							url={preview.url || presentation.links[0]?.url || tweet.url}
-							kind={preview.kind}
-							preview={preview}
-							fallbackLabel={presentation.links[0]?.displayLabel}
-							variant="detail"
-						/>
-					)}
-
-					{detailText && (
-						<p
-							ref={bodyRef}
-							className={cn(
-								"break-words text-sm leading-6 whitespace-pre-wrap text-basalt-foreground",
-								translation?.loading && "animate-translating-pulse",
-							)}
-						>
-							<RichPostText text={detailText} urlReplacements={presentation.urlReplacements} />
-						</p>
-					)}
-
-					{tweet.media && tweet.media.length > 0 && (
-						<TweetMediaGrid
-							media={tweet.media}
-							tweetId={tweet.id}
-							tweetUrl={tweet.url}
-							compact={false}
-							onOpenSlide={onOpenSlide}
-						/>
-					)}
-
-					{!hasRichPreview(preview) && <PostLinkList links={presentation.links} compact={false} />}
-
-					{tweet.quoted_tweet && (
-						<QuotedTweetBlock
-							tweet={tweet.quoted_tweet}
-							compact={false}
-							revealKey={quoteRevealKey}
-							translating={translation?.loading}
-							openTitle={tweet.is_quote ? "Open quoted post on X" : "Open original post on X"}
-							onOpenSlide={onOpenSlide}
-						/>
-					)}
-
-					{isTranslated && insightText && (
-						<AiInsightStrip text={insightText} compact={false} revealKey={insightRevealKey} />
-					)}
-
-					<section
-						aria-label="Post statistics"
-						className="space-y-2 border-t border-basalt-border/60 pt-3 text-xs text-basalt-muted-foreground"
+		<PostDetailDialogShell
+			open={open}
+			onOpenChange={onOpenChange}
+			returnFocusRef={returnFocusRef}
+			srTitle={`Post by ${tweet.author.name} (@${tweet.author.username})`}
+			srDescription="Full post content, attachments, and metrics."
+			headerLead={
+				<div className="flex min-w-0 items-center gap-3">
+					<a
+						href={`https://x.com/${tweet.author.username}`}
+						target="_blank"
+						rel="noopener noreferrer"
+						className="shrink-0"
 					>
-						<div className="grid grid-cols-4 gap-2">
-							{metrics.map(({ icon: Icon, label, count }) => (
-								<span
-									key={label}
-									title={`${label} ${count.toLocaleString()}`}
-									className="inline-flex items-center justify-center gap-2 tabular-nums first:justify-start last:justify-end"
-								>
-									<Icon className="size-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-									<span className="font-medium text-basalt-foreground">{formatCount(count)}</span>
-									<span className="sr-only">{label}</span>
-								</span>
-							))}
+						<XAvatar
+							avatarUrl={tweet.author.profile_image_url}
+							handle={
+								tweet.author.username.toLowerCase() !== "unknown"
+									? tweet.author.username
+									: undefined
+							}
+							alt={tweet.author.name}
+							fallback={initial}
+							className="size-10 ring-1 ring-basalt-border/60"
+							fallbackClassName="text-sm font-semibold"
+						/>
+					</a>
+					<div className="min-w-0 space-y-1">
+						<div className="flex items-center gap-2">
+							<a
+								href={`https://x.com/${tweet.author.username}`}
+								target="_blank"
+								rel="noopener noreferrer"
+								className="truncate text-sm font-semibold hover:underline"
+							>
+								{tweet.author.name}
+							</a>
+							{tweet.author.is_verified && <XVerified className="size-4" />}
+							{isTranslated && <TranslatedPill />}
 						</div>
-						{secondaryMetrics.length > 0 && (
-							<div className="flex items-center gap-4 text-basalt-xs tabular-nums">
-								{secondaryMetrics.map(({ icon: Icon, label, count }) => (
-									<span key={label} className="inline-flex items-center gap-1">
-										<Icon className="size-3 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-										<span>{formatCount(count)}</span>
-										<span>{label}</span>
-									</span>
-								))}
-							</div>
-						)}
-					</section>
+						<div className="flex flex-wrap items-center gap-x-2 text-xs text-basalt-muted-foreground">
+							<span className="truncate">@{tweet.author.username}</span>
+							<span aria-hidden="true">·</span>
+							<time dateTime={tweet.created_at} className="tabular-nums">
+								{fullDate}
+							</time>
+						</div>
+					</div>
 				</div>
-			</DialogContent>
-		</Dialog>
+			}
+			headerRightLead={<SourceChip sourceType="x.com" />}
+			translation={translation}
+			onRetranslate={onRetranslate}
+			save={save}
+			url={tweet.url}
+			translateError={translateError}
+		>
+			{hasRichPreview(preview) && preview && (
+				<LinkPreviewCard
+					url={preview.url || presentation.links[0]?.url || tweet.url}
+					kind={preview.kind}
+					preview={preview}
+					fallbackLabel={presentation.links[0]?.displayLabel}
+					variant="detail"
+				/>
+			)}
+
+			{detailText && (
+				<p
+					ref={bodyRef}
+					className={cn(
+						"break-words text-sm leading-6 whitespace-pre-wrap text-basalt-foreground",
+						translation?.loading && "animate-translating-pulse",
+					)}
+				>
+					<RichPostText text={detailText} urlReplacements={presentation.urlReplacements} />
+				</p>
+			)}
+
+			{tweet.media && tweet.media.length > 0 && (
+				<TweetMediaGrid
+					media={tweet.media}
+					tweetId={tweet.id}
+					tweetUrl={tweet.url}
+					compact={false}
+					onOpenSlide={onOpenSlide}
+				/>
+			)}
+
+			{!hasRichPreview(preview) && <PostLinkList links={presentation.links} compact={false} />}
+
+			{tweet.quoted_tweet && (
+				<QuotedTweetBlock
+					tweet={tweet.quoted_tweet}
+					compact={false}
+					revealKey={quoteRevealKey}
+					translating={translation?.loading}
+					openTitle={tweet.is_quote ? "Open quoted post on X" : "Open original post on X"}
+					onOpenSlide={onOpenSlide}
+				/>
+			)}
+
+			{isTranslated && insightText && (
+				<AiInsightStrip text={insightText} compact={false} revealKey={insightRevealKey} />
+			)}
+
+			<section
+				aria-label="Post statistics"
+				className="space-y-2 border-t border-basalt-border/60 pt-3 text-xs text-basalt-muted-foreground"
+			>
+				<div className="grid grid-cols-4 gap-2">
+					{metrics.map(({ icon: Icon, label, count }) => (
+						<span
+							key={label}
+							title={`${label} ${count.toLocaleString()}`}
+							className="inline-flex items-center justify-center gap-2 tabular-nums first:justify-start last:justify-end"
+						>
+							<Icon className="size-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+							<span className="font-medium text-basalt-foreground">{formatCount(count)}</span>
+							<span className="sr-only">{label}</span>
+						</span>
+					))}
+				</div>
+				{secondaryMetrics.length > 0 && (
+					<div className="flex items-center gap-4 text-basalt-xs tabular-nums">
+						{secondaryMetrics.map(({ icon: Icon, label, count }) => (
+							<span key={label} className="inline-flex items-center gap-1">
+								<Icon className="size-3 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+								<span>{formatCount(count)}</span>
+								<span>{label}</span>
+							</span>
+						))}
+					</div>
+				)}
+			</section>
+		</PostDetailDialogShell>
 	);
 }
 
@@ -409,92 +345,57 @@ export function CustomItemDetailDialog({
 	translateError?: string | null;
 	translation?: PostFooterTranslation;
 	onRetranslate?: () => void;
-	save?: DetailSave;
+	save?: PostSaveControl;
 }) {
-	const parsedDate = new Date(createdAt);
-	const fullDate = Number.isFinite(parsedDate.getTime())
-		? formatLocalDateTime(parsedDate)
-		: createdAt;
+	const fullDate = formatDetailTimestamp(createdAt);
 	const isTranslated = translation?.showing === "translated";
-	const bodyRef = useRef<HTMLParagraphElement>(null);
-
-	useLayoutEffect(() => {
-		if (!open || bodyRevealKey <= 0) return;
-		const anim = animateTextReveal(bodyRef.current);
-		return () => {
-			anim?.cancel();
-		};
-	}, [open, bodyRevealKey]);
+	const bodyRef = useBodyReveal(open, bodyRevealKey);
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent
-				size="xl"
-				className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden p-0 sm:p-0"
-				onCloseAutoFocus={(event) => {
-					event.preventDefault();
-					returnFocusRef.current?.focus();
-				}}
-			>
-				<DialogTitle className="sr-only">{title || "Custom post"}</DialogTitle>
-				<DialogDescription className="sr-only">Full custom post content.</DialogDescription>
-
-				<div className="flex shrink-0 items-center justify-between gap-3 border-b border-basalt-border/60 px-5 py-4">
-					<div className="min-w-0 space-y-1">
-						<div className="flex flex-wrap items-center gap-2">
-							<SourceChip sourceType="custom" />
-							{producer && <Badge className="uppercase">{producer}</Badge>}
-							{isTranslated && (
-								<span className="rounded-basalt-xs bg-basalt-muted px-2 py-1 text-basalt-xs font-medium leading-none text-basalt-muted-foreground">
-									Translated
-								</span>
-							)}
-						</div>
-						<div className="flex flex-wrap items-center gap-x-2 text-xs text-basalt-muted-foreground">
-							{authorName && (
-								<span className="font-medium text-basalt-foreground">{authorName}</span>
-							)}
-							{authorName && <span aria-hidden="true">·</span>}
-							<time dateTime={createdAt} className="tabular-nums">
-								{fullDate}
-							</time>
-						</div>
+		<PostDetailDialogShell
+			open={open}
+			onOpenChange={onOpenChange}
+			returnFocusRef={returnFocusRef}
+			srTitle={title || "Custom post"}
+			srDescription="Full custom post content."
+			headerLead={
+				<div className="min-w-0 space-y-1">
+					<div className="flex flex-wrap items-center gap-2">
+						<SourceChip sourceType="custom" />
+						{producer && <Badge className="uppercase">{producer}</Badge>}
+						{isTranslated && <TranslatedPill />}
 					</div>
-					<DetailActionBar
-						translation={translation}
-						onRetranslate={onRetranslate}
-						save={save}
-						url={url}
-					/>
+					<div className="flex flex-wrap items-center gap-x-2 text-xs text-basalt-muted-foreground">
+						{authorName && <span className="font-medium text-basalt-foreground">{authorName}</span>}
+						{authorName && <span aria-hidden="true">·</span>}
+						<time dateTime={createdAt} className="tabular-nums">
+							{fullDate}
+						</time>
+					</div>
 				</div>
-
-				<div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
-					{translateError && (
-						<Banner
-							data-testid="detail-translate-error"
-							tone="danger"
-							size="sm"
-							description={translateError}
-						/>
-					)}
-					{title && <h2 className="text-base font-semibold leading-6">{title}</h2>}
-					<p
-						ref={bodyRef}
-						className={cn(
-							"break-words text-sm leading-6 whitespace-pre-wrap text-basalt-foreground/90",
-							translation?.loading && "animate-translating-pulse",
-						)}
-					>
-						<RichPostText text={normalizeDetailText(body)} />
-					</p>
-					{url && hasRichPreview(preview) && preview && (
-						<LinkPreviewCard url={url} kind={preview.kind} preview={preview} variant="detail" />
-					)}
-					{isTranslated && insightText && (
-						<AiInsightStrip text={insightText} compact={false} revealKey={insightRevealKey} />
-					)}
-				</div>
-			</DialogContent>
-		</Dialog>
+			}
+			translation={translation}
+			onRetranslate={onRetranslate}
+			save={save}
+			url={url}
+			translateError={translateError}
+		>
+			{title && <h2 className="text-base font-semibold leading-6">{title}</h2>}
+			<p
+				ref={bodyRef}
+				className={cn(
+					"break-words text-sm leading-6 whitespace-pre-wrap text-basalt-foreground/90",
+					translation?.loading && "animate-translating-pulse",
+				)}
+			>
+				<RichPostText text={normalizeDetailText(body)} />
+			</p>
+			{url && hasRichPreview(preview) && preview && (
+				<LinkPreviewCard url={url} kind={preview.kind} preview={preview} variant="detail" />
+			)}
+			{isTranslated && insightText && (
+				<AiInsightStrip text={insightText} compact={false} revealKey={insightRevealKey} />
+			)}
+		</PostDetailDialogShell>
 	);
 }

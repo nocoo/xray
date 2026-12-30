@@ -175,19 +175,21 @@ function VideoTile({
 		return <MediaSourceLinkTile kind="video" tweetUrl={tweetUrl} aspectRatio={aspectRatio} />;
 	}
 
-	if (isGif && src) {
-		return (
-			<div className="relative overflow-hidden rounded-basalt-widget border border-basalt-border/60 bg-basalt-muted">
-				<button
-					type="button"
-					className="group/media relative block w-full cursor-pointer appearance-none border-0 bg-transparent p-0 text-left basalt-focus basalt-focus-inset"
-					onClick={(e) => {
-						e.stopPropagation();
-						e.preventDefault();
-						onPlay?.(media.id, e.currentTarget);
-					}}
-					aria-label="Open GIF"
-				>
+	const inlineGif = isGif && Boolean(src);
+
+	return (
+		<div className="relative overflow-hidden rounded-basalt-widget border border-basalt-border/60 bg-basalt-muted">
+			<button
+				type="button"
+				className="group/media relative block w-full cursor-pointer appearance-none border-0 bg-transparent p-0 text-left basalt-focus basalt-focus-inset"
+				onClick={(e) => {
+					e.stopPropagation();
+					e.preventDefault();
+					onPlay?.(media.id, e.currentTarget);
+				}}
+				aria-label={isGif ? "Open GIF" : "Play video"}
+			>
+				{inlineGif ? (
 					<video
 						ref={gifRef}
 						poster={poster}
@@ -202,72 +204,58 @@ function VideoTile({
 					>
 						<track kind="captions" />
 					</video>
-					{mediaBadge}
-				</button>
-			</div>
-		);
-	}
-
-	return (
-		<div className="relative overflow-hidden rounded-basalt-widget border border-basalt-border/60 bg-basalt-muted">
-			<button
-				type="button"
-				className="group/media relative block w-full cursor-pointer appearance-none border-0 bg-transparent p-0 text-left basalt-focus basalt-focus-inset"
-				onClick={(e) => {
-					e.stopPropagation();
-					e.preventDefault();
-					onPlay?.(media.id, e.currentTarget);
-				}}
-				aria-label={isGif ? "Open GIF" : "Play video"}
-			>
-				{poster && !posterFailed ? (
-					<img
-						src={poster}
-						alt=""
-						className={cn("block w-full object-cover", maxHClass)}
-						style={{ aspectRatio }}
-						loading="lazy"
-						decoding="async"
-						onError={() => setPosterFailed(true)}
-					/>
-				) : src ? (
-					<video
-						src={`${src}#t=0.001`}
-						muted
-						playsInline
-						preload="metadata"
-						className={cn(
-							"pointer-events-none block w-full bg-basalt-muted object-cover",
-							maxHClass,
-						)}
-						style={{ aspectRatio }}
-						aria-hidden="true"
-						onError={() => setVideoFailed(true)}
-					>
-						<track kind="captions" />
-					</video>
 				) : (
-					<span
-						className={cn(
-							"relative block w-full overflow-hidden bg-gradient-to-br from-basalt-muted to-basalt-accent",
-							maxHClass,
+					<>
+						{poster && !posterFailed ? (
+							<img
+								src={poster}
+								alt=""
+								className={cn("block w-full object-cover", maxHClass)}
+								style={{ aspectRatio }}
+								loading="lazy"
+								decoding="async"
+								onError={() => setPosterFailed(true)}
+							/>
+						) : src ? (
+							<video
+								src={`${src}#t=0.001`}
+								muted
+								playsInline
+								preload="metadata"
+								className={cn(
+									"pointer-events-none block w-full bg-basalt-muted object-cover",
+									maxHClass,
+								)}
+								style={{ aspectRatio }}
+								aria-hidden="true"
+								onError={() => setVideoFailed(true)}
+							>
+								<track kind="captions" />
+							</video>
+						) : (
+							<span
+								className={cn(
+									"relative block w-full overflow-hidden bg-gradient-to-br from-basalt-muted to-basalt-accent",
+									maxHClass,
+								)}
+								style={{ aspectRatio }}
+							>
+								<XLogo
+									className="absolute -right-3 -bottom-3 size-24 text-basalt-foreground/[0.06]"
+									aria-hidden="true"
+								/>
+							</span>
 						)}
-						style={{ aspectRatio }}
-					>
-						<XLogo
-							className="absolute -right-3 -bottom-3 size-24 text-basalt-foreground/[0.06]"
+						<span
+							className="pointer-events-none absolute inset-0 flex items-center justify-center"
 							aria-hidden="true"
-						/>
-					</span>
+						>
+							<span className="flex size-10 items-center justify-center rounded-basalt-widget border border-white/30 bg-black/70 text-white shadow-basalt-control transition-colors group-hover/media:bg-black/85">
+								<Play className="size-4 fill-current" aria-hidden="true" />
+							</span>
+						</span>
+					</>
 				)}
-				<span
-					className="pointer-events-none absolute inset-0 flex items-center justify-center"
-					aria-hidden="true"
-				>
-					<span className="flex size-10 items-center justify-center rounded-basalt-widget border border-white/30 bg-black/70 text-white shadow-basalt-control transition-colors group-hover/media:bg-black/85">
-						<Play className="size-4 fill-current" aria-hidden="true" />
-					</span>
-				</span>
 				{mediaBadge}
 			</button>
 		</div>

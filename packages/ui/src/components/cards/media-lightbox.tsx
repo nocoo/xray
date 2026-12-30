@@ -214,14 +214,7 @@ export function MediaLightbox({
 				showCloseButton={false}
 				aria-describedby={undefined}
 				className={IMMERSIVE_SHELL}
-				style={{
-					background: "rgb(0 0 0 / 0.92)",
-					boxShadow: "none",
-					width: "100vw",
-					maxWidth: "none",
-					height: "100dvh",
-					maxHeight: "none",
-				}}
+				style={{ background: "rgb(0 0 0 / 0.92)" }}
 				onCloseAutoFocus={(event) => {
 					event.preventDefault();
 					openerRef.current?.focus();
@@ -300,34 +293,29 @@ export function MediaLightbox({
 						<LightboxStageSlide key={activeSlide.id} slide={activeSlide} onClose={onClose} />
 					) : null}
 
-					{canNav ? (
-						<>
-							<button
-								type="button"
-								className={cn(
-									FLOATING_BUTTON,
-									"pointer-events-auto absolute top-1/2 left-3 z-20 -translate-y-1/2 sm:left-5",
-								)}
-								aria-label="Previous media"
-								aria-keyshortcuts="ArrowLeft"
-								onClick={() => go(-1)}
-							>
-								<ChevronLeft className="size-5" strokeWidth={1.5} aria-hidden />
-							</button>
-							<button
-								type="button"
-								className={cn(
-									FLOATING_BUTTON,
-									"pointer-events-auto absolute top-1/2 right-3 z-20 -translate-y-1/2 sm:right-5",
-								)}
-								aria-label="Next media"
-								aria-keyshortcuts="ArrowRight"
-								onClick={() => go(1)}
-							>
-								<ChevronRight className="size-5" strokeWidth={1.5} aria-hidden />
-							</button>
-						</>
-					) : null}
+					{canNav
+						? (
+								[
+									[-1, "Previous media", "ArrowLeft", "left-3 sm:left-5", ChevronLeft],
+									[1, "Next media", "ArrowRight", "right-3 sm:right-5", ChevronRight],
+								] as const
+							).map(([delta, label, shortcut, posClass, Icon]) => (
+								<button
+									key={shortcut}
+									type="button"
+									className={cn(
+										FLOATING_BUTTON,
+										"pointer-events-auto absolute top-1/2 z-20 -translate-y-1/2",
+										posClass,
+									)}
+									aria-label={label}
+									aria-keyshortcuts={shortcut}
+									onClick={() => go(delta)}
+								>
+									<Icon className="size-5" strokeWidth={1.5} aria-hidden />
+								</button>
+							))
+						: null}
 				</div>
 
 				{canNav ? (
