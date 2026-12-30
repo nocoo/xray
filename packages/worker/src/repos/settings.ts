@@ -1,8 +1,38 @@
-import type { ParsedSettingsPatch, SettingsAiPrompts } from "@xray/shared";
+import type { ParsedSettingsPatch, SettingsAiPrompts, SettingsPatchResult } from "@xray/shared";
 
 export const SETTING_WINDOW_HOURS = "ingest.windowHours";
 export const SETTING_TRANSLATION_PROMPT = "ai.translationPrompt";
 export const SETTING_SUMMARY_PROMPT = "ai.summaryPrompt";
+
+const SETTINGS_SELECT_SQL = `SELECT key, value FROM settings WHERE user_id = ? AND key IN (?, ?, ?)`;
+type SettingKV = { key: string; value: string };
+
+function parseWindowHours(raw: string | null | undefined): number {
+	const n = raw ? Number(raw) : 24;
+	if (!Number.isFinite(n)) return 24;
+	return Math.min(168, Math.max(1, Math.floor(n)));
+}
+
+function rowsToUserSettings(rows: SettingKV[] | null | undefined): SettingsPatchResult {
+	let windowRaw: string | null = null;
+	let translationPrompt: string | null = null;
+	let summaryPrompt: string | null = null;
+	for (const row of rows ?? []) {
+		if (row.key === SETTING_WINDOW_HOURS) windowRaw = row.value;
+		else if (row.key === SETTING_TRANSLATION_PROMPT) translationPrompt = row.value || null;
+		else if (row.key === SETTING_SUMMARY_PROMPT) summaryPrompt = row.value || null;
+	}
+	return {
+		ingest: { windowHours: parseWindowHours(windowRaw) },
+		ai: { translationPrompt, summaryPrompt },
+	};
+}
+
+function selectUserSettingsStmt(db: D1Database, userId: string): D1PreparedStatement {
+	return db
+		.prepare(SETTINGS_SELECT_SQL)
+		.bind(userId, SETTING_WINDOW_HOURS, SETTING_TRANSLATION_PROMPT, SETTING_SUMMARY_PROMPT);
+}
 
 export async function getSetting(
 	db: D1Database,
@@ -16,25 +46,20 @@ export async function getSetting(
 	return row?.value ?? null;
 }
 
+export async function getUserSettings(
+	db: D1Database,
+	userId: string,
+): Promise<SettingsPatchResult> {
+	const { results } = await selectUserSettingsStmt(db, userId).all<SettingKV>();
+	return rowsToUserSettings(results);
+}
+
 export async function getWindowHours(db: D1Database, userId: string): Promise<number> {
-	const raw = await getSetting(db, userId, SETTING_WINDOW_HOURS);
-	const n = raw ? Number(raw) : 24;
-	if (!Number.isFinite(n)) return 24;
-	return Math.min(168, Math.max(1, Math.floor(n)));
+	return parseWindowHours(await getSetting(db, userId, SETTING_WINDOW_HOURS));
 }
 
 export async function getAiPrompts(db: D1Database, userId: string): Promise<SettingsAiPrompts> {
-	const { results } = await db
-		.prepare(`SELECT key, value FROM settings WHERE user_id = ? AND key IN (?, ?)`)
-		.bind(userId, SETTING_TRANSLATION_PROMPT, SETTING_SUMMARY_PROMPT)
-		.all<{ key: string; value: string }>();
-	let translationPrompt: string | null = null;
-	let summaryPrompt: string | null = null;
-	for (const row of results ?? []) {
-		if (row.key === SETTING_TRANSLATION_PROMPT) translationPrompt = row.value || null;
-		else if (row.key === SETTING_SUMMARY_PROMPT) summaryPrompt = row.value || null;
-	}
-	return { translationPrompt, summaryPrompt };
+	return (await getUserSettings(db, userId)).ai;
 }
 
 export async function applySettingsPatch(
@@ -42,7 +67,7 @@ export async function applySettingsPatch(
 	userId: string,
 	patch: ParsedSettingsPatch,
 	nowMs = Date.now(),
-): Promise<{ ingest: { windowHours: number }; ai: SettingsAiPrompts }> {
+): Promise<SettingsPatchResult> {
 	const upsertSql = `INSERT INTO settings (user_id, key, value, updated_at_ms)
      VALUES (?, ?, ?, ?)
      ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, updated_at_ms = excluded.updated_at_ms`;
@@ -54,30 +79,23 @@ export async function applySettingsPatch(
 			db.prepare(upsertSql).bind(userId, SETTING_WINDOW_HOURS, String(patch.windowHours), nowMs),
 		);
 	}
-	if (patch.translationPrompt !== undefined) {
+	for (const [key, value] of [
+		[SETTING_TRANSLATION_PROMPT, patch.translationPrompt],
+		[SETTING_SUMMARY_PROMPT, patch.summaryPrompt],
+	] as const) {
+		if (value === undefined) continue;
 		statements.push(
-			patch.translationPrompt === null
-				? db.prepare(deleteSql).bind(userId, SETTING_TRANSLATION_PROMPT)
-				: db
-						.prepare(upsertSql)
-						.bind(userId, SETTING_TRANSLATION_PROMPT, patch.translationPrompt, nowMs),
-		);
-	}
-	if (patch.summaryPrompt !== undefined) {
-		statements.push(
-			patch.summaryPrompt === null
-				? db.prepare(deleteSql).bind(userId, SETTING_SUMMARY_PROMPT)
-				: db.prepare(upsertSql).bind(userId, SETTING_SUMMARY_PROMPT, patch.summaryPrompt, nowMs),
+			value === null
+				? db.prepare(deleteSql).bind(userId, key)
+				: db.prepare(upsertSql).bind(userId, key, value, nowMs),
 		);
 	}
 
-	if (statements.length > 0) {
-		await db.batch(statements);
+	if (statements.length === 0) {
+		return getUserSettings(db, userId);
 	}
 
-	const [windowHours, ai] = await Promise.all([
-		getWindowHours(db, userId),
-		getAiPrompts(db, userId),
-	]);
-	return { ingest: { windowHours }, ai };
+	statements.push(selectUserSettingsStmt(db, userId));
+	const results = await db.batch<SettingKV>(statements);
+	return rowsToUserSettings(results[results.length - 1]?.results);
 }

@@ -149,4 +149,43 @@ describe("settings repo & routes", () => {
 			ai: { translationPrompt: null, summaryPrompt: null },
 		});
 	});
+
+	test("reads user settings in one query and batches patch with readback", async () => {
+		const db = createSqliteD1();
+		await seedUsers(db, "u1");
+		let prepareCalls = 0;
+		let batchCalls = 0;
+		const origPrepare = db.prepare.bind(db);
+		const origBatch = db.batch.bind(db);
+		(db as unknown as { prepare: typeof db.prepare }).prepare = (sql: string) => {
+			prepareCalls += 1;
+			return origPrepare(sql);
+		};
+		(db as unknown as { batch: typeof db.batch }).batch = (<T>(stmts: D1PreparedStatement[]) => {
+			batchCalls += 1;
+			return origBatch<T>(stmts);
+		}) as typeof db.batch;
+
+		const app = makeApp(db);
+		const r1 = await app.request("/api/settings");
+		expect(r1.status).toBe(200);
+		expect(prepareCalls).toBe(1);
+		expect(batchCalls).toBe(0);
+
+		prepareCalls = 0;
+		const r2 = await app.request("/api/settings", {
+			method: "PATCH",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ ingest: { windowHours: 36 }, ai: { translationPrompt: "zh-CN" } }),
+		});
+		expect(r2.status).toBe(200);
+		expect(await r2.json()).toEqual({
+			success: true,
+			data: {
+				ingest: { windowHours: 36 },
+				ai: { translationPrompt: "zh-CN", summaryPrompt: null },
+			},
+		});
+		expect(batchCalls).toBe(1);
+	});
 });

@@ -2,22 +2,18 @@ import { parseSettingsPatch, type SettingsDto, type SettingsPatchResult } from "
 import type { Context } from "hono";
 
 import { jsonErr, jsonOk, readJson, requireUser } from "../lib/http.js";
-import { applySettingsPatch, getAiPrompts, getWindowHours } from "../repos/settings.js";
+import { applySettingsPatch, getUserSettings } from "../repos/settings.js";
 import type { AppEnv } from "../types.js";
 
 export async function getSettingsRoute(c: Context<AppEnv>) {
 	const user = requireUser(c);
 	if (user instanceof Response) return user;
-	const [windowHours, ai] = await Promise.all([
-		getWindowHours(c.env.DB, user.id),
-		getAiPrompts(c.env.DB, user.id),
-	]);
+	const settings = await getUserSettings(c.env.DB, user.id);
 	const data: SettingsDto = {
 		email: user.email,
 		name: user.name,
 		image: user.image,
-		ingest: { windowHours },
-		ai,
+		...settings,
 	};
 	return jsonOk(c, data);
 }
