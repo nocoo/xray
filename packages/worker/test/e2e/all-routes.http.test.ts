@@ -543,6 +543,7 @@ describe("L2 real HTTP — all API routes", () => {
 			const chId = dataOf<{ id: number }>(JSON.parse(chCreate.text)).id;
 			const chList = await rawHttp("/api/v1/admin/channels", { headers: ah });
 			expect(chList.status).toBe(200);
+			expect((await rawHttp(`/api/v1/admin/channels/${chId}`, { headers: ah })).status).toBe(200);
 			const allChannelIds = dataOf<Array<{ id: number }>>(JSON.parse(chList.text)).map((c) => c.id);
 			expect(
 				(

@@ -51,6 +51,7 @@ export const adminOrderChannelsRoute = withAdminScope(
 	"channels:manage",
 	channels.orderChannelsRoute,
 );
+export const adminGetChannelRoute = withAdminScope("channels:manage", channels.getChannelRoute);
 export const adminPatchChannelRoute = withAdminScope("channels:manage", channels.patchChannelRoute);
 export const adminDeleteChannelRoute = withAdminScope(
 	"channels:manage",

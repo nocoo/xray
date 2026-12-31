@@ -193,7 +193,7 @@ describe("originCheck", () => {
 		expect(res.status).toBe(403);
 	});
 
-	test("production staging host allows matching origin", async () => {
+	test("production rejects retired staging host", async () => {
 		const a = app({ ENVIRONMENT: "production" });
 		const res = await a.request("/api/watchlists", {
 			method: "POST",
@@ -202,7 +202,7 @@ describe("originCheck", () => {
 				origin: "https://xray-staging.hexly.ai",
 			},
 		});
-		expect(res.status).toBe(200);
+		expect(res.status).toBe(403);
 	});
 
 	test("same host with matching port allowed", async () => {

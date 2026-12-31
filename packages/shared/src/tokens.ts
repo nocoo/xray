@@ -128,7 +128,7 @@ export function defaultResourceScopeForGroup(
 		case "channel":
 			return { watchlists: [], channels: channelId !== undefined ? [channelId] : [] };
 		case "admin":
-			return { watchlists: "all", channels: "all" };
+			return { watchlists: [], channels: [] };
 	}
 }
 

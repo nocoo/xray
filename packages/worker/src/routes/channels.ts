@@ -22,6 +22,7 @@ import {
 	createChannel,
 	deleteChannel,
 	deleteChannelArticle,
+	getChannel,
 	getChannelArticle,
 	listChannelArticles,
 	listChannels,
@@ -61,6 +62,16 @@ export async function listChannelsRoute(c: Context<AppEnv>) {
 	const user = requireUser(c);
 	if (user instanceof Response) return user;
 	return jsonOk(c, await listChannels(c.env.DB, user.id));
+}
+
+export async function getChannelRoute(c: Context<AppEnv>) {
+	const user = requireUser(c);
+	if (user instanceof Response) return user;
+	const id = parseIdParam(c.req.param("id"));
+	if (!id) return jsonErr(c, "invalid id", 400);
+	const data = await getChannel(c.env.DB, user.id, id);
+	if (!data) return jsonErr(c, "Not found", 404);
+	return jsonOk(c, data);
 }
 
 export async function createChannelRoute(c: Context<AppEnv>) {

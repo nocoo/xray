@@ -241,6 +241,19 @@ describe("channels browser routes", () => {
 		expect(dataOf<Array<{ id: number; articleCount: number }>>(channels.body)).toContainEqual(
 			expect.objectContaining({ id: channel.id, articleCount: 1 }),
 		);
+
+		const single = await call(`/api/channels/${channel.id}`, { headers: hdr() }, env);
+		expect(single.status).toBe(200);
+		expect(dataOf<{ id: number; name: string; articleCount: number }>(single.body)).toMatchObject({
+			id: channel.id,
+			name: "Daily Research",
+			articleCount: 1,
+		});
+		expect((await call("/api/channels/0", { headers: hdr() }, env)).status).toBe(400);
+		expect((await call("/api/channels/999999", { headers: hdr() }, env)).status).toBe(404);
+		expect((await call(`/api/channels/${channel.id}`, { headers: hdr("b") }, env)).status).toBe(
+			404,
+		);
 	});
 
 	test("validation and tenant isolation", async () => {

@@ -103,7 +103,7 @@ describe("parseTokenScopes and group helpers", () => {
 		expect(defaultResourceScopeForGroup("watchlist")).toEqual({ watchlists: "all", channels: [] });
 		expect(defaultResourceScopeForGroup("channel")).toEqual({ watchlists: [], channels: [] });
 		expect(defaultResourceScopeForGroup("channel", 7)).toEqual({ watchlists: [], channels: [7] });
-		expect(defaultResourceScopeForGroup("admin")).toEqual({ watchlists: "all", channels: "all" });
+		expect(defaultResourceScopeForGroup("admin")).toEqual({ watchlists: [], channels: [] });
 
 		expect(hasQueryScope(["query:read"])).toBe(true);
 		expect(hasWatchlistScope(["posts:read"])).toBe(true);

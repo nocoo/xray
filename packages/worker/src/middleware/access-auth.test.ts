@@ -260,11 +260,7 @@ describe("accessAuth JWT path", () => {
 			).status,
 		).toBe(200);
 
-		for (const host of [
-			"xray-ingest.worker.hexly.ai",
-			"xray-ingest-staging.worker.hexly.ai",
-			"localhost",
-		]) {
+		for (const host of ["xray-ingest.worker.hexly.ai", "localhost"]) {
 			expect(
 				(await app.request("/api/v1/ingest/articles", { method: "POST", headers: { host } }))
 					.status,

@@ -7,7 +7,6 @@ const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 /** Production Host → allowed Origin (exact 1:1). */
 const PROD_ORIGIN_BY_HOST: Record<string, string> = {
 	"xray.hexly.ai": "https://xray.hexly.ai",
-	"xray-staging.hexly.ai": "https://xray-staging.hexly.ai",
 };
 
 /**

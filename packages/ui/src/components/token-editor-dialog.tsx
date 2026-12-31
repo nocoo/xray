@@ -410,6 +410,12 @@ export function TokenEditorDialog({
 													{allChecked ? "Clear" : "Select all"}
 												</Button>
 											</div>
+											{sg.key === "admin" && (
+												<p className="text-basalt-xs text-basalt-muted-foreground">
+													Account-wide structural management; not restricted by Resource scope.
+													Token administration and zhe.to secrets remain browser-only.
+												</p>
+											)}
 											<div className="grid gap-2 sm:grid-cols-2">
 												{sg.scopes.map((scope) => {
 													const meta = SCOPE_META[scope];

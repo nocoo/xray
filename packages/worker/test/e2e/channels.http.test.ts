@@ -277,6 +277,11 @@ describe("channels over real HTTP", () => {
 		expect(dataOf<object[]>(channels.body)).toContainEqual(
 			expect.objectContaining({ id: channel.id, articleCount: 1 }),
 		);
+		const singleChannel = await jsonFetch(`/api/channels/${channel.id}`);
+		expect(singleChannel.status).toBe(200);
+		expect(dataOf<object>(singleChannel.body)).toEqual(
+			expect.objectContaining({ id: channel.id, name: "Daily Research", articleCount: 1 }),
+		);
 		const keys = await jsonFetch("/api/tokens");
 		expect(keys.status).toBe(200);
 		expect(JSON.stringify(keys.body)).not.toContain(key.token);

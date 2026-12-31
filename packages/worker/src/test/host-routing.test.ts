@@ -9,11 +9,11 @@ import type { AppEnv } from "../types.js";
 import { createSqliteD1 } from "./sqlite-d1.js";
 
 describe("host routing matrix (R3-04)", () => {
-	test("four locked hosts classify correctly", () => {
+	test("locked hosts classify correctly and retired staging hosts are unknown", () => {
 		expect(classifyHost("xray.hexly.ai")).toBe("browser");
-		expect(classifyHost("xray-staging.hexly.ai")).toBe("browser");
 		expect(classifyHost("xray-ingest.worker.hexly.ai")).toBe("ingest");
-		expect(classifyHost("xray-ingest-staging.worker.hexly.ai")).toBe("ingest");
+		expect(classifyHost("xray-staging.hexly.ai")).toBe("unknown");
+		expect(classifyHost("xray-ingest-staging.worker.hexly.ai")).toBe("unknown");
 		expect(classifyHost("unknown.example")).toBe("unknown");
 	});
 

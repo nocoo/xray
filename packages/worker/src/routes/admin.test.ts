@@ -82,6 +82,14 @@ describe("Site Admin API (/api/v1/admin/*)", () => {
 		expect(chCreate.status).toBe(201);
 		const chId = ((await chCreate.json()) as { data: { id: number } }).data.id;
 		expect((await call(env, "/api/v1/admin/channels", token)).status).toBe(200);
+		const chGet = await call(env, `/api/v1/admin/channels/${chId}`, token);
+		expect(chGet.status).toBe(200);
+		expect(((await chGet.json()) as { data: { id: number; name: string } }).data).toMatchObject({
+			id: chId,
+			name: "Ops Reports",
+		});
+		expect((await call(env, "/api/v1/admin/channels/999999", token)).status).toBe(404);
+		expect((await call(env, "/api/v1/admin/channels/0", token)).status).toBe(400);
 		expect(
 			(await call(env, "/api/v1/admin/channels/order", token, "PUT", { ids: [chId] })).status,
 		).toBe(200);

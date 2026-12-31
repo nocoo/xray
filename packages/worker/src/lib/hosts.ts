@@ -1,16 +1,12 @@
-/** Locked dual-host topology (docs/02 XR-01, R6-01). */
+/** Locked dual-host topology (docs/02 XR-01). */
 export const BROWSER_HOSTS = new Set([
 	"xray.hexly.ai",
-	"xray-staging.hexly.ai",
 	"xray.dev.hexly.ai",
 	"localhost",
 	"127.0.0.1",
 ]);
 
-export const INGEST_HOSTS = new Set([
-	"xray-ingest.worker.hexly.ai",
-	"xray-ingest-staging.worker.hexly.ai",
-]);
+export const INGEST_HOSTS = new Set(["xray-ingest.worker.hexly.ai"]);
 
 export type HostKind = "browser" | "ingest" | "local" | "unknown";
 
@@ -53,7 +49,11 @@ function isAdminAllowedPath(method: string, path: string): boolean {
 		return true;
 	if ((method === "GET" || method === "POST") && path === "/api/v1/admin/channels") return true;
 	if (method === "PUT" && path === "/api/v1/admin/channels/order") return true;
-	if ((method === "PATCH" || method === "DELETE") && ADMIN_CHANNEL_ITEM_RE.test(path)) return true;
+	if (
+		(method === "GET" || method === "PATCH" || method === "DELETE") &&
+		ADMIN_CHANNEL_ITEM_RE.test(path)
+	)
+		return true;
 	if (method === "PUT" && ADMIN_CHANNEL_TAGS_RE.test(path)) return true;
 	if ((method === "GET" || method === "POST") && path === "/api/v1/admin/groups") return true;
 	if (

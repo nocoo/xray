@@ -55,6 +55,8 @@ test("query, watchlist, channel, and admin guides document distinct endpoints an
 		"tags:manage",
 		"settings:manage",
 		"/api/v1/admin/watchlists",
+		"GET/PATCH/DELETE /api/v1/admin/channels/<id>",
+		"account-wide",
 		"browser-only",
 	]) {
 		expect(admin).toContain(term);

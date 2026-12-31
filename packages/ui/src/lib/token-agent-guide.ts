@@ -30,9 +30,9 @@ Scopes control what this token can do:
 
 SITE ADMIN TOKEN
 Read XRAY_ADMIN_TOKEN from the environment and set XRAY_INGEST_BASE=${base}.
-Scopes control which site administration domains this token can manage:
+Site Admin scopes apply account-wide (not restricted by resource scope):
 - watchlists:manage — GET/POST /api/v1/admin/watchlists, GET/PATCH/DELETE /api/v1/admin/watchlists/<id>.
-- channels:manage — GET/POST /api/v1/admin/channels, PUT /api/v1/admin/channels/order, PATCH/DELETE /api/v1/admin/channels/<id>, PUT /api/v1/admin/channels/<id>/tags.
+- channels:manage — GET/POST /api/v1/admin/channels, PUT /api/v1/admin/channels/order, GET/PATCH/DELETE /api/v1/admin/channels/<id>, PUT /api/v1/admin/channels/<id>/tags.
 - groups:manage — GET/POST /api/v1/admin/groups, GET/PATCH/DELETE /api/v1/admin/groups/<id>, GET/POST /api/v1/admin/groups/<id>/members, POST /api/v1/admin/groups/<id>/members/import, POST /api/v1/admin/groups/<id>/copy-to-watchlist, DELETE /api/v1/admin/groups/<id>/members/<memberId>.
 - tags:manage — GET/POST /api/v1/admin/tags, PATCH/DELETE /api/v1/admin/tags/<id>.
 - settings:manage — GET/PATCH /api/v1/admin/settings.

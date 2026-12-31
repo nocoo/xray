@@ -5,17 +5,17 @@ import { classifyHost, isIngestAllowedPath, normalizeHost } from "./hosts.js";
 describe("classifyHost", () => {
 	test("exact browser and ingest hosts", () => {
 		expect(classifyHost("xray.hexly.ai")).toBe("browser");
-		expect(classifyHost("xray-staging.hexly.ai")).toBe("browser");
 		expect(classifyHost("xray.dev.hexly.ai")).toBe("browser");
 		expect(classifyHost("xray-ingest.worker.hexly.ai")).toBe("ingest");
-		expect(classifyHost("xray-ingest-staging.worker.hexly.ai")).toBe("ingest");
 		expect(classifyHost("localhost:8787")).toBe("local");
 	});
 
-	test("rejects lookalike hosts", () => {
+	test("rejects lookalike and retired staging hosts", () => {
 		expect(classifyHost("xray.evil.example")).toBe("unknown");
 		expect(classifyHost("not-xray.hexly.ai")).toBe("unknown");
 		expect(classifyHost("prefix-xray-ingest.worker.hexly.ai")).toBe("unknown");
+		expect(classifyHost("xray-staging.hexly.ai")).toBe("unknown");
+		expect(classifyHost("xray-ingest-staging.worker.hexly.ai")).toBe("unknown");
 	});
 
 	test("ingest path allowlist", () => {
@@ -37,6 +37,7 @@ describe("classifyHost", () => {
 		expect(isIngestAllowedPath("PATCH", "/api/v1/ingest/watchlists/1/members/7")).toBe(true);
 		expect(isIngestAllowedPath("DELETE", "/api/v1/ingest/watchlists/1/members/7")).toBe(true);
 		expect(isIngestAllowedPath("DELETE", "/api/v1/ingest/watchlists/1")).toBe(false);
+		expect(isIngestAllowedPath("GET", "/api/v1/admin/channels/1")).toBe(true);
 		expect(isIngestAllowedPath("GET", "/api/channels")).toBe(false);
 		expect(isIngestAllowedPath("GET", "/api/channels/1/articles")).toBe(false);
 		expect(isIngestAllowedPath("POST", "/api/channels/1/keys")).toBe(false);

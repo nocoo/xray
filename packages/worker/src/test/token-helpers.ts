@@ -92,6 +92,6 @@ export function mintAdminToken(
 		label,
 		group: "admin",
 		scopes,
-		resourceScope: { watchlists: "all", channels: "all" },
+		resourceScope: { watchlists: [], channels: [] },
 	});
 }
