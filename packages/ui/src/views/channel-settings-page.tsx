@@ -147,7 +147,7 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 				}
 			>
 				<LayerCard padding="none">
-					<LayerCard.Body className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+					<LayerCard.Body className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
 						<form
 							className="min-w-0 space-y-4"
 							onSubmit={async (event) => {
@@ -245,7 +245,7 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 				}
 			>
 				<LayerCard>
-					<div className="grid min-w-0 gap-3 xl:grid-cols-2">
+					<div className="grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-2">
 						<CodeBlock title="1. Save as report.json" className="text-xs">
 							{reportExample}
 						</CodeBlock>

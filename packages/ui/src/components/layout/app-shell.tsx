@@ -53,7 +53,8 @@ function AppShellInner({ children }: { children: ReactNode }) {
 		matchPath("/channels/:channelId", pathname) ||
 		matchPath("/channels/:channelId/articles/:articleId", pathname),
 	);
-	const immersive = channelRoute && isMobile;
+	const readerRoute = channelRoute || Boolean(matchPath("/watchlist/:id/items/:itemId", pathname));
+	const immersive = readerRoute && isMobile;
 	const openNavigation = useCallback(() => setMobileOpen(true), []);
 	const { breadcrumbs } = useBreadcrumbs();
 	const { theme } = useTheme();
@@ -90,7 +91,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
 
 	return (
 		<NavigationContext.Provider value={openNavigation}>
-			<BasaltAppShell layout={channelRoute ? "responsive" : "workspace"}>
+			<BasaltAppShell layout={readerRoute ? "responsive" : "workspace"}>
 				<AppSkipLink>Skip to main content</AppSkipLink>
 				{!isMobile ? (
 					<SidebarProvider>
@@ -131,13 +132,13 @@ function AppShellInner({ children }: { children: ReactNode }) {
 					)}
 					<div
 						className={
-							channelRoute
+							readerRoute
 								? "flex min-h-0 min-w-0 flex-1 flex-col md:flex-row md:px-basalt-layout-sm md:pb-basalt-layout-sm"
-								: "flex min-h-0 flex-1 px-basalt-space-lg pb-basalt-space-lg md:px-basalt-layout-sm md:pb-basalt-layout-sm"
+								: "flex min-h-0 min-w-0 flex-1 px-basalt-space-lg pb-basalt-space-lg md:px-basalt-layout-sm md:pb-basalt-layout-sm"
 						}
 					>
 						<ContentIsland
-							mobileSurface={channelRoute ? "edge-to-edge" : "inset"}
+							mobileSurface={readerRoute ? "edge-to-edge" : "inset"}
 							className="flex min-w-0 flex-1 flex-col"
 						>
 							{children}

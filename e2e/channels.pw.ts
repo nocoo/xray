@@ -23,7 +23,20 @@ async function expectReaderChrome(page: Page) {
 		}
 		await expect(page.getByRole("button", { name: "Edit article", exact: true })).toBeHidden();
 		await expect
-			.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+			.poll(() =>
+				page.evaluate(() => {
+					const vw = innerWidth;
+					if (Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) > vw) {
+						return false;
+					}
+					const prose = document.querySelector(".channel-prose")?.getBoundingClientRect();
+					const detail = document.querySelector(".channel-detail")?.getBoundingClientRect();
+					return (
+						(!prose || (prose.width <= vw + 1 && prose.right <= vw + 1)) &&
+						(!detail || (detail.width <= vw + 1 && detail.right <= vw + 1))
+					);
+				}),
+			)
 			.toBe(true);
 		return;
 	}

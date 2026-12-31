@@ -144,7 +144,7 @@ export function GroupsPage() {
 			{s.loading && !s.groups.length && (
 				<CardsSkeleton
 					label="Loading groups"
-					className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+					className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
 				/>
 			)}
 			{s.error && <Banner role="alert" tone="danger" size="sm" description={s.error} />}
@@ -162,11 +162,11 @@ export function GroupsPage() {
 					/>
 				</LayerCard>
 			)}
-			<ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+			<ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
 				{s.groups.map((g) => {
 					const selected = s.selectedId === g.id;
 					return (
-						<li key={g.id}>
+						<li key={g.id} className="min-w-0">
 							<LayerCard
 								padding="none"
 								outlined={selected}

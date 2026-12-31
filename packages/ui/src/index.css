@@ -20,6 +20,10 @@
 	#root {
 		min-height: 100%;
 	}
+	html,
+	body {
+		overflow-x: clip;
+	}
 	* {
 		@apply border-basalt-border;
 	}
@@ -189,12 +193,14 @@
 }
 .channel-document {
 	flex: 1;
+	min-width: 0;
 	min-height: 0;
 	overflow-y: auto;
 	overflow-x: hidden;
 	overscroll-behavior: contain;
 }
 .channel-prose {
+	width: 100%;
 	max-width: calc(1020px + var(--spacing) * 12);
 	margin-inline: auto;
 	padding: calc(var(--spacing) * 6);
@@ -202,6 +208,7 @@
 	font-size: 18px;
 	line-height: 1.65;
 	overflow-wrap: anywhere;
+	box-sizing: border-box;
 }
 .channel-document[data-full-width="true"] .channel-prose {
 	max-width: none;
@@ -282,10 +289,12 @@
 	margin-inline: 0;
 }
 .channel-prose pre {
+	max-width: 100%;
 	overflow-x: auto;
 	padding: 1em;
 	background: hsl(var(--basalt-muted));
 	border-radius: var(--basalt-radius-md);
+	box-sizing: border-box;
 }
 .channel-prose code {
 	font-family: var(--basalt-font-mono);
@@ -332,11 +341,15 @@
 	.channel-page,
 	.channel-document,
 	.channel-list {
-		overflow: visible;
+		overflow-x: clip;
+		overflow-y: visible;
 		overscroll-behavior: auto;
 	}
-	.channel-page {
+	.channel-page,
+	.channel-panes {
+		width: 100%;
 		min-width: 0;
+		max-width: 100%;
 	}
 	.channel-panes {
 		flex: 1 0 auto;
@@ -345,15 +358,22 @@
 	.channel-panes > .channel-links-region {
 		display: none;
 	}
+	.channel-reading-panel {
+		flex-direction: column;
+	}
 	.channel-reading-panel,
 	.channel-list-column,
 	.channel-detail,
 	.channel-document,
 	.channel-list {
 		flex: 1 0 auto;
+		width: 100%;
+		min-width: 0;
+		max-width: 100%;
 		min-height: 0;
 	}
 	.channel-prose {
+		max-width: 100%;
 		padding: calc(var(--spacing) * 4);
 	}
 	.channel-prose > header {
@@ -381,7 +401,9 @@
 .channel-document > .channel-links-region {
 	display: grid;
 	grid-template-rows: 0fr;
+	grid-template-columns: minmax(0, 1fr);
 	width: auto;
+	max-width: 100%;
 	margin: 0 calc(var(--spacing) * 4);
 	transition:
 		grid-template-rows var(--channel-panel-duration) var(--ease-in-out),

@@ -100,7 +100,7 @@ export function SettingsPage() {
 									</p>
 								)}
 								<form
-									className="grid min-w-0 gap-4 sm:grid-cols-2"
+									className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2"
 									onSubmit={(ev) => void onSaveAccount(ev)}
 								>
 									<Field label="Ingest window hours (1–168)">
@@ -163,7 +163,7 @@ export function SettingsPage() {
 							Stored only in this browser&apos;s local storage and never sent to X-Ray cloud.
 							Translations run locally against your Magpie gateway and sync back to D1 in batches.
 						</p>
-						<form className="grid min-w-0 gap-4 sm:grid-cols-2" onSubmit={onSaveMagpie}>
+						<form className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2" onSubmit={onSaveMagpie}>
 							<Field label="Magpie URL">
 								<Input
 									value={magpie.baseUrl}

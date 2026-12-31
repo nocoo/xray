@@ -354,7 +354,7 @@ export function TokenEditorDialog({
 							void submit();
 						}}
 					>
-						<div className="grid gap-4 sm:grid-cols-2">
+						<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 							<Field label="Token name" htmlFor="token-label" required>
 								<Input
 									id="token-label"
@@ -416,7 +416,7 @@ export function TokenEditorDialog({
 													Token administration and zhe.to secrets remain browser-only.
 												</p>
 											)}
-											<div className="grid gap-2 sm:grid-cols-2">
+											<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
 												{sg.scopes.map((scope) => {
 													const meta = SCOPE_META[scope];
 													const id = `scope-${scope.replace(":", "-")}`;
@@ -454,7 +454,7 @@ export function TokenEditorDialog({
 								<legend className="text-sm font-medium text-basalt-foreground">
 									Resource scope
 								</legend>
-								<div className="grid gap-3 sm:grid-cols-2">
+								<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
 									{showWatchlistScope && (
 										<ResourceTargetPicker
 											label="Watchlists"
