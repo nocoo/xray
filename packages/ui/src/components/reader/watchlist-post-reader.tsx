@@ -960,7 +960,12 @@ export function WatchlistPostReader({
 							)}
 
 							<footer className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-basalt-border/60 pt-5 font-sans">
-								<Button variant="outline" size="sm" onClick={onBack}>
+								<Button
+									variant="outline"
+									size="sm"
+									className="shrink-0 whitespace-nowrap"
+									onClick={onBack}
+								>
 									<ArrowLeft className="h-4 w-4" aria-hidden="true" />
 									Back to watchlist
 								</Button>
@@ -969,6 +974,7 @@ export function WatchlistPostReader({
 										<Button
 											variant="outline"
 											size="sm"
+											className="shrink-0 whitespace-nowrap"
 											disabled={!hasPrev || !onPrev}
 											onClick={onPrev}
 										>
@@ -978,6 +984,7 @@ export function WatchlistPostReader({
 										<Button
 											variant="outline"
 											size="sm"
+											className="shrink-0 whitespace-nowrap"
 											disabled={!hasNext || !onNext}
 											onClick={onNext}
 										>

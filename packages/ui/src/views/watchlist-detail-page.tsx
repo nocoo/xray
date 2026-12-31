@@ -533,12 +533,13 @@ export function WatchlistDetailPage() {
 					</div>
 				) : (
 					<div className="flex min-h-0 flex-1 flex-col" data-testid="activity-panel">
-						<div className="flex items-center justify-between border-b border-basalt-border px-4 py-2">
+						<div className="flex items-center justify-between gap-2 border-b border-basalt-border px-4 py-2">
 							<p className="text-xs text-basalt-muted-foreground">Recent ingest pushes</p>
 							<Button
 								variant="outline"
 								size="sm"
 								type="button"
+								className="shrink-0 whitespace-nowrap"
 								disabled={s.logsLoading}
 								onClick={() => void vm.loadLogs()}
 								title="Refresh logs"
@@ -680,7 +681,7 @@ export function WatchlistDetailPage() {
 													data-testid="stop-translate-btn"
 													onClick={() => void vm.stopTranslate()}
 													aria-label="Stop translation"
-													className="gap-1.5 tabular-nums"
+													className="shrink-0 whitespace-nowrap gap-1.5 tabular-nums"
 												>
 													<Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
 													{s.translationTotal > 0

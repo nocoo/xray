@@ -110,7 +110,7 @@ function ResourceTargetPicker({
 							type="button"
 							size="sm"
 							variant={mode === m ? "secondary" : "ghost"}
-							className="h-7 px-2 text-xs"
+							className="h-7 shrink-0 whitespace-nowrap px-2 text-xs"
 							disabled={disabled}
 							onClick={() => {
 								if (m === mode) return;
@@ -331,15 +331,15 @@ export function TokenEditorDialog({
 				{state.secret ? (
 					<div className="space-y-4">
 						<Field label="Token secret" htmlFor="created-token-secret">
-							<div className="flex gap-2">
+							<div className="flex items-center gap-2">
 								<Input
 									ref={secretInput}
 									id="created-token-secret"
 									readOnly
 									value={state.secret}
-									className="font-mono text-xs"
+									className="min-w-0 flex-1 font-mono text-xs"
 								/>
-								<CopyTextButton text={state.secret} label="Copy" />
+								<CopyTextButton text={state.secret} label="Copy" size="md" />
 							</div>
 						</Field>
 						<DialogFooter>
@@ -403,7 +403,7 @@ export function TokenEditorDialog({
 													type="button"
 													variant="ghost"
 													size="sm"
-													className="h-6 px-2 text-xs"
+													className="h-6 shrink-0 whitespace-nowrap px-2 text-xs"
 													disabled={state.busy}
 													onClick={() => toggleScopeGroup(sg.scopes)}
 												>

@@ -163,6 +163,7 @@ export function TokensPage() {
 						</ActionTooltip>
 						<Button
 							ref={mgmt.createButton}
+							className="shrink-0 whitespace-nowrap"
 							disabled={state.busy || state.loading}
 							onClick={mgmt.openCreate}
 						>
@@ -242,7 +243,7 @@ export function TokensPage() {
 												</SectionLabel>
 											</h2>
 										</LayerCard.Title>
-										<Badge className="tabular-nums">{filtered.length}</Badge>
+										<Badge className="shrink-0 tabular-nums">{filtered.length}</Badge>
 									</div>
 									<div className="flex flex-wrap items-center gap-2">
 										<CollapsibleTrigger asChild>
@@ -250,7 +251,7 @@ export function TokensPage() {
 												variant="ghost"
 												size="sm"
 												aria-label={`View ${section.group} agent guide`}
-												className="max-sm:min-h-basalt-touch"
+												className="shrink-0 whitespace-nowrap max-sm:min-h-basalt-touch"
 											>
 												<BookOpen strokeWidth={1.5} aria-hidden="true" />
 												Guide

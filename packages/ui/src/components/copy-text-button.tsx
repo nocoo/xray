@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { ActionTooltip } from "@/components/action-tooltip";
 import { copyChannelText } from "@/lib/channel-reader";
+import { cn } from "@/lib/utils";
 
 export function CopyTextButton({
 	text,
@@ -37,7 +38,7 @@ export function CopyTextButton({
 		<Button
 			variant={variant ?? (iconOnly ? "ghost" : "outline")}
 			size={size ?? (iconOnly ? "icon" : "sm")}
-			className={className}
+			className={cn(!iconOnly && "shrink-0 whitespace-nowrap", className)}
 			disabled={disabled || copying}
 			aria-label={ariaLabel}
 			title={iconOnly ? undefined : status || ariaLabel || label}

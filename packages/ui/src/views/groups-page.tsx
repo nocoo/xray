@@ -254,7 +254,7 @@ export function GroupsPage() {
 
 			{s.selectedId != null && (
 				<LayerCard>
-					<LayerCard.Header divided>
+					<LayerCard.Header divided className="flex-wrap">
 						<LayerCard.Title asChild>
 							<h2>
 								<SectionLabel icon={Users} tone="green">
@@ -265,7 +265,12 @@ export function GroupsPage() {
 								</SectionLabel>
 							</h2>
 						</LayerCard.Title>
-						<Button size="sm" type="button" onClick={onAddMember}>
+						<Button
+							size="sm"
+							type="button"
+							className="shrink-0 whitespace-nowrap"
+							onClick={onAddMember}
+						>
 							<Plus aria-hidden="true" strokeWidth={1.5} />
 							Add
 						</Button>

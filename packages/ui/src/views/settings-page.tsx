@@ -206,7 +206,8 @@ export function SettingsPage() {
 									<Button
 										type="button"
 										variant="outline"
-										size="sm"
+										size="md"
+										className="shrink-0 whitespace-nowrap"
 										disabled={magpie.refreshing || magpie.testing}
 										onClick={() => void onRefreshGroups()}
 									>
@@ -236,6 +237,7 @@ export function SettingsPage() {
 									type="button"
 									variant="outline"
 									size="sm"
+									className="shrink-0 whitespace-nowrap"
 									loading={magpie.testing}
 									disabled={magpie.testing || magpie.refreshing}
 									onClick={() => void onTestMagpie()}
@@ -243,7 +245,7 @@ export function SettingsPage() {
 									<PlugZap className="size-4" strokeWidth={1.5} aria-hidden="true" />
 									Test connection
 								</Button>
-								<Button type="submit" size="sm">
+								<Button type="submit" size="sm" className="shrink-0 whitespace-nowrap">
 									<Save className="size-4" strokeWidth={1.5} aria-hidden="true" />
 									Save local Magpie
 								</Button>
