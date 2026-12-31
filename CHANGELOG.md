@@ -2,6 +2,17 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.9.1
+
+### Added
+
+- Unify api tokens with orthogonal scopes
+
+### Fixed
+
+- Polish token editor and publishing labels
+- Address token review findings
+
 ## v2.9.0
 
 ### Fixed
