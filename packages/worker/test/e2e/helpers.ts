@@ -137,10 +137,49 @@ export async function createGroup(name: string) {
 	return dataOf<{ id: number; name: string }>(body);
 }
 
-export async function mintToken(label: string, scopes?: string[]) {
-	const { status, body } = await jsonFetch("/api/push-tokens", {
+export async function mintToken(
+	label: string,
+	scopes?: string[],
+	opts?: {
+		group?: "query" | "watchlist" | "channel" | "admin";
+		resourceScope?: { watchlists: "all" | number[]; channels: "all" | number[] };
+	},
+) {
+	const group = opts?.group ?? "watchlist";
+	const defaultScopes =
+		group === "channel"
+			? ["articles:read", "articles:write", "articles:update", "articles:delete"]
+			: group === "query"
+				? ["query:read"]
+				: group === "admin"
+					? [
+							"watchlists:manage",
+							"channels:manage",
+							"groups:manage",
+							"tags:manage",
+							"settings:manage",
+						]
+					: [
+							"ingest:read",
+							"ingest:push",
+							"posts:read",
+							"posts:write",
+							"members:read",
+							"members:write",
+						];
+	const resourceScope =
+		opts?.resourceScope ??
+		(group === "watchlist"
+			? { watchlists: "all", channels: [] }
+			: { watchlists: "all", channels: "all" });
+	const { status, body } = await jsonFetch("/api/tokens", {
 		method: "POST",
-		body: JSON.stringify(scopes ? { label, scopes } : { label }),
+		body: JSON.stringify({
+			label,
+			group,
+			scopes: scopes ?? defaultScopes,
+			resourceScope,
+		}),
 	});
 	expect([200, 201]).toContain(status);
 	return dataOf<{ id: number; token: string; label: string; scopes: string[] }>(body);

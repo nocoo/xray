@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import type { ParsedArticle } from "@xray/shared";
 
 import { createSqliteD1 } from "../test/sqlite-d1.js";
+import { mintChannelToken } from "../test/token-helpers.js";
 import {
 	createChannel,
 	deleteChannel,
@@ -16,8 +17,8 @@ import {
 	updateChannel,
 	updateChannelArticle,
 } from "./channels.js";
-import { createTag, deleteTag, renameTag, replaceChannelTags } from "./tags.js";
-import { createChannelKey, revokeChannelKey } from "./tokens.js";
+import { createTag, deleteTag, renameTag, replaceChannelTags, replaceTokenTags } from "./tags.js";
+import { revokeToken } from "./tokens.js";
 
 const U1 = "user-1";
 const U2 = "user-2";
@@ -45,7 +46,7 @@ function article(overrides: Partial<ParsedArticle> = {}): ParsedArticle {
 
 async function seedChannelKey(db: D1Database, userId = U1, label = "Research Agent") {
 	const channel = await createChannel(db, userId, { name: "Reports", description: "Daily" });
-	const key = await createChannelKey(db, userId, channel.id, label, "aaaa1111", `hash-${label}`);
+	const key = (await mintChannelToken(db, userId, channel.id, label)).meta;
 	return { channel, key };
 }
 describe("channels repo", () => {
@@ -58,7 +59,7 @@ describe("channels repo", () => {
 		const sharedTag = await createTag(db, U1, "Zulu", "");
 		const tag = ({ id, name }: { id: number; name: string }) => ({ id, name });
 		await replaceChannelTags(db, U1, channel.id, [sharedTag.id, channelTag.id]);
-		await replaceChannelTags(db, U1, channel.id, [sharedTag.id, tokenTag.id], key.id);
+		await replaceTokenTags(db, U1, key.id, [sharedTag.id, tokenTag.id]);
 		const created = await ingestChannelArticle(db, U1, channel.id, source, article());
 		if (created.status !== "created") throw new Error("expected created article");
 		const id = created.article.id;
@@ -92,12 +93,12 @@ describe("channels repo", () => {
 		expect(await updateChannelArticle(db, U2, channel.id, id, article())).toBeNull();
 		await replaceChannelTags(db, U1, channel.id, []);
 		await assertTags([tokenTag, sharedTag].map(tag));
-		await replaceChannelTags(db, U1, channel.id, [], key.id);
+		await replaceTokenTags(db, U1, key.id, []);
 		await assertTags([]);
 		await replaceChannelTags(db, U1, channel.id, [channelTag.id]);
 		await assertTags([tag(channelTag)]);
-		await replaceChannelTags(db, U1, channel.id, [tokenTag.id], key.id);
-		expect(await revokeChannelKey(db, U1, channel.id, key.id)).toBe(true);
+		await replaceTokenTags(db, U1, key.id, [tokenTag.id]);
+		expect(await revokeToken(db, U1, key.id)).toBe(true);
 		await assertTags([tokenTag, channelTag].map(tag));
 		await renameTag(db, U1, tokenTag.id, "ZZ renamed");
 		await assertTags([tag(channelTag), { id: tokenTag.id, name: "ZZ renamed" }]);
@@ -173,8 +174,8 @@ describe("channels repo", () => {
 			)?.items,
 		).toEqual([]);
 		await db
-			.prepare("UPDATE push_tokens SET channel_id = ? WHERE id = ?")
-			.bind(channel.id, other.key.id)
+			.prepare("UPDATE push_tokens SET resource_scope = ? WHERE id = ?")
+			.bind(JSON.stringify({ watchlists: [], channels: [channel.id] }), other.key.id)
 			.run();
 		expect((await getChannelArticle(db, U1, channel.id, id))?.tags).toEqual([
 			{ id: ownTag.id, name: ownTag.name },
@@ -206,12 +207,13 @@ describe("channels repo", () => {
         VALUES (1,'${U1}','test','historical-test','Old producer','[]',1,2);
         INSERT INTO channel_articles (user_id,channel_id,external_id,title,report_date,markdown,source_key_id,source_label,created_at_ms)
         VALUES ('${U1}',2,'old','Historical report','2026-09-22','Body',1,'Old producer',1);`);
-		await db.exec(
-			readFileSync(
-				new URL("../../migrations/0006_article_read_state.sql", import.meta.url),
-				"utf8",
-			),
-		);
+		for (const name of [
+			"0006_article_read_state.sql",
+			"0007_query_tokens.sql",
+			"0013_unified_tokens.sql",
+		]) {
+			await db.exec(readFileSync(new URL(`../../migrations/${name}`, import.meta.url), "utf8"));
+		}
 		expect((await getChannelArticle(db, U1, 2, 1))?.isRead).toBe(false);
 		expect((await getChannel(db, U1, 2))?.hasUnread).toBe(true);
 		expect((await listChannels(db, U1)).map((c) => [c.id, c.sortOrder])).toEqual([
@@ -295,19 +297,13 @@ describe("channels repo", () => {
 			latestReportDate: null,
 			lastReceivedAtMs: null,
 		});
-		const revoked = await createChannelKey(
-			db,
-			U1,
-			channel.id,
-			"Revoked",
-			"revoked",
-			"hash-revoked",
-		);
+		const revoked = (await mintChannelToken(db, U1, channel.id, "Revoked")).meta;
 		await db
 			.prepare("UPDATE push_tokens SET revoked_at_ms = 1 WHERE id = ?")
 			.bind(revoked.id)
 			.run();
-		await createChannelKey(db, U2, channel.id, "Foreign", "foreign", "hash-foreign");
+		const otherChannel = await createChannel(db, U2, { name: "Foreign" });
+		await mintChannelToken(db, U2, otherChannel.id, "Foreign");
 		const source = { keyId: key.id, label: key.label };
 		await ingestChannelArticle(
 			db,
@@ -350,7 +346,7 @@ describe("channels repo", () => {
 		const { channel, key } = await seedChannelKey(db);
 		const other = await seedChannelKey(db, U2, "Other");
 		await ingestChannelArticle(db, U1, channel.id, { keyId: key.id, label: key.label }, article());
-		const revoked = await createChannelKey(db, U1, channel.id, "Revoked", "rev", "hash-rev");
+		const revoked = (await mintChannelToken(db, U1, channel.id, "Revoked")).meta;
 		await db
 			.prepare("UPDATE push_tokens SET revoked_at_ms = 1 WHERE id = ?")
 			.bind(revoked.id)
@@ -359,14 +355,12 @@ describe("channels repo", () => {
 		expect(await getChannel(db, U1, channel.id)).not.toBeNull();
 		expect(await deleteChannel(db, U1, channel.id)).toBe(true);
 		expect(await deleteChannel(db, U1, channel.id)).toBe(false);
-		for (const table of ["channel_articles", "push_tokens"]) {
-			expect(
-				await db
-					.prepare(`SELECT COUNT(*) AS count FROM ${table} WHERE channel_id = ?`)
-					.bind(channel.id)
-					.first(),
-			).toEqual({ count: 0 });
-		}
+		expect(
+			await db
+				.prepare(`SELECT COUNT(*) AS count FROM channel_articles WHERE channel_id = ?`)
+				.bind(channel.id)
+				.first(),
+		).toEqual({ count: 0 });
 		expect(await getChannel(db, U2, other.channel.id)).not.toBeNull();
 	});
 	test("create, list, update are tenant scoped", async () => {
@@ -391,7 +385,7 @@ describe("channels repo", () => {
 	test("ingest is idempotent per key and conflicts on other keys or content", async () => {
 		const db = testDb();
 		const { channel, key } = await seedChannelKey(db);
-		const other = await createChannelKey(db, U1, channel.id, "Another", "bbbb2222", "hash-other");
+		const other = (await mintChannelToken(db, U1, channel.id, "Another")).meta;
 		const input = article();
 
 		const first = await ingestChannelArticle(
@@ -553,7 +547,7 @@ describe("channels repo", () => {
 		// Update preserves computed tags, unread, key/article counts, and dates.
 		const tag = await createTag(db, U1, "Macro", "");
 		await replaceChannelTags(db, U1, a.id, [tag.id]);
-		const key = await createChannelKey(db, U1, a.id, "Bot", "aaaa1111", "hash-preserve");
+		const key = (await mintChannelToken(db, U1, a.id, "Bot")).meta;
 		await ingestChannelArticle(
 			db,
 			U1,
@@ -716,12 +710,12 @@ test("combined article filters precede pagination and match live tenant tag unio
 	const db = testDb();
 	const { channel, key } = await seedChannelKey(db);
 	const other = await seedChannelKey(db, U2, "Foreign");
-	const second = await createChannelKey(db, U1, channel.id, "Second", "second", "second-hash");
+	const second = (await mintChannelToken(db, U1, channel.id, "Second")).meta;
 	const shared = await createTag(db, U1, "Shared", "");
 	const token = await createTag(db, U1, "Token", "");
 	const foreign = await createTag(db, U2, "Foreign", "");
 	await replaceChannelTags(db, U1, channel.id, [shared.id]);
-	await replaceChannelTags(db, U1, channel.id, [shared.id, token.id], key.id);
+	await replaceTokenTags(db, U1, key.id, [shared.id, token.id]);
 	const ids: number[] = [];
 	for (let i = 0; i < 6; i++) {
 		const result = await ingestChannelArticle(
@@ -740,7 +734,7 @@ test("combined article filters precede pagination and match live tenant tag unio
 		if (result.status !== "created") throw new Error("expected article");
 		ids.push(result.article.id);
 	}
-	await revokeChannelKey(db, U1, channel.id, key.id);
+	await revokeToken(db, U1, key.id);
 	const query = {
 		dateFrom: "2026-09-21",
 		dateTo: "2026-09-23",

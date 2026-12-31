@@ -1,12 +1,9 @@
 import {
-	CHANNEL_TOKEN_SCOPES,
 	findUnknownKey,
 	isRecord,
 	isSafePositiveInt,
 	parseArticleInput,
 	parseArticlePageQuery,
-	parseTokenLabel,
-	parseTokenScopes,
 } from "@xray/shared";
 import type { Context } from "hono";
 
@@ -20,7 +17,6 @@ import {
 	readJsonObject,
 	requireUser,
 } from "../lib/http.js";
-import { mintPushToken } from "../lib/push-token-crypto.js";
 import {
 	channelExists,
 	createChannel,
@@ -34,12 +30,6 @@ import {
 	updateChannel,
 	updateChannelArticle,
 } from "../repos/channels.js";
-import {
-	createChannelKey,
-	listChannelKeys,
-	revokeChannelKey,
-	updateChannelKey,
-} from "../repos/tokens.js";
 import type { AppEnv } from "../types.js";
 
 const ARTICLE_PATCH_FIELDS = ["title", "report_date", "markdown", "summary", "author"] as const;
@@ -148,74 +138,6 @@ export async function getChannelArticleRoute(c: Context<AppEnv>) {
 	const data = await getChannelArticle(c.env.DB, user.id, id, articleId);
 	if (!data) return jsonErr(c, "Not found", 404);
 	return jsonOk(c, data);
-}
-
-export async function listChannelKeysRoute(c: Context<AppEnv>) {
-	const user = requireUser(c);
-	if (user instanceof Response) return user;
-	const id = parseIdParam(c.req.param("id"));
-	if (!id) return jsonErr(c, "invalid id", 400);
-	if (!(await channelExists(c.env.DB, user.id, id))) return jsonErr(c, "Not found", 404);
-	return jsonOk(c, await listChannelKeys(c.env.DB, user.id, id));
-}
-
-export async function createChannelKeyRoute(c: Context<AppEnv>) {
-	const user = requireUser(c);
-	if (user instanceof Response) return user;
-	const id = parseIdParam(c.req.param("id"));
-	if (!id) return jsonErr(c, "invalid id", 400);
-	if (!(await channelExists(c.env.DB, user.id, id))) return jsonErr(c, "Not found", 404);
-	const raw = await readJsonObject(c);
-	const parsed = parseTokenLabel(raw);
-	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
-	const parsedScopes = parseTokenScopes(raw?.scopes, CHANNEL_TOKEN_SCOPES, { optional: true });
-	if (!parsedScopes.ok) return jsonErr(c, parsedScopes.error, 400);
-	const minted = await mintPushToken();
-	const key = await createChannelKey(
-		c.env.DB,
-		user.id,
-		id,
-		parsed.label,
-		minted.tokenPrefix,
-		minted.tokenHash,
-		parsedScopes.scopes,
-	);
-	return jsonOk(c, { ...key, token: minted.plaintext }, 201);
-}
-
-export async function revokeChannelKeyRoute(c: Context<AppEnv>) {
-	const user = requireUser(c);
-	if (user instanceof Response) return user;
-	const id = parseIdParam(c.req.param("id"));
-	const keyId = parseIdParam(c.req.param("keyId"));
-	if (!id || !keyId) return jsonErr(c, "invalid id", 400);
-	const ok = await revokeChannelKey(c.env.DB, user.id, id, keyId);
-	if (!ok) return jsonErr(c, "Not found", 404);
-	return jsonOk(c, { revoked: true });
-}
-
-export async function patchChannelKeyRoute(c: Context<AppEnv>) {
-	const user = requireUser(c);
-	if (user instanceof Response) return user;
-	const id = parseIdParam(c.req.param("id"));
-	const keyId = parseIdParam(c.req.param("keyId"));
-	if (!id || !keyId) return jsonErr(c, "invalid id", 400);
-	if (!(await channelExists(c.env.DB, user.id, id))) return jsonErr(c, "Not found", 404);
-	const raw = await readJsonObject(c);
-	const parsed = parseTokenLabel(raw);
-	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
-	const parsedScopes = parseTokenScopes(raw?.scopes, CHANNEL_TOKEN_SCOPES, { optional: true });
-	if (!parsedScopes.ok) return jsonErr(c, parsedScopes.error, 400);
-	const ok = await updateChannelKey(
-		c.env.DB,
-		user.id,
-		id,
-		keyId,
-		parsed.label,
-		parsedScopes.scopes,
-	);
-	if (!ok) return jsonErr(c, "Not found", 404);
-	return jsonOk(c, { updated: true });
 }
 
 export async function patchChannelArticleRoute(c: Context<AppEnv>) {

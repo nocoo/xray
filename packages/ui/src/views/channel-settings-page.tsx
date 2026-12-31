@@ -1,28 +1,26 @@
 import { Button, ConfirmDialog, Field, Input, LayerCard, toast } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { CodeBlock } from "@nocoo/basalt/components/code";
-import { Empty } from "@nocoo/basalt/components/empty";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { SectionRule } from "@nocoo/basalt/components/section-rule";
 import { Textarea } from "@nocoo/basalt/components/textarea";
 import {
 	ArrowLeft,
+	ArrowUpRight,
 	BookOpen,
 	CalendarDays,
 	Clock3,
 	FileText,
 	KeyRound,
-	Plus,
 	Radio,
 	Send,
 	Settings,
 	Trash2,
 } from "@nocoo/basalt/icons";
 import type { Channel } from "@xray/shared";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
-import * as tokensApi from "@/api/tokens";
 import { ActionTooltip } from "@/components/action-tooltip";
 import { useChannels } from "@/components/channels-context";
 import { CopyTextButton } from "@/components/copy-text-button";
@@ -32,11 +30,8 @@ import { SectionLabel } from "@/components/section-label";
 import { StatsRow } from "@/components/stats-row";
 import { TagAssignment } from "@/components/tag-assignment";
 import { useTags } from "@/components/tags-context";
-import { TokenManagementDialogs, useTokenManagement } from "@/components/token-management-dialogs";
-import { TokensTable } from "@/components/tokens-table";
 import { useUnsavedDraft } from "@/hooks/use-unsaved-draft";
 import { channelRequest, reportExample } from "@/lib/channel-reader";
-import { createTokensVm } from "@/viewmodels/tokens-vm";
 import { useVm } from "@/viewmodels/use-vm";
 
 export function ChannelSettingsPage() {
@@ -84,31 +79,17 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 	const tagsVm = useTags();
 	const vm = useChannels();
 	const state = useVm(vm);
-	const tokensVm = useMemo(() => createTokensVm(tokensApi), []);
-	const tokensState = useVm(tokensVm);
 	const navigate = useNavigate();
 	const [name, setName] = useState(channel.name);
 	const [description, setDescription] = useState(channel.description ?? "");
 	const [deleting, setDeleting] = useState(false);
-	const refreshChannels = useCallback(() => {
-		void vm.loadChannels();
-	}, [vm]);
-	const mgmt = useTokenManagement(tokensVm, refreshChannels);
-
-	const channelTokens = tokensState.tokens.filter(
-		(t) => t.kind === "channel" && t.channelId === channel.id,
-	);
-	const sources = useMemo(
-		() => new Map([[`channel:${channel.id}`, channel.name]]),
-		[channel.id, channel.name],
-	);
 	const request = channelRequest();
 	const changed =
 		name.trim() !== channel.name || description.trim() !== (channel.description ?? "");
 	useUnsavedDraft(changed);
 
-	const busy = state.busy || tokensState.busy;
-	const topError = state.error ?? tokensState.error;
+	const busy = state.busy;
+	const topError = state.error;
 
 	return (
 		<div className="min-w-0 space-y-basalt-layout-lg">
@@ -138,7 +119,7 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 					</>
 				}
 			/>
-			{!mgmt.hasActiveDialog && !deleting && topError && (
+			{!deleting && topError && (
 				<Banner role="alert" tone="danger" size="sm" description={topError} />
 			)}
 			<StatsRow
@@ -229,44 +210,24 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 			<SectionRule
 				title={
 					<SectionLabel icon={KeyRound} tone="amber">
-						Push tokens
+						Publishing tokens
 					</SectionLabel>
 				}
 				actions={
-					<Button
-						ref={mgmt.createButton}
-						size="sm"
-						disabled={busy || tokensState.loading}
-						onClick={mgmt.openCreate}
-					>
-						<Plus className="h-4 w-4" aria-hidden="true" />
-						Create token
+					<Button size="sm" asChild>
+						<Link to={`/tokens?channelId=${channel.id}`}>
+							Manage channel tokens
+							<ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+						</Link>
 					</Button>
 				}
 			>
-				<LayerCard padding="none">
-					<TokensTable
-						kind="channel"
-						showAccess={false}
-						sources={sources}
-						tokens={channelTokens}
-						loading={tokensState.loading && !channelTokens.length}
-						busy={tokensState.busy}
-						tagsVm={tagsVm}
-						empty={
-							<Empty
-								size="sm"
-								icon={<KeyRound aria-hidden="true" strokeWidth={1.5} />}
-								title="No push tokens"
-							/>
-						}
-						onTags={(id, tags) => {
-							tokensVm.setTags(id, tags);
-							void vm.loadChannels();
-						}}
-						onRename={mgmt.openEdit}
-						onRevoke={mgmt.openRevoke}
-					/>
+				<LayerCard>
+					<p className="text-sm text-basalt-muted-foreground">
+						{channel.activeKeyCount > 0
+							? `${channel.activeKeyCount} active token${channel.activeKeyCount === 1 ? "" : "s"} can publish to this channel. Manage or create scoped tokens on the Tokens page.`
+							: "No active tokens are scoped to this channel yet. Open the Tokens page with this channel pre-filtered to create one."}
+					</p>
 				</LayerCard>
 			</SectionRule>
 			<SectionRule
@@ -314,18 +275,6 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 						Delete channel
 					</Button>
 				}
-			/>
-			<TokenManagementDialogs
-				vm={tokensVm}
-				mgmt={mgmt}
-				error={tokensState.error}
-				busy={tokensState.busy}
-				fixedChannel={{ id: channel.id, name: channel.name }}
-				revokeTitle="Revoke push token?"
-				revokeDescription={(label) =>
-					`Revoke “${label}”? This token will immediately stop accepting reports. Existing reports will remain.`
-				}
-				onRevoked={refreshChannels}
 			/>
 			<ConfirmDialog
 				open={deleting}

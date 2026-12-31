@@ -113,14 +113,14 @@ describe("GET /api/v1/ingest/graph", () => {
 				.status,
 		).toBe(401);
 
-		await jsonFetch(`/api/push-tokens/${both.id}`, { method: "DELETE" });
+		await jsonFetch(`/api/tokens/${both.id}`, { method: "DELETE" });
 		expect(
 			(await rawHttp("/api/v1/ingest/graph", { headers: ingestHeaders(both.token) })).status,
 		).toBe(401);
 
 		for (const [method, path] of [
-			["GET", "/api/push-tokens"],
-			["POST", "/api/push-tokens"],
+			["GET", "/api/tokens"],
+			["POST", "/api/tokens"],
 			["GET", "/api/groups"],
 			["GET", "/api/settings"],
 			["PATCH", "/api/settings"],

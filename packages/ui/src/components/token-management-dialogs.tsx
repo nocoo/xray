@@ -78,7 +78,7 @@ export function TokenManagementDialogs({
 	mgmt,
 	error,
 	busy,
-	fixedChannel,
+	initialChannelId,
 	revokeTitle,
 	revokeDescription,
 	onRevoked,
@@ -87,7 +87,7 @@ export function TokenManagementDialogs({
 	mgmt: ReturnType<typeof useTokenManagement>;
 	error: string | null;
 	busy: boolean;
-	fixedChannel?: { id: number; name: string };
+	initialChannelId?: number | null;
 	revokeTitle: string;
 	revokeDescription: (label: string | undefined) => string;
 	onRevoked?: () => void;
@@ -96,10 +96,10 @@ export function TokenManagementDialogs({
 		<>
 			{(mgmt.creating || mgmt.editing !== null) && (
 				<TokenEditorDialog
-					key={mgmt.editing ? `edit-${mgmt.editing.id}` : "create"}
+					key={mgmt.editing ? `edit-${mgmt.editing.id}` : `create-${initialChannelId ?? "all"}`}
 					vm={vm}
 					editing={mgmt.editing}
-					fixedChannel={fixedChannel}
+					initialChannelId={initialChannelId}
 					onClose={mgmt.closeEditor}
 					onRestoreFocus={mgmt.restoreFocus}
 				/>

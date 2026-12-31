@@ -147,6 +147,7 @@ export async function accessAuth(c: Context<AppEnv>, next: Next) {
 	// Agent routes: ingest host or local dev runtime (Host spoof / 127.0.0.1). Never browser.
 	if (
 		path.startsWith("/api/v1/ingest/") ||
+		path.startsWith("/api/v1/admin/") ||
 		path === "/api/v1/query" ||
 		path === "/api/v1/query/sources"
 	) {

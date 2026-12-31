@@ -1,32 +1,47 @@
 import {
-	CHANNEL_TOKEN_SCOPES,
 	type ManagedToken,
+	parseTokenInput,
 	parseTokenLabel,
-	type QueryTokenAccess,
 	type Tag,
-	type TokenKind,
-	WATCHLIST_TOKEN_SCOPES,
+	type TokenGroup,
+	type TokenInput,
+	tokenPermitsChannel,
 } from "@xray/shared";
 
 import type * as tokensApi from "@/api/tokens";
 
 import { createSequencer, createStore, runMutation, runSequenced } from "./store";
 
-export function filterTokens(tokens: ManagedToken[], query: string, kind: TokenKind | "all") {
+export function filterTokens(
+	tokens: ManagedToken[],
+	query: string,
+	group: TokenGroup | "all",
+	channelIdFilter?: number | null,
+	channelNames?: ReadonlyMap<number, string>,
+) {
 	const search = query.trim().toLocaleLowerCase();
-	return tokens.filter(
-		(token) =>
-			(kind === "all" || kind === token.kind) &&
-			[
-				token.label,
-				token.tokenPrefix,
-				token.channelName ?? "",
-				...token.tags.map((tag) => tag.name),
-			]
-				.join(" ")
-				.toLocaleLowerCase()
-				.includes(search),
-	);
+	return tokens.filter((token) => {
+		if (group !== "all" && token.group !== group) return false;
+		if (channelIdFilter != null && !tokenPermitsChannel(token.resourceScope, channelIdFilter)) {
+			return false;
+		}
+		if (!search) return true;
+		const resolvedChannelNames =
+			token.resourceScope.channels === "all"
+				? ["all channels"]
+				: token.resourceScope.channels.map((id) => channelNames?.get(id) ?? `#${id}`);
+		return [
+			token.label,
+			token.tokenPrefix,
+			token.group,
+			...token.scopes,
+			...resolvedChannelNames,
+			...token.tags.map((tag) => tag.name),
+		]
+			.join(" ")
+			.toLocaleLowerCase()
+			.includes(search);
+	});
 }
 
 export function tokenLabel(label: string) {
@@ -67,66 +82,31 @@ export function createTokensVm(api: typeof tokensApi) {
 		clearSecret() {
 			store.setState({ secret: null });
 		},
-		create(label: string, channel: { id: number; name: string } | null, scopes?: string[]) {
+		create(input: TokenInput) {
 			return mutate(async () => {
-				const name = tokenLabel(label);
-				const result = channel
-					? await api.createChannelKey(channel.id, name, scopes)
-					: await api.createWatchlistToken(name, scopes);
-				const { token, ...metadata } = result;
-				const created: ManagedToken = {
-					kind: channel ? "channel" : "watchlist",
-					queryAccess: null,
-					id: metadata.id,
-					label: metadata.label,
-					tokenPrefix: metadata.tokenPrefix,
-					createdAtMs: metadata.createdAtMs,
-					lastUsedAtMs: metadata.lastUsedAtMs,
-					channelId: channel?.id ?? null,
-					channelName: channel?.name ?? null,
-					scopes:
-						metadata.scopes ??
-						scopes ??
-						(channel ? [...CHANNEL_TOKEN_SCOPES] : [...WATCHLIST_TOKEN_SCOPES]),
-					tags: [],
-				};
+				const parsed = parseTokenInput(input);
+				if (!parsed.ok) throw new Error(parsed.error);
+				const { token, ...created } = await api.createToken(parsed.value);
 				store.setState((s) => ({ tokens: [created, ...s.tokens], secret: token }));
 				return true;
 			});
 		},
-		createQuery(label: string, access: QueryTokenAccess) {
+		update(id: number, input: TokenInput) {
 			return mutate(async () => {
-				const { token, ...created } = await api.createQueryToken({
-					label: tokenLabel(label),
-					access,
-				});
-				store.setState((s) => ({ tokens: [created, ...s.tokens], secret: token }));
-				return true;
-			});
-		},
-		updateQuery(token: ManagedToken, label: string, access: QueryTokenAccess) {
-			return mutate(async () => {
-				const name = tokenLabel(label);
-				await api.updateQueryToken(token.id, { label: name, access });
+				const parsed = parseTokenInput(input);
+				if (!parsed.ok) throw new Error(parsed.error);
+				await api.updateToken(id, parsed.value);
 				store.setState((s) => ({
 					tokens: s.tokens.map((item) =>
-						item.id === token.id ? { ...item, label: name, queryAccess: access } : item,
-					),
-				}));
-				return true;
-			});
-		},
-		rename(token: ManagedToken, label: string, scopes?: string[]) {
-			return mutate(async () => {
-				const name = tokenLabel(label);
-				if (token.kind === "query")
-					throw new Error("Use query token settings to edit its name and access.");
-				if (scopes && scopes.length === 0) throw new Error("Select at least one permission scope.");
-				if (token.channelId === null) await api.renameWatchlistToken(token.id, name, scopes);
-				else await api.renameChannelKey(token.channelId, token.id, name, scopes);
-				store.setState((s) => ({
-					tokens: s.tokens.map((item) =>
-						item.id === token.id ? { ...item, label: name, ...(scopes ? { scopes } : {}) } : item,
+						item.id === id
+							? {
+									...item,
+									label: parsed.value.label,
+									group: parsed.value.group,
+									scopes: parsed.value.scopes,
+									resourceScope: parsed.value.resourceScope,
+								}
+							: item,
 					),
 				}));
 				return true;
@@ -134,9 +114,7 @@ export function createTokensVm(api: typeof tokensApi) {
 		},
 		revoke(token: ManagedToken) {
 			return mutate(async () => {
-				if (token.kind === "query") await api.revokeQueryToken(token.id);
-				else if (token.channelId === null) await api.revokeWatchlistToken(token.id);
-				else await api.revokeChannelKey(token.channelId, token.id);
+				await api.revokeToken(token.id);
 				store.setState((s) => ({ tokens: s.tokens.filter((item) => item.id !== token.id) }));
 				return true;
 			});

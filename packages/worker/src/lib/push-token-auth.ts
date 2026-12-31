@@ -1,3 +1,10 @@
+import {
+	parseTokenGroup,
+	parseTokenResourceScope,
+	type TokenGroup,
+	type TokenResourceScope,
+	type TokenScope,
+} from "@xray/shared";
 import type { Context } from "hono";
 
 import { findActiveTokenByHash, touchPushToken } from "../repos/tokens.js";
@@ -9,11 +16,11 @@ export type PushTokenAuthOk = {
 	ok: true;
 	user: AuthUser;
 	tokenId: number;
+	group: TokenGroup;
 	scopes: string[];
-	/** Channel binding for articles:write keys; null for watchlist/query tokens. */
-	channelId: number | null;
+	resourceScope: TokenResourceScope;
+	resourceScopeJson: string;
 	label: string;
-	queryAccessJson: string | null;
 	cursorKey: string;
 };
 
@@ -25,7 +32,7 @@ export type PushTokenAuthErr = {
 
 export async function authenticatePushToken(
 	c: Context<AppEnv>,
-	requiredScope: string,
+	requiredScope: TokenScope,
 ): Promise<PushTokenAuthOk | PushTokenAuthErr> {
 	const token = parseBearerToken(c.req.header("authorization"));
 	if (!token) return { ok: false, status: 401, error: "Missing Bearer token" };
@@ -49,14 +56,20 @@ export async function authenticatePushToken(
 	if (!scopes.includes(requiredScope)) {
 		return { ok: false, status: 403, error: `Missing ${requiredScope} scope` };
 	}
-	if (
-		(requiredScope === "query:read" &&
-			(row.query_access == null ||
-				scopes.length !== 1 ||
-				!/^[a-f0-9]{64}$/.test(row.query_cursor_key ?? ""))) ||
-		(requiredScope !== "query:read" && (row.query_access != null || scopes.includes("query:read")))
-	) {
-		return { ok: false, status: 403, error: "Token kind does not permit this operation" };
+
+	let rawResourceScope: unknown;
+	try {
+		rawResourceScope = JSON.parse(row.resource_scope ?? "null");
+	} catch {
+		return { ok: false, status: 403, error: "Invalid token resource scope" };
+	}
+	const parsedResourceScope = parseTokenResourceScope(rawResourceScope);
+	if (!parsedResourceScope.ok) {
+		return { ok: false, status: 403, error: "Invalid token resource scope" };
+	}
+
+	if (requiredScope === "query:read" && !/^[a-f0-9]{64}$/.test(row.query_cursor_key ?? "")) {
+		return { ok: false, status: 403, error: "Invalid query cursor key" };
 	}
 
 	const rl = await checkIngestRateLimit(c.env, `token:${row.id}`);
@@ -74,21 +87,24 @@ export async function authenticatePushToken(
 	};
 	c.set("authUser", user);
 
+	const parsedGroup = parseTokenGroup(row.token_group);
+
 	return {
 		ok: true,
 		user,
 		tokenId: row.id,
+		group: parsedGroup.ok ? parsedGroup.group : "watchlist",
 		scopes,
-		channelId: row.channel_id ?? null,
+		resourceScope: parsedResourceScope.value,
+		resourceScopeJson: row.resource_scope ?? "",
 		label: row.label,
-		queryAccessJson: row.query_access ?? null,
 		cursorKey: row.query_cursor_key ?? "",
 	};
 }
 
 export async function requirePushToken(
 	c: Context<AppEnv>,
-	requiredScope: string,
+	requiredScope: TokenScope,
 ): Promise<PushTokenAuthOk | Response> {
 	const auth = await authenticatePushToken(c, requiredScope);
 	if (!auth.ok) return c.json({ ok: false, error: auth.error }, auth.status);

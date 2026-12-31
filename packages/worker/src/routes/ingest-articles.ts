@@ -1,4 +1,9 @@
-import { parseArticleInput, parseArticlePageQuery } from "@xray/shared";
+import {
+	parseArticleInput,
+	parseArticlePageQuery,
+	resolveSingleChannelId,
+	tokenPermitsChannel,
+} from "@xray/shared";
 import type { Context } from "hono";
 
 import { jsonErr, jsonOk, parseIdParam, readBoundedJson } from "../lib/http.js";
@@ -21,10 +26,26 @@ async function requireChannelToken(
 ): Promise<(PushTokenAuthOk & { channelId: number }) | Response> {
 	const auth = await requirePushToken(c, scope);
 	if (auth instanceof Response) return auth;
-	if (auth.channelId == null) {
-		return c.json({ ok: false, error: "token not scoped to a channel" }, 403);
+	const explicitParam = c.req.query("channelId");
+	if (explicitParam !== undefined) {
+		const explicitId = parseIdParam(explicitParam);
+		if (!explicitId) return c.json({ ok: false, error: "invalid channelId" }, 400);
+		if (!tokenPermitsChannel(auth.resourceScope, explicitId)) {
+			return c.json({ ok: false, error: "Channel is not permitted by this token" }, 403);
+		}
+		return { ...auth, channelId: explicitId };
 	}
-	return auth as PushTokenAuthOk & { channelId: number };
+	const singleId = resolveSingleChannelId(auth.resourceScope);
+	if (singleId !== null) {
+		return { ...auth, channelId: singleId };
+	}
+	if (auth.resourceScope.channels === "all" || auth.resourceScope.channels.length > 1) {
+		return c.json(
+			{ ok: false, error: "channelId query parameter required for multi-channel token" },
+			400,
+		);
+	}
+	return c.json({ ok: false, error: "token not scoped to a channel" }, 403);
 }
 
 /** POST /api/v1/ingest/articles — channel key (articles:write) report ingestion. */

@@ -56,19 +56,46 @@ export async function replaceChannelTags(
 	userId: string,
 	channelId: number,
 	tagIds: number[],
-	keyId?: number,
 ): Promise<Tag[] | null> {
-	const table = keyId === undefined ? "channel_tags" : "channel_key_tags";
-	const column = keyId === undefined ? "channel_id" : "key_id";
-	const parentId = keyId ?? channelId;
-	const parent =
-		keyId === undefined
-			? "SELECT id FROM channels WHERE id = ? AND user_id = ?"
-			: "SELECT k.id FROM push_tokens k JOIN channels c ON c.id = k.channel_id WHERE k.id = ? AND k.user_id = ? AND c.user_id = ? AND c.id = ? AND k.revoked_at_ms IS NULL";
-	const parentBinds =
-		keyId === undefined ? [channelId, userId] : [keyId, userId, userId, channelId];
-	const valid = `EXISTS (${parent}) AND (SELECT COUNT(*) FROM tags WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))) = ?`;
-	const binds = [...parentBinds, userId, JSON.stringify(tagIds), tagIds.length];
+	return replaceEntityTags(
+		db,
+		userId,
+		"channel_tags",
+		"channel_id",
+		channelId,
+		"SELECT id FROM channels WHERE id = ? AND user_id = ?",
+		tagIds,
+	);
+}
+
+export async function replaceTokenTags(
+	db: D1Database,
+	userId: string,
+	tokenId: number,
+	tagIds: number[],
+): Promise<Tag[] | null> {
+	return replaceEntityTags(
+		db,
+		userId,
+		"channel_key_tags",
+		"key_id",
+		tokenId,
+		"SELECT id FROM push_tokens WHERE id = ? AND user_id = ? AND revoked_at_ms IS NULL",
+		tagIds,
+	);
+}
+
+async function replaceEntityTags(
+	db: D1Database,
+	userId: string,
+	table: "channel_tags" | "channel_key_tags",
+	column: "channel_id" | "key_id",
+	parentId: number,
+	parentQuery: string,
+	tagIds: number[],
+): Promise<Tag[] | null> {
+	const valid = `EXISTS (${parentQuery}) AND (SELECT COUNT(*) FROM tags WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))) = ?`;
+	const binds = [parentId, userId, userId, JSON.stringify(tagIds), tagIds.length];
 	const [checked, , , listed] = await db.batch<Tag>([
 		db.prepare(`SELECT 1 AS id WHERE ${valid}`).bind(...binds),
 		db.prepare(`DELETE FROM ${table} WHERE ${column} = ? AND ${valid}`).bind(parentId, ...binds),

@@ -22,7 +22,6 @@ import { getSettingsRoute, patchSettingsRoute } from "./settings.js";
 import {
 	createTokenRoute,
 	listManagedTokensRoute,
-	listTokensRoute,
 	patchTokenRoute,
 	revokeTokenRoute,
 } from "./tokens.js";
@@ -75,10 +74,9 @@ function appWithUser(user: AuthUser, db: D1Database) {
 	app.get("/api/settings", getSettingsRoute);
 	app.patch("/api/settings", patchSettingsRoute);
 	app.get("/api/tokens", listManagedTokensRoute);
-	app.get("/api/push-tokens", listTokensRoute);
-	app.post("/api/push-tokens", createTokenRoute);
-	app.patch("/api/push-tokens/:id", patchTokenRoute);
-	app.delete("/api/push-tokens/:id", revokeTokenRoute);
+	app.post("/api/tokens", createTokenRoute);
+	app.patch("/api/tokens/:id", patchTokenRoute);
+	app.delete("/api/tokens/:id", revokeTokenRoute);
 	return app;
 }
 
@@ -236,24 +234,34 @@ describe("CRUD HTTP routes", () => {
 			).status,
 		).toBe(400);
 
-		expect((await app.request("/api/push-tokens")).status).toBe(200);
-		const tok = await app.request("/api/push-tokens", {
+		expect((await app.request("/api/tokens")).status).toBe(200);
+		const tok = await app.request("/api/tokens", {
 			method: "POST",
-			body: JSON.stringify({ label: "cli" }),
+			body: JSON.stringify({
+				label: "cli",
+				group: "watchlist",
+				scopes: ["ingest:read", "ingest:push"],
+				resourceScope: { watchlists: "all", channels: [] },
+			}),
 			headers: { "content-type": "application/json" },
 		});
 		expect(tok.status).toBe(201);
 		const id = ((await tok.json()) as { data: { id: number } }).data.id;
 		expect(
 			(
-				await app.request(`/api/push-tokens/${id}`, {
+				await app.request(`/api/tokens/${id}`, {
 					method: "PATCH",
-					body: JSON.stringify({ label: "renamed" }),
+					body: JSON.stringify({
+						label: "renamed",
+						group: "watchlist",
+						scopes: ["ingest:read"],
+						resourceScope: { watchlists: "all", channels: [] },
+					}),
 					headers: { "content-type": "application/json" },
 				})
 			).status,
 		).toBe(200);
-		expect((await app.request(`/api/push-tokens/${id}`, { method: "DELETE" })).status).toBe(200);
+		expect((await app.request(`/api/tokens/${id}`, { method: "DELETE" })).status).toBe(200);
 	});
 
 	test("items invalid id and bad body paths", async () => {
@@ -282,7 +290,7 @@ describe("CRUD HTTP routes", () => {
 		).toBe(400);
 		expect(
 			(
-				await app.request("/api/push-tokens", {
+				await app.request("/api/tokens", {
 					method: "POST",
 					body: JSON.stringify({ label: "x" }),
 					headers: { "content-type": "text/plain" },
@@ -306,7 +314,6 @@ describe("CRUD HTTP routes", () => {
 		app.post("/api/groups/:id/copy-to-watchlist", copyGroupToWatchlistRoute);
 		app.get("/api/watchlists/:id/ingest-logs", listWatchlistIngestLogsRoute);
 		app.get("/api/tokens", listManagedTokensRoute);
-		app.get("/api/push-tokens", listTokensRoute);
 		expect((await app.request("/api/watchlists")).status).toBe(401);
 		expect((await app.request("/api/settings")).status).toBe(401);
 		expect((await app.request("/api/groups")).status).toBe(401);
@@ -317,7 +324,6 @@ describe("CRUD HTTP routes", () => {
 			(await app.request("/api/groups/1/copy-to-watchlist", { method: "POST", body: "{}" })).status,
 		).toBe(401);
 		expect((await app.request("/api/watchlists/1/ingest-logs")).status).toBe(401);
-		expect((await app.request("/api/push-tokens")).status).toBe(401);
 		expect((await app.request("/api/tokens")).status).toBe(401);
 	});
 
@@ -349,21 +355,31 @@ describe("CRUD HTTP routes", () => {
 		expect((await app.request("/api/watchlists/999/members")).status).toBe(404);
 		expect((await app.request("/api/groups/999/members")).status).toBe(404);
 		expect((await app.request("/api/watchlists/999/items")).status).toBe(404);
-		expect((await app.request("/api/push-tokens/999", { method: "DELETE" })).status).toBe(404);
+		expect((await app.request("/api/tokens/999", { method: "DELETE" })).status).toBe(404);
 		expect(
 			(
-				await app.request("/api/push-tokens/999", {
+				await app.request("/api/tokens/999", {
 					method: "PATCH",
-					body: JSON.stringify({ label: "x" }),
+					body: JSON.stringify({
+						label: "x",
+						group: "watchlist",
+						scopes: ["ingest:read"],
+						resourceScope: { watchlists: "all", channels: [] },
+					}),
 					headers: { "content-type": "application/json" },
 				})
 			).status,
 		).toBe(404);
 		expect(
 			(
-				await app.request("/api/push-tokens/0", {
+				await app.request("/api/tokens/0", {
 					method: "PATCH",
-					body: JSON.stringify({ label: "x" }),
+					body: JSON.stringify({
+						label: "x",
+						group: "watchlist",
+						scopes: ["ingest:read"],
+						resourceScope: { watchlists: "all", channels: [] },
+					}),
 					headers: { "content-type": "application/json" },
 				})
 			).status,
@@ -392,7 +408,7 @@ describe("CRUD HTTP routes", () => {
 		).toBe(400);
 		expect(
 			(
-				await app.request("/api/push-tokens", {
+				await app.request("/api/tokens", {
 					method: "POST",
 					body: "{bad",
 					headers: { "content-type": "application/json" },

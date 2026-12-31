@@ -15,9 +15,14 @@ async function createChannel(actor: "a" | "b" = "a") {
 }
 
 async function createKey(channelId: number, label = "Research Agent") {
-	const response = await jsonFetch(`/api/channels/${channelId}/keys`, {
+	const response = await jsonFetch("/api/tokens", {
 		method: "POST",
-		body: JSON.stringify({ label }),
+		body: JSON.stringify({
+			label,
+			group: "channel",
+			scopes: ["articles:read", "articles:write", "articles:update", "articles:delete"],
+			resourceScope: { watchlists: [], channels: [channelId] },
+		}),
 	});
 	expect(response.status).toBe(201);
 	return dataOf<{ id: number; token: string }>(response.body);
@@ -172,10 +177,7 @@ describe("channels over real HTTP", () => {
 			latestReportDate: "2026-09-22",
 			lastReceivedAtMs: Math.max(...receipts),
 		});
-		expect(
-			(await jsonFetch(`/api/channels/${channel.id}/keys/${revoked.id}`, { method: "DELETE" }))
-				.status,
-		).toBe(200);
+		expect((await jsonFetch(`/api/tokens/${revoked.id}`, { method: "DELETE" })).status).toBe(200);
 		expect((await submit(revoked.token, article())).status).toBe(401);
 		expect(await find()).toMatchObject({
 			articleCount: 2,
@@ -186,7 +188,7 @@ describe("channels over real HTTP", () => {
 		expect(await listChannels("b")).toEqual(otherBefore);
 	});
 
-	test("delete cascades reports and keys without affecting another tenant or channel", async () => {
+	test("delete cascades reports and invalidates channel access without affecting another tenant or channel", async () => {
 		const channel = await createChannel();
 		const survivor = await createChannel();
 		const survivorKey = await createKey(survivor.id);
@@ -195,10 +197,7 @@ describe("channels over real HTTP", () => {
 		const response = await submit(key.token, article());
 		expect(response.status).toBe(201);
 		const { id } = dataOf<{ id: number }>(JSON.parse(response.text));
-		expect(
-			(await jsonFetch(`/api/channels/${channel.id}/keys/${revoked.id}`, { method: "DELETE" }))
-				.status,
-		).toBe(200);
+		expect((await jsonFetch(`/api/tokens/${revoked.id}`, { method: "DELETE" })).status).toBe(200);
 		const before = await listChannels();
 		const otherBefore = await listChannels("b");
 		expect(
@@ -218,8 +217,7 @@ describe("channels over real HTTP", () => {
 		expect((await jsonFetch(`/api/channels/${channel.id}`, { method: "DELETE" })).status).toBe(404);
 		expect((await jsonFetch(`/api/channels/${channel.id}/articles`)).status).toBe(404);
 		expect((await jsonFetch(`/api/channels/${channel.id}/articles/${id}`)).status).toBe(404);
-		expect((await jsonFetch(`/api/channels/${channel.id}/keys`)).status).toBe(404);
-		expect((await submit(key.token, article())).status).toBe(401);
+		expect((await submit(key.token, article())).status).toBe(404);
 		expect((await submit(revoked.token, article())).status).toBe(401);
 		expect((await submit(survivorKey.token, article())).status).toBe(201);
 		expect((await reorder(before.map((c) => c.id))).status).toBe(400);
@@ -279,13 +277,14 @@ describe("channels over real HTTP", () => {
 		expect(dataOf<object[]>(channels.body)).toContainEqual(
 			expect.objectContaining({ id: channel.id, articleCount: 1 }),
 		);
-		const keys = await jsonFetch(`/api/channels/${channel.id}/keys`);
+		const keys = await jsonFetch("/api/tokens");
 		expect(keys.status).toBe(200);
 		expect(JSON.stringify(keys.body)).not.toContain(key.token);
 		expect(dataOf<object[]>(keys.body)).toContainEqual(
 			expect.objectContaining({
 				id: key.id,
-				channelId: channel.id,
+				group: "channel",
+				resourceScope: { watchlists: [], channels: [channel.id] },
 				lastUsedAtMs: expect.any(Number),
 			}),
 		);
@@ -319,9 +318,7 @@ describe("channels over real HTTP", () => {
 			["PATCH", `/api/channels/${own.id}`, { name: "Hijacked" }],
 			["GET", `/api/channels/${own.id}/articles`, undefined],
 			["GET", `/api/channels/${own.id}/articles/${id}`, undefined],
-			["GET", `/api/channels/${own.id}/keys`, undefined],
-			["POST", `/api/channels/${own.id}/keys`, { label: "Hijacked" }],
-			["DELETE", `/api/channels/${own.id}/keys/${key.id}`, undefined],
+			["DELETE", `/api/tokens/${key.id}`, undefined],
 		] as const) {
 			const response = await jsonFetch(path, {
 				method,
@@ -331,9 +328,6 @@ describe("channels over real HTTP", () => {
 			expect(response.status, `${method} ${path}`).toBe(404);
 		}
 		expect((await jsonFetch(`/api/channels/${other.id}/articles/${id}`)).status).toBe(404);
-		expect(
-			(await jsonFetch(`/api/channels/${other.id}/keys/${key.id}`, { method: "DELETE" })).status,
-		).toBe(404);
 		const watchlistKey = await mintToken("Existing watchlist producer");
 		expect((await submit(watchlistKey.token, article())).status).toBe(403);
 		expect(
@@ -341,7 +335,7 @@ describe("channels over real HTTP", () => {
 		).toBe(403);
 		expect(
 			(
-				await rawHttp("/api/push-tokens", {
+				await rawHttp("/api/tokens", {
 					method: "POST",
 					headers: ingestHeaders(key.token),
 					body: '{"label":"forbidden"}',
@@ -369,15 +363,15 @@ describe("channels over real HTTP", () => {
 		const submitted = await submit(key.token, article());
 		expect(submitted.status).toBe(201);
 		const { id } = dataOf<{ id: number }>(JSON.parse(submitted.text));
-		const revoked = await jsonFetch(`/api/channels/${channel.id}/keys/${key.id}`, {
+		const revoked = await jsonFetch(`/api/tokens/${key.id}`, {
 			method: "DELETE",
 		});
 		expect(revoked.status).toBe(200);
 		expect((await submit(key.token, article())).status).toBe(401);
 		expect((await jsonFetch(`/api/channels/${channel.id}/articles/${id}`)).status).toBe(200);
-		expect(dataOf<unknown[]>((await jsonFetch(`/api/channels/${channel.id}/keys`)).body)).toEqual(
-			[],
-		);
+		expect(
+			dataOf<{ id: number }[]>((await jsonFetch("/api/tokens")).body).some((t) => t.id === key.id),
+		).toBe(false);
 	});
 
 	test("date-aware cursors page through backdated reports without skipping or repeating", async () => {
@@ -471,16 +465,13 @@ describe("browser tags and article mutations", () => {
 		).toBe(200);
 		expect(
 			(
-				await jsonFetch(`/api/channels/${channel.id}/keys/${key.id}/tags`, {
+				await jsonFetch(`/api/tokens/${key.id}/tags`, {
 					method: "PUT",
 					body: JSON.stringify({ tagIds: [tag.id] }),
 				})
 			).status,
 		).toBe(200);
-		for (const path of [
-			`/api/channels/${channel.id}/tags`,
-			`/api/channels/${channel.id}/keys/${key.id}/tags`,
-		]) {
+		for (const path of [`/api/channels/${channel.id}/tags`, `/api/tokens/${key.id}/tags`]) {
 			for (const tagIds of [
 				[tag.id, foreign.id],
 				[tag.id, tag.id],
@@ -512,8 +503,9 @@ describe("browser tags and article mutations", () => {
 		}
 		expect((await listChannels()).find((c) => c.id === channel.id)?.tags).toEqual(desired);
 		expect(
-			dataOf<{ tags: unknown[] }[]>((await jsonFetch(`/api/channels/${channel.id}/keys`)).body)[0]
-				?.tags,
+			dataOf<{ id: number; tags: unknown[] }[]>((await jsonFetch("/api/tokens")).body).find(
+				(t) => t.id === key.id,
+			)?.tags,
 		).toEqual(desired);
 		expect(
 			(await jsonFetch(`/api/tags/${tag.id}`, { method: "DELETE", headers: actorHeaders("b") }))
@@ -522,8 +514,9 @@ describe("browser tags and article mutations", () => {
 		expect((await jsonFetch(`/api/tags/${tag.id}`, { method: "DELETE" })).status).toBe(200);
 		expect((await listChannels()).find((c) => c.id === channel.id)?.tags).toEqual([]);
 		expect(
-			dataOf<{ tags: unknown[] }[]>((await jsonFetch(`/api/channels/${channel.id}/keys`)).body)[0]
-				?.tags,
+			dataOf<{ id: number; tags: unknown[] }[]>((await jsonFetch("/api/tokens")).body).find(
+				(t) => t.id === key.id,
+			)?.tags,
 		).toEqual([]);
 	});
 	test("browser edits preserve immutable fields and ingest retry safety; deletion releases external id", async () => {
@@ -606,7 +599,7 @@ describe("merged article tags over HTTP", () => {
 		const shared = await tag("Gamma");
 		const foreign = await tag("Foreign", "b");
 		const channelTagsPath = `/api/channels/${channel.id}/tags`;
-		const keyTagsPath = `/api/channels/${channel.id}/keys/${key.id}/tags`;
+		const keyTagsPath = `/api/tokens/${key.id}/tags`;
 		async function replace(path: string, tags: Tag[]) {
 			return jsonFetch(path, {
 				method: "PUT",
@@ -659,9 +652,7 @@ describe("merged article tags over HTTP", () => {
 		expect((await replace(channelTagsPath, [channelOnly])).status).toBe(200);
 		await assertTags([channelOnly]);
 		expect((await replace(keyTagsPath, [tokenOnly])).status).toBe(200);
-		expect(
-			(await jsonFetch(`/api/channels/${channel.id}/keys/${key.id}`, { method: "DELETE" })).status,
-		).toBe(200);
+		expect((await jsonFetch(`/api/tokens/${key.id}`, { method: "DELETE" })).status).toBe(200);
 		expect((await submit(key.token, article())).status).toBe(401);
 		await assertTags([tokenOnly, channelOnly]);
 		const renamed = { ...tokenOnly, name: `Zulu ${suffix}` };
@@ -698,7 +689,7 @@ test("article filters combine before pagination with tenant-safe live tag ANY ma
 	if (!channelTag || !tokenTag || !foreignTag) throw new Error("missing tags");
 	for (const [path, tagIds] of [
 		[`/api/channels/${channel.id}/tags`, [channelTag.id]],
-		[`/api/channels/${channel.id}/keys/${key.id}/tags`, [channelTag.id, tokenTag.id]],
+		[`/api/tokens/${key.id}/tags`, [channelTag.id, tokenTag.id]],
 	] as const)
 		expect(
 			(await jsonFetch(path, { method: "PUT", body: JSON.stringify({ tagIds }) })).status,
@@ -712,9 +703,7 @@ test("article filters combine before pagination with tenant-safe live tag ANY ma
 				})
 			).status,
 		).toBe(201);
-	expect(
-		(await jsonFetch(`/api/channels/${channel.id}/keys/${key.id}`, { method: "DELETE" })).status,
-	).toBe(200);
+	expect((await jsonFetch(`/api/tokens/${key.id}`, { method: "DELETE" })).status).toBe(200);
 	const base = `/api/channels/${channel.id}/articles`;
 	const filters = new URLSearchParams({
 		date_from: "2026-09-21",

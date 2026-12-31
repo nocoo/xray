@@ -8,5 +8,5 @@ export const renameTag = (id: number, name: string) => apiPatch<Tag>(`/api/tags/
 export const deleteTag = (id: number) => apiDelete<{ deleted: true }>(`/api/tags/${id}`);
 export const assignChannelTags = (id: number, tagIds: number[]) =>
 	apiPut<Tag[]>(`/api/channels/${id}/tags`, { tagIds });
-export const assignKeyTags = (id: number, keyId: number, tagIds: number[]) =>
-	apiPut<Tag[]>(`/api/channels/${id}/keys/${keyId}/tags`, { tagIds });
+export const assignTokenTags = (tokenId: number, tagIds: number[]) =>
+	apiPut<Tag[]>(`/api/tokens/${tokenId}/tags`, { tagIds });

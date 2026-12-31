@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
+import { CHANNEL_TOKEN_SCOPES, WATCHLIST_TOKEN_SCOPES } from "@xray/shared";
 import { Hono } from "hono";
 
 import app from "../index.js";
 import { mintPushToken } from "../lib/push-token-crypto.js";
 import { setJwtVerifierForTests } from "../middleware/access-auth.js";
-import { createPushToken } from "../repos/tokens.js";
 import {
 	browserHdr as hdr,
 	callWorker as call,
@@ -17,18 +17,14 @@ import {
 import { createSqliteD1 } from "../test/sqlite-d1.js";
 import type { AppEnv } from "../types.js";
 import {
-	createChannelKeyRoute,
 	createChannelRoute,
 	deleteChannelRoute,
 	getChannelArticleRoute,
 	listChannelArticlesRoute,
-	listChannelKeysRoute,
 	listChannelsRoute,
 	markChannelArticlesReadRoute,
 	orderChannelsRoute,
-	patchChannelKeyRoute,
 	patchChannelRoute,
-	revokeChannelKeyRoute,
 } from "./channels.js";
 
 async function createChannel(env: AppEnv["Bindings"], name = "Reports") {
@@ -47,12 +43,21 @@ async function createChannel(env: AppEnv["Bindings"], name = "Reports") {
 
 async function createKey(env: AppEnv["Bindings"], channelId: number, label = "Research Agent") {
 	const r = await call(
-		`/api/channels/${channelId}/keys`,
-		{ method: "POST", headers: hdr(), body: JSON.stringify({ label }) },
+		"/api/tokens",
+		{
+			method: "POST",
+			headers: hdr(),
+			body: JSON.stringify({
+				label,
+				group: "channel",
+				scopes: [...CHANNEL_TOKEN_SCOPES],
+				resourceScope: { watchlists: [], channels: [channelId] },
+			}),
+		},
 		env,
 	);
 	expect(r.status).toBe(201);
-	return dataOf<{ id: number; token: string; channelId: number }>(r.body);
+	return dataOf<{ id: number; token: string }>(r.body);
 }
 
 function article(externalId = `e-${Math.random().toString(36).slice(2)}`, date = "2026-09-22") {
@@ -126,7 +131,7 @@ describe("channels browser routes", () => {
 		expect(result.status).toBe(200);
 		expect(dataOf(result.body)).toEqual({ deleted: true });
 		expect((await remove(String(channel.id))).status).toBe(404);
-		expect((await submit(env, key.token, article())).status).toBe(401);
+		expect((await submit(env, key.token, article())).status).toBe(404);
 	});
 
 	test("management mutations reject ingest hosts, bearer-only browser auth and foreign origins", async () => {
@@ -137,7 +142,7 @@ describe("channels browser routes", () => {
 			[`/api/channels/${channel.id}`, "DELETE"],
 			["/api/channels/order", "PUT"],
 			["/api/channels/1/articles/read", "PUT"],
-			[`/api/channels/${channel.id}/keys/${key.id}`, "PATCH"],
+			[`/api/tokens/${key.id}`, "PATCH"],
 		] as const) {
 			const body = JSON.stringify({ ids: [channel.id] });
 			expect((await call(path, { method, headers: ingestHdr(key.token), body }, env)).status).toBe(
@@ -263,14 +268,32 @@ describe("channels browser routes", () => {
 			[`/api/channels/${channel.id}/articles/0`, { headers: hdr() }],
 			[`/api/channels/${channel.id}/articles/abc`, { headers: hdr() }],
 			[
-				`/api/channels/${channel.id}/keys`,
-				{ method: "POST", headers: hdr(), body: JSON.stringify({ label: "" }) },
+				"/api/tokens",
+				{
+					method: "POST",
+					headers: hdr(),
+					body: JSON.stringify({
+						label: "",
+						group: "channel",
+						scopes: ["articles:write"],
+						resourceScope: { watchlists: [], channels: [channel.id] },
+					}),
+				},
 			],
-			[`/api/channels/${channel.id}/keys`, { method: "POST", headers: hdr(), body: "x" }],
-			[`/api/channels/${channel.id}/keys/0`, { method: "DELETE", headers: hdr() }],
+			["/api/tokens", { method: "POST", headers: hdr(), body: "x" }],
+			["/api/tokens/0", { method: "DELETE", headers: hdr() }],
 			[
-				`/api/channels/${channel.id}/keys/0`,
-				{ method: "PATCH", headers: hdr(), body: JSON.stringify({ label: "x" }) },
+				"/api/tokens/0",
+				{
+					method: "PATCH",
+					headers: hdr(),
+					body: JSON.stringify({
+						label: "x",
+						group: "channel",
+						scopes: ["articles:write"],
+						resourceScope: { watchlists: [], channels: [channel.id] },
+					}),
+				},
 			],
 		] as const) {
 			const r = await call(path, { ...init }, env);
@@ -286,31 +309,26 @@ describe("channels browser routes", () => {
 			],
 			["/api/channels/999/articles", { headers: hdr() }],
 			["/api/channels/999/articles/1", { headers: hdr() }],
-			["/api/channels/999/keys", { headers: hdr() }],
-			[
-				"/api/channels/999/keys",
-				{ method: "POST", headers: hdr(), body: JSON.stringify({ label: "x" }) },
-			],
-			["/api/channels/999/keys/1", { method: "DELETE", headers: hdr() }],
+			["/api/tokens/999", { method: "DELETE", headers: hdr() }],
 			[
 				`/api/channels/${channel.id}`,
 				{ method: "PATCH", headers: hdr("b"), body: JSON.stringify({ name: "Hijack" }) },
 			],
 			[`/api/channels/${channel.id}/articles`, { headers: hdr("b") }],
 			[`/api/channels/${channel.id}/articles/${id}`, { headers: hdr("b") }],
-			[`/api/channels/${channel.id}/keys`, { headers: hdr("b") }],
+			[`/api/tokens/${key.id}`, { method: "DELETE", headers: hdr("b") }],
 			[
-				`/api/channels/${channel.id}/keys`,
-				{ method: "POST", headers: hdr("b"), body: JSON.stringify({ label: "Hijack" }) },
-			],
-			[`/api/channels/${channel.id}/keys/${key.id}`, { method: "DELETE", headers: hdr("b") }],
-			[
-				`/api/channels/${channel.id}/keys/${key.id}`,
-				{ method: "PATCH", headers: hdr("b"), body: JSON.stringify({ label: "Hijack" }) },
-			],
-			[
-				"/api/channels/999/keys/1",
-				{ method: "PATCH", headers: hdr(), body: JSON.stringify({ label: "x" }) },
+				`/api/tokens/${key.id}`,
+				{
+					method: "PATCH",
+					headers: hdr("b"),
+					body: JSON.stringify({
+						label: "Hijack",
+						group: "channel",
+						scopes: ["articles:write"],
+						resourceScope: { watchlists: [], channels: [channel.id] },
+					}),
+				},
 			],
 		] as const) {
 			const r = await call(path, { ...init }, env);
@@ -323,59 +341,56 @@ describe("channels browser routes", () => {
 		const channel = await createChannel(env);
 		const key = await createKey(env, channel.id);
 
-		const listed = await call(`/api/channels/${channel.id}/keys`, { headers: hdr() }, env);
+		const listed = await call("/api/tokens", { headers: hdr() }, env);
 		expect(listed.status).toBe(200);
 		expect(listed.text).not.toContain(key.token);
-		const keys = dataOf<Array<{ id: number; channelId: number; lastUsedAtMs: number | null }>>(
+		const keys = dataOf<Array<{ id: number; group: string; lastUsedAtMs: number | null }>>(
 			listed.body,
 		);
 		expect(keys).toHaveLength(1);
-		expect(keys[0]).toMatchObject({ id: key.id, channelId: channel.id, lastUsedAtMs: null });
+		expect(keys[0]).toMatchObject({ id: key.id, group: "channel", lastUsedAtMs: null });
 
 		expect((await submit(env, key.token, article())).status).toBe(201);
 		const afterUse = dataOf<Array<{ lastUsedAtMs: number | null }>>(
-			(await call(`/api/channels/${channel.id}/keys`, { headers: hdr() }, env)).body,
+			(await call("/api/tokens", { headers: hdr() }, env)).body,
 		);
 		expect(afterUse[0]?.lastUsedAtMs).toEqual(expect.any(Number));
 
-		const revoked = await call(
-			`/api/channels/${channel.id}/keys/${key.id}`,
-			{ method: "DELETE", headers: hdr() },
-			env,
-		);
+		const revoked = await call(`/api/tokens/${key.id}`, { method: "DELETE", headers: hdr() }, env);
 		expect(revoked.status).toBe(200);
 		expect(dataOf<{ revoked: boolean }>(revoked.body)).toEqual({ revoked: true });
 		expect(
-			(
-				await call(
-					`/api/channels/${channel.id}/keys/${key.id}`,
-					{ method: "DELETE", headers: hdr() },
-					env,
-				)
-			).status,
+			(await call(`/api/tokens/${key.id}`, { method: "DELETE", headers: hdr() }, env)).status,
 		).toBe(404);
 		expect((await submit(env, key.token, article())).status).toBe(401);
-		expect(
-			dataOf<unknown[]>(
-				(await call(`/api/channels/${channel.id}/keys`, { headers: hdr() }, env)).body,
-			),
-		).toEqual([]);
+		expect(dataOf<unknown[]>((await call("/api/tokens", { headers: hdr() }, env)).body)).toEqual(
+			[],
+		);
 	});
 
-	test("push-tokens listing excludes channel keys", async () => {
+	test("unified tokens listing returns both channel and watchlist tokens", async () => {
 		const env = makeEnv(createSqliteD1());
 		const channel = await createChannel(env);
 		await createKey(env, channel.id, "Channel key");
 		const watchlist = await call(
-			"/api/push-tokens",
-			{ method: "POST", headers: hdr(), body: JSON.stringify({ label: "Watchlist key" }) },
+			"/api/tokens",
+			{
+				method: "POST",
+				headers: hdr(),
+				body: JSON.stringify({
+					label: "Watchlist key",
+					group: "watchlist",
+					scopes: [...WATCHLIST_TOKEN_SCOPES],
+					resourceScope: { watchlists: "all", channels: [] },
+				}),
+			},
 			env,
 		);
 		expect(watchlist.status).toBe(201);
 		const listed = dataOf<Array<{ label: string }>>(
-			(await call("/api/push-tokens", { headers: hdr() }, env)).body,
+			(await call("/api/tokens", { headers: hdr() }, env)).body,
 		);
-		expect(listed.map((t) => t.label)).toEqual(["Watchlist key"]);
+		expect(listed.map((t) => t.label)).toEqual(["Watchlist key", "Channel key"]);
 	});
 
 	test("all channel endpoints require browser Access auth (401 without JWT)", async () => {
@@ -394,10 +409,10 @@ describe("channels browser routes", () => {
 			["/api/channels/1/articles/read", "PUT"],
 			["/api/channels/1/articles", "GET"],
 			["/api/channels/1/articles/1", "GET"],
-			["/api/channels/1/keys", "GET"],
-			["/api/channels/1/keys", "POST"],
-			["/api/channels/1/keys/1", "PATCH"],
-			["/api/channels/1/keys/1", "DELETE"],
+			["/api/tokens", "GET"],
+			["/api/tokens", "POST"],
+			["/api/tokens/1", "PATCH"],
+			["/api/tokens/1", "DELETE"],
 		] as const) {
 			const r = await call(
 				path,
@@ -410,13 +425,8 @@ describe("channels browser routes", () => {
 
 	test("key label must be a non-empty string", async () => {
 		const env = makeEnv(createSqliteD1());
-		const channel = await createChannel(env);
 		for (const body of [JSON.stringify({ label: 5 }), JSON.stringify([1]), "null"]) {
-			const r = await call(
-				`/api/channels/${channel.id}/keys`,
-				{ method: "POST", headers: hdr(), body },
-				env,
-			);
+			const r = await call("/api/tokens", { method: "POST", headers: hdr(), body }, env);
 			expect(r.status, body).toBe(400);
 		}
 	});
@@ -471,10 +481,6 @@ describe("channels browser routes", () => {
 		bare.put("/api/channels/:id/articles/read", markChannelArticlesReadRoute);
 		bare.get("/api/channels/:id/articles", listChannelArticlesRoute);
 		bare.get("/api/channels/:id/articles/:articleId", getChannelArticleRoute);
-		bare.get("/api/channels/:id/keys", listChannelKeysRoute);
-		bare.post("/api/channels/:id/keys", createChannelKeyRoute);
-		bare.patch("/api/channels/:id/keys/:keyId", patchChannelKeyRoute);
-		bare.delete("/api/channels/:id/keys/:keyId", revokeChannelKeyRoute);
 		for (const [path, method] of [
 			["/api/channels", "GET"],
 			["/api/channels", "POST"],
@@ -484,10 +490,6 @@ describe("channels browser routes", () => {
 			["/api/channels/1/articles/read", "PUT"],
 			["/api/channels/1/articles", "GET"],
 			["/api/channels/1/articles/1", "GET"],
-			["/api/channels/1/keys", "GET"],
-			["/api/channels/1/keys", "POST"],
-			["/api/channels/1/keys/1", "PATCH"],
-			["/api/channels/1/keys/1", "DELETE"],
 		] as const) {
 			const res = await bare.request(path, {
 				method,
@@ -507,8 +509,17 @@ describe("channels ingest route", () => {
 		const watchlistToken = dataOf<{ token: string }>(
 			(
 				await call(
-					"/api/push-tokens",
-					{ method: "POST", headers: hdr(), body: JSON.stringify({ label: "Watchlist producer" }) },
+					"/api/tokens",
+					{
+						method: "POST",
+						headers: hdr(),
+						body: JSON.stringify({
+							label: "Watchlist producer",
+							group: "watchlist",
+							scopes: [...WATCHLIST_TOKEN_SCOPES],
+							resourceScope: { watchlists: "all", channels: [] },
+						}),
+					},
 					env,
 				)
 			).body,
@@ -581,7 +592,7 @@ describe("channels ingest route", () => {
 		expect(
 			(
 				await call(
-					"/api/push-tokens",
+					"/api/tokens",
 					{ method: "POST", headers: ingestHdr(key.token), body: '{"label":"forbidden"}' },
 					env,
 				)
@@ -745,15 +756,12 @@ describe("channels ingest route", () => {
 		// articles:write token without a channel binding is rejected defensively
 		const minted = await mintPushToken();
 		const user = await env.DB.prepare("SELECT id FROM users LIMIT 1").first<{ id: string }>();
-		const dto = await createPushToken(
-			env.DB,
-			(user as { id: string }).id,
-			"unbound",
-			minted.tokenPrefix,
-			minted.tokenHash,
-			["articles:write"],
-		);
-		expect(dto.scopes).toEqual(["articles:write"]);
+		await env.DB.prepare(
+			`INSERT INTO push_tokens (user_id, token_group, token_prefix, token_hash, label, scopes, resource_scope, created_at_ms)
+       VALUES (?, 'channel', ?, ?, 'unbound', '["articles:write"]', '{"watchlists":[],"channels":[]}', ?)`,
+		)
+			.bind((user as { id: string }).id, minted.tokenPrefix, minted.tokenHash, Date.now())
+			.run();
 		const unbound = await submit(env, minted.plaintext, article());
 		expect(unbound.status).toBe(403);
 	});
@@ -768,15 +776,18 @@ describe("channels ingest route", () => {
 			.bind("dev-b@xray.local")
 			.first<{ id: string }>();
 		const minted = await mintPushToken();
-		await createPushToken(
-			env.DB,
-			(userB as { id: string }).id,
-			"thief",
-			minted.tokenPrefix,
-			minted.tokenHash,
-			["articles:write"],
-			channel.id,
-		);
+		await env.DB.prepare(
+			`INSERT INTO push_tokens (user_id, token_group, token_prefix, token_hash, label, scopes, resource_scope, created_at_ms)
+       VALUES (?, 'channel', ?, ?, 'thief', '["articles:write"]', ?, ?)`,
+		)
+			.bind(
+				(userB as { id: string }).id,
+				minted.tokenPrefix,
+				minted.tokenHash,
+				JSON.stringify({ watchlists: [], channels: [channel.id] }),
+				Date.now(),
+			)
+			.run();
 		expect((await submit(env, minted.plaintext, article())).status).toBe(404);
 
 		setJwtVerifierForTests(async () => ({
@@ -805,8 +816,17 @@ describe("channels ingest route", () => {
 			expect(channelRes.status).toBe(201);
 			const ch = ((await channelRes.json()) as { data: { id: number } }).data;
 			const keyRes = await app.request(
-				`/api/channels/${ch.id}/keys`,
-				{ method: "POST", headers: jwtHeaders, body: JSON.stringify({ label: "Agent" }) },
+				"/api/tokens",
+				{
+					method: "POST",
+					headers: jwtHeaders,
+					body: JSON.stringify({
+						label: "Agent",
+						group: "channel",
+						scopes: ["articles:write"],
+						resourceScope: { watchlists: [], channels: [ch.id] },
+					}),
+				},
 				env2,
 			);
 			const key = ((await keyRes.json()) as { data: { token: string } }).data;
@@ -850,8 +870,17 @@ describe("channels ingest route", () => {
 			expect(channelRes.status).toBe(201);
 			const channel = ((await channelRes.json()) as { data: { id: number } }).data;
 			const keyRes = await app.request(
-				`/api/channels/${channel.id}/keys`,
-				{ method: "POST", headers: jwtHeaders, body: JSON.stringify({ label: "Prod agent" }) },
+				"/api/tokens",
+				{
+					method: "POST",
+					headers: jwtHeaders,
+					body: JSON.stringify({
+						label: "Prod agent",
+						group: "channel",
+						scopes: ["articles:write"],
+						resourceScope: { watchlists: [], channels: [channel.id] },
+					}),
+				},
 				env,
 			);
 			const key = ((await keyRes.json()) as { data: { token: string } }).data;

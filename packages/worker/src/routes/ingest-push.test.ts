@@ -1,24 +1,22 @@
 import { describe, expect, test } from "bun:test";
 
-import { mintPushToken, sha256Hex } from "../lib/push-token-crypto.js";
+import type { TokenScope } from "@xray/shared";
+
 import { insertItemIgnore } from "../repos/items.js";
-import { createPushToken } from "../repos/tokens.js";
 import { createWatchlist } from "../repos/watchlists.js";
 import { createWorkerHarness } from "../test/http-harness.js";
 import { seedUsers } from "../test/sqlite-d1.js";
+import { mintWatchlistToken } from "../test/token-helpers.js";
 
-async function setupPush(scopes = ["ingest:read", "ingest:push"], withWatchlist = true) {
+async function setupPush(
+	scopes: TokenScope[] = ["ingest:read", "ingest:push"],
+	withWatchlist = true,
+) {
 	const h = createWorkerHarness({ XRAY_INGEST_RL: { limit: async () => ({ success: true }) } });
 	await seedUsers(h.db, "u1");
-	const minted = await mintPushToken();
-	const hash = await sha256Hex(minted.plaintext);
-	const created = await createPushToken(h.db, "u1", "cli", minted.tokenPrefix, hash);
-	await h.db
-		.prepare("UPDATE push_tokens SET scopes = ? WHERE id = ?")
-		.bind(JSON.stringify(scopes), created.id)
-		.run();
+	const { token } = await mintWatchlistToken(h.db, "u1", "cli", scopes);
 	const wl = withWatchlist ? await createWatchlist(h.db, "u1", { name: "WL" }) : null;
-	return { h, token: minted.plaintext, watchlistId: wl?.id ?? 999 };
+	return { h, token, watchlistId: wl?.id ?? 999 };
 }
 
 describe("ingestPushRoute", () => {

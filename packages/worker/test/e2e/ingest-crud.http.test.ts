@@ -24,11 +24,13 @@ describe("L2 watchlist and channel ingest CRUD + editable scopes", () => {
 		// Create restricted watchlist token, verify 403, then expand scopes via PATCH
 		const wlTok = dataOf<{ id: number; token: string; scopes: string[] }>(
 			(
-				await jsonFetch("/api/push-tokens", {
+				await jsonFetch("/api/tokens", {
 					method: "POST",
 					body: JSON.stringify({
 						label: "Scoped WL",
+						group: "watchlist",
 						scopes: ["ingest:read", "ingest:push"],
+						resourceScope: { watchlists: "all", channels: [] },
 					}),
 				})
 			).body,
@@ -44,10 +46,11 @@ describe("L2 watchlist and channel ingest CRUD + editable scopes", () => {
 
 		expect(
 			(
-				await jsonFetch(`/api/push-tokens/${wlTok.id}`, {
+				await jsonFetch(`/api/tokens/${wlTok.id}`, {
 					method: "PATCH",
 					body: JSON.stringify({
 						label: "Full WL",
+						group: "watchlist",
 						scopes: [
 							"ingest:read",
 							"ingest:push",
@@ -56,6 +59,7 @@ describe("L2 watchlist and channel ingest CRUD + editable scopes", () => {
 							"members:read",
 							"members:write",
 						],
+						resourceScope: { watchlists: "all", channels: [] },
 					}),
 				})
 			).status,
@@ -149,9 +153,14 @@ describe("L2 watchlist and channel ingest CRUD + editable scopes", () => {
 		// Channel key CRUD: create write-only, verify 403 on read, expand scopes via PATCH, then CRUD
 		const chKey = dataOf<{ id: number; token: string; scopes: string[] }>(
 			(
-				await jsonFetch(`/api/channels/${channel.id}/keys`, {
+				await jsonFetch("/api/tokens", {
 					method: "POST",
-					body: JSON.stringify({ label: "Write Only", scopes: ["articles:write"] }),
+					body: JSON.stringify({
+						label: "Write Only",
+						group: "channel",
+						scopes: ["articles:write"],
+						resourceScope: { watchlists: [], channels: [channel.id] },
+					}),
 				})
 			).body,
 		);
@@ -175,11 +184,13 @@ describe("L2 watchlist and channel ingest CRUD + editable scopes", () => {
 
 		expect(
 			(
-				await jsonFetch(`/api/channels/${channel.id}/keys/${chKey.id}`, {
+				await jsonFetch(`/api/tokens/${chKey.id}`, {
 					method: "PATCH",
 					body: JSON.stringify({
 						label: "Full Channel",
+						group: "channel",
 						scopes: ["articles:read", "articles:write", "articles:update", "articles:delete"],
+						resourceScope: { watchlists: [], channels: [channel.id] },
 					}),
 				})
 			).status,
@@ -218,7 +229,8 @@ describe("L2 watchlist and channel ingest CRUD + editable scopes", () => {
 		).toBe(200);
 
 		// Cleanup
-		await jsonFetch(`/api/push-tokens/${wlTok.id}`, { method: "DELETE" });
+		await jsonFetch(`/api/tokens/${wlTok.id}`, { method: "DELETE" });
+		await jsonFetch(`/api/tokens/${chKey.id}`, { method: "DELETE" });
 		await jsonFetch(`/api/channels/${channel.id}`, { method: "DELETE" });
 		await jsonFetch(`/api/watchlists/${wl.id}`, { method: "DELETE" });
 	});

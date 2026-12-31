@@ -34,6 +34,42 @@ const INGEST_WATCHLIST_ITEMS_RE = /^\/api\/v1\/ingest\/watchlists\/\d+\/items$/;
 const INGEST_WATCHLIST_ITEM_RE = /^\/api\/v1\/ingest\/watchlists\/\d+\/items\/\d+$/;
 const INGEST_WATCHLIST_MEMBERS_RE = /^\/api\/v1\/ingest\/watchlists\/\d+\/members$/;
 const INGEST_WATCHLIST_MEMBER_RE = /^\/api\/v1\/ingest\/watchlists\/\d+\/members\/\d+$/;
+const ADMIN_WATCHLIST_ITEM_RE = /^\/api\/v1\/admin\/watchlists\/\d+$/;
+const ADMIN_CHANNEL_ITEM_RE = /^\/api\/v1\/admin\/channels\/\d+$/;
+const ADMIN_CHANNEL_TAGS_RE = /^\/api\/v1\/admin\/channels\/\d+\/tags$/;
+const ADMIN_GROUP_ITEM_RE = /^\/api\/v1\/admin\/groups\/\d+$/;
+const ADMIN_GROUP_MEMBERS_RE = /^\/api\/v1\/admin\/groups\/\d+\/members$/;
+const ADMIN_GROUP_MEMBERS_IMPORT_RE = /^\/api\/v1\/admin\/groups\/\d+\/members\/import$/;
+const ADMIN_GROUP_COPY_RE = /^\/api\/v1\/admin\/groups\/\d+\/copy-to-watchlist$/;
+const ADMIN_GROUP_MEMBER_RE = /^\/api\/v1\/admin\/groups\/\d+\/members\/\d+$/;
+const ADMIN_TAG_ITEM_RE = /^\/api\/v1\/admin\/tags\/\d+$/;
+
+function isAdminAllowedPath(method: string, path: string): boolean {
+	if ((method === "GET" || method === "POST") && path === "/api/v1/admin/watchlists") return true;
+	if (
+		(method === "GET" || method === "PATCH" || method === "DELETE") &&
+		ADMIN_WATCHLIST_ITEM_RE.test(path)
+	)
+		return true;
+	if ((method === "GET" || method === "POST") && path === "/api/v1/admin/channels") return true;
+	if (method === "PUT" && path === "/api/v1/admin/channels/order") return true;
+	if ((method === "PATCH" || method === "DELETE") && ADMIN_CHANNEL_ITEM_RE.test(path)) return true;
+	if (method === "PUT" && ADMIN_CHANNEL_TAGS_RE.test(path)) return true;
+	if ((method === "GET" || method === "POST") && path === "/api/v1/admin/groups") return true;
+	if (
+		(method === "GET" || method === "PATCH" || method === "DELETE") &&
+		ADMIN_GROUP_ITEM_RE.test(path)
+	)
+		return true;
+	if ((method === "GET" || method === "POST") && ADMIN_GROUP_MEMBERS_RE.test(path)) return true;
+	if (method === "POST" && ADMIN_GROUP_MEMBERS_IMPORT_RE.test(path)) return true;
+	if (method === "POST" && ADMIN_GROUP_COPY_RE.test(path)) return true;
+	if (method === "DELETE" && ADMIN_GROUP_MEMBER_RE.test(path)) return true;
+	if ((method === "GET" || method === "POST") && path === "/api/v1/admin/tags") return true;
+	if ((method === "PATCH" || method === "DELETE") && ADMIN_TAG_ITEM_RE.test(path)) return true;
+	if ((method === "GET" || method === "PATCH") && path === "/api/v1/admin/settings") return true;
+	return false;
+}
 
 /** Paths allowed on ingest hosts (push lands in S5). */
 export function isIngestAllowedPath(method: string, path: string): boolean {
@@ -62,5 +98,6 @@ export function isIngestAllowedPath(method: string, path: string): boolean {
 	if ((method === "PATCH" || method === "DELETE") && INGEST_WATCHLIST_MEMBER_RE.test(path)) {
 		return true;
 	}
+	if (path.startsWith("/api/v1/admin/")) return isAdminAllowedPath(method, path);
 	return false;
 }

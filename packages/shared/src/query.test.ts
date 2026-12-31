@@ -1,57 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { parseContentQuery } from "./query.js";
-import { parseQueryTokenAccess, parseQueryTokenInput } from "./tokens.js";
 
-const all = { mode: "all", watchlistIds: [], channelIds: [] };
-describe("query token contracts", () => {
-	test("valid access is canonical and never expands empty selection", () => {
-		expect(parseQueryTokenInput({ label: "  Reader ", access: all })).toEqual({
-			ok: true,
-			value: { label: "Reader", access: all },
-		});
-		expect(
-			parseQueryTokenAccess({ mode: "selected", watchlistIds: [3, 1, 3], channelIds: [2, 2] }),
-		).toEqual({ ok: true, value: { mode: "selected", watchlistIds: [1, 3], channelIds: [2] } });
-		expect(parseQueryTokenAccess({ ...all, mode: "selected" }).ok).toBe(false);
-		expect(parseQueryTokenAccess({ ...all, mode: "selected" }, true)).toEqual({
-			ok: true,
-			value: { ...all, mode: "selected" },
-		});
-		expect(
-			parseQueryTokenAccess({
-				mode: "selected",
-				watchlistIds: Array.from({ length: 100 }, (_, i) => i + 1),
-				channelIds: [],
-			}).ok,
-		).toBe(true);
-	});
-	test("rejects malformed, broadening and oversized grants", () => {
-		for (const access of [
-			null,
-			[],
-			"all",
-			{},
-			{ ...all, mode: "other" },
-			{ ...all, extra: true },
-			{ ...all, channelIds: null },
-			{ ...all, watchlistIds: [1] },
-			{ ...all, mode: "selected", watchlistIds: [0] },
-			{ ...all, mode: "selected", channelIds: ["1"] },
-			{ ...all, mode: "selected", channelIds: [1.2] },
-			{ ...all, mode: "selected", channelIds: [Number.MAX_SAFE_INTEGER + 1] },
-			{ ...all, mode: "selected", watchlistIds: Array.from({ length: 101 }, (_, i) => i + 1) },
-		]) {
-			expect(parseQueryTokenAccess(access).ok, JSON.stringify(access)).toBe(false);
-		}
-		for (const body of [
-			null,
-			{ label: "" },
-			{ label: "x", access: null },
-			{ label: "x", access: all, scopes: ["ingest:push"] },
-		])
-			expect(parseQueryTokenInput(body).ok).toBe(false);
-	});
+describe("query content contracts", () => {
 	test("parses UTC intervals and defaults", () => {
 		expect(parseContentQuery({ watchlistId: "1" })).toEqual({
 			ok: true,

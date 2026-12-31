@@ -12,9 +12,14 @@ describe("article link preview HTTP boundaries", () => {
 		});
 		expect(channelResponse.status).toBe(201);
 		const channel = dataOf<{ id: number }>(channelResponse.body);
-		const keyResponse = await jsonFetch(`/api/channels/${channel.id}/keys`, {
+		const keyResponse = await jsonFetch("/api/tokens", {
 			method: "POST",
-			body: JSON.stringify({ label: "Preview producer" }),
+			body: JSON.stringify({
+				label: "Preview producer",
+				group: "channel",
+				scopes: ["articles:write"],
+				resourceScope: { watchlists: [], channels: [channel.id] },
+			}),
 		});
 		expect(keyResponse.status).toBe(201);
 		const key = dataOf<{ token: string }>(keyResponse.body);

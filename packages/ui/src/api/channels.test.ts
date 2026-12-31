@@ -29,8 +29,6 @@ test("channel API uses tenant browser client, serialized bodies and date/cursor 
 		markdown: "Updated",
 	});
 	await api.deleteArticle(4, 19);
-	await api.createChannelKey(4, "Agent");
-	await api.revokeChannelKey(4, 2);
 	expect(fetch.mock.calls.map((call) => [call[0], call[1].method ?? "GET", call[1].body])).toEqual([
 		["/api/channels", "GET", undefined],
 		["/api/channels", "POST", '{"name":"Research","description":"Reports"}'],
@@ -50,8 +48,6 @@ test("channel API uses tenant browser client, serialized bodies and date/cursor 
 			JSON.stringify({ title: "Edited", report_date: "2026-09-22", markdown: "Updated" }),
 		],
 		["/api/channels/4/articles/19", "DELETE", undefined],
-		["/api/channels/4/keys", "POST", '{"label":"Agent"}'],
-		["/api/channels/4/keys/2", "DELETE", undefined],
 	]);
 });
 

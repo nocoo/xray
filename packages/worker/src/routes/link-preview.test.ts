@@ -7,11 +7,11 @@ import * as itemPreviews from "../lib/item-preview.js";
 import * as previews from "../lib/link-preview.js";
 import { createChannel, ingestChannelArticle } from "../repos/channels.js";
 import { insertItemIgnore } from "../repos/items.js";
-import { createChannelKey } from "../repos/tokens.js";
 import { createWatchlist } from "../repos/watchlists.js";
 import { makeTestEnv } from "../test/http-harness.js";
 import { identityHeaders } from "../test/signed-identity.js";
 import { createSqliteD1 } from "../test/sqlite-d1.js";
+import { mintChannelToken } from "../test/token-helpers.js";
 import type { AppEnv } from "../types.js";
 import { articleLinkPreviewRoute, itemLinkPreviewRoute } from "./link-preview.js";
 
@@ -58,7 +58,7 @@ async function setup() {
 	const identity = await call("/api/me");
 	const userId = (identity.body as unknown as { user: { id: string } }).user.id;
 	const channel = await createChannel(DB, userId, { name: "Preview" });
-	const key = await createChannelKey(DB, userId, channel.id, "Producer", "prefix", "hash-preview");
+	const key = (await mintChannelToken(DB, userId, channel.id, "Producer")).meta;
 	const result = await ingestChannelArticle(
 		DB,
 		userId,
@@ -160,7 +160,7 @@ describe("browser article link previews", () => {
 		const identity = await s.call("/api/me", "b");
 		const userId = (identity.body as unknown as { user: { id: string } }).user.id;
 		const channel = await createChannel(s.DB, userId, { name: "Other tenant" });
-		const key = await createChannelKey(s.DB, userId, channel.id, "Other", "other", "other-hash");
+		const key = (await mintChannelToken(s.DB, userId, channel.id, "Other")).meta;
 		const result = await ingestChannelArticle(
 			s.DB,
 			userId,

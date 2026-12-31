@@ -17,14 +17,14 @@ test("tag routes serialize names and assignments through the authenticated brows
 	await api.renameTag(3, "Daily");
 	await api.deleteTag(3);
 	await api.assignChannelTags(4, [3]);
-	await api.assignKeyTags(4, 8, []);
+	await api.assignTokenTags(8, []);
 	expect(fetch.mock.calls.map(([url, init]) => [url, init.method ?? "GET", init.body])).toEqual([
 		["/api/tags", "GET", undefined],
 		["/api/tags", "POST", '{"name":"Research"}'],
 		["/api/tags/3", "PATCH", '{"name":"Daily"}'],
 		["/api/tags/3", "DELETE", undefined],
 		["/api/channels/4/tags", "PUT", '{"tagIds":[3]}'],
-		["/api/channels/4/keys/8/tags", "PUT", '{"tagIds":[]}'],
+		["/api/tokens/8/tags", "PUT", '{"tagIds":[]}'],
 	]);
 	for (const [, init] of fetch.mock.calls) expect(init.credentials).toBe("same-origin");
 });

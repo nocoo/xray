@@ -29,10 +29,15 @@ async function createGroupAs(actor: "a" | "b", name: string) {
 }
 
 async function mintTokenAs(actor: "a" | "b", label: string) {
-	const { status, body } = await jsonFetch("/api/push-tokens", {
+	const { status, body } = await jsonFetch("/api/tokens", {
 		method: "POST",
 		headers: actorHeaders(actor),
-		body: JSON.stringify({ label }),
+		body: JSON.stringify({
+			label,
+			group: "watchlist",
+			scopes: ["ingest:read", "ingest:push"],
+			resourceScope: { watchlists: "all", channels: [] },
+		}),
 	});
 	expect([200, 201]).toContain(status);
 	return dataOf<{ id: number; token: string }>(body);
@@ -189,7 +194,7 @@ describe("L2 tenant isolation (real HTTP, dual actor)", () => {
 		// B cannot revoke A's token
 		expect(
 			(
-				await jsonFetch(`/api/push-tokens/${tokA.id}`, {
+				await jsonFetch(`/api/tokens/${tokA.id}`, {
 					method: "DELETE",
 					headers: actorHeaders("b"),
 				})
@@ -218,7 +223,7 @@ describe("L2 tenant isolation (real HTTP, dual actor)", () => {
 		// A can still revoke own token; then 401
 		expect(
 			(
-				await jsonFetch(`/api/push-tokens/${tokA.id}`, {
+				await jsonFetch(`/api/tokens/${tokA.id}`, {
 					method: "DELETE",
 					headers: actorHeaders("a"),
 				})

@@ -1,4 +1,4 @@
-import { findUnknownKey, isRecord } from "@xray/shared";
+import { findUnknownKey, isRecord, tokenPermitsWatchlist } from "@xray/shared";
 import type { Context } from "hono";
 
 import { jsonErr, jsonOk, parseIdParam, readJson } from "../lib/http.js";
@@ -56,6 +56,9 @@ export async function ingestListItemsRoute(c: Context<AppEnv>) {
 	if (auth instanceof Response) return auth;
 	const id = parseIdParam(c.req.param("id"));
 	if (!id) return jsonErr(c, "invalid id", 400);
+	if (!tokenPermitsWatchlist(auth.resourceScope, id)) {
+		return jsonErr(c, "Watchlist is not permitted by this token", 403);
+	}
 	return handleListWatchlistItems(c, auth.user.id, id, () =>
 		touchPushToken(c.env.DB, auth.tokenId),
 	);
@@ -67,6 +70,9 @@ export async function ingestGetItemRoute(c: Context<AppEnv>) {
 	const wlId = parseIdParam(c.req.param("id"));
 	const itemId = parseIdParam(c.req.param("itemId"));
 	if (!wlId || !itemId) return jsonErr(c, "invalid id", 400);
+	if (!tokenPermitsWatchlist(auth.resourceScope, wlId)) {
+		return jsonErr(c, "Watchlist is not permitted by this token", 403);
+	}
 	const data = await getItem(c.env.DB, auth.user.id, itemId, { watchlistId: wlId });
 	if (!data) return jsonErr(c, "Not found", 404);
 	await touchPushToken(c.env.DB, auth.tokenId);
@@ -79,6 +85,9 @@ export async function ingestPatchItemRoute(c: Context<AppEnv>) {
 	const wlId = parseIdParam(c.req.param("id"));
 	const itemId = parseIdParam(c.req.param("itemId"));
 	if (!wlId || !itemId) return jsonErr(c, "invalid id", 400);
+	if (!tokenPermitsWatchlist(auth.resourceScope, wlId)) {
+		return jsonErr(c, "Watchlist is not permitted by this token", 403);
+	}
 	const parsed = parseItemPatchBody(await readJson(c));
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
 	const data = await updateItem(c.env.DB, auth.user.id, itemId, parsed.value, {
@@ -95,6 +104,9 @@ export async function ingestDeleteItemRoute(c: Context<AppEnv>) {
 	const wlId = parseIdParam(c.req.param("id"));
 	const itemId = parseIdParam(c.req.param("itemId"));
 	if (!wlId || !itemId) return jsonErr(c, "invalid id", 400);
+	if (!tokenPermitsWatchlist(auth.resourceScope, wlId)) {
+		return jsonErr(c, "Watchlist is not permitted by this token", 403);
+	}
 	const ok = await deleteItem(c.env.DB, auth.user.id, itemId, { watchlistId: wlId });
 	if (!ok) return jsonErr(c, "Not found", 404);
 	await touchPushToken(c.env.DB, auth.tokenId);
@@ -106,6 +118,9 @@ export async function ingestListMembersRoute(c: Context<AppEnv>) {
 	if (auth instanceof Response) return auth;
 	const id = parseIdParam(c.req.param("id"));
 	if (!id) return jsonErr(c, "invalid id", 400);
+	if (!tokenPermitsWatchlist(auth.resourceScope, id)) {
+		return jsonErr(c, "Watchlist is not permitted by this token", 403);
+	}
 	return handleListMembers(c, auth.user.id, id, () => touchPushToken(c.env.DB, auth.tokenId));
 }
 
@@ -114,6 +129,9 @@ export async function ingestAddMemberRoute(c: Context<AppEnv>) {
 	if (auth instanceof Response) return auth;
 	const id = parseIdParam(c.req.param("id"));
 	if (!id) return jsonErr(c, "invalid id", 400);
+	if (!tokenPermitsWatchlist(auth.resourceScope, id)) {
+		return jsonErr(c, "Watchlist is not permitted by this token", 403);
+	}
 	return handleAddMember(c, auth.user.id, id, () => touchPushToken(c.env.DB, auth.tokenId));
 }
 
@@ -123,6 +141,9 @@ export async function ingestPatchMemberRoute(c: Context<AppEnv>) {
 	const wlId = parseIdParam(c.req.param("id"));
 	const memberId = parseIdParam(c.req.param("memberId"));
 	if (!wlId || !memberId) return jsonErr(c, "invalid id", 400);
+	if (!tokenPermitsWatchlist(auth.resourceScope, wlId)) {
+		return jsonErr(c, "Watchlist is not permitted by this token", 403);
+	}
 	return handlePatchMember(c, auth.user.id, wlId, memberId, () =>
 		touchPushToken(c.env.DB, auth.tokenId),
 	);
@@ -134,6 +155,9 @@ export async function ingestDeleteMemberRoute(c: Context<AppEnv>) {
 	const wlId = parseIdParam(c.req.param("id"));
 	const memberId = parseIdParam(c.req.param("memberId"));
 	if (!wlId || !memberId) return jsonErr(c, "invalid id", 400);
+	if (!tokenPermitsWatchlist(auth.resourceScope, wlId)) {
+		return jsonErr(c, "Watchlist is not permitted by this token", 403);
+	}
 	return handleDeleteMember(c, auth.user.id, wlId, memberId, () =>
 		touchPushToken(c.env.DB, auth.tokenId),
 	);

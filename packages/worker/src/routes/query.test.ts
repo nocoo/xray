@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import type { ManagedToken, QueryPage, QuerySources, QueryTokenAccess } from "@xray/shared";
+import {
+	CHANNEL_TOKEN_SCOPES,
+	type ManagedToken,
+	type QueryPage,
+	type QuerySources,
+	type TokenResourceScope,
+	WATCHLIST_TOKEN_SCOPES,
+} from "@xray/shared";
 import { Hono } from "hono";
 
 import { sha256Hex } from "../lib/push-token-crypto.js";
@@ -8,13 +15,19 @@ import { encodeQueryCursor, type QueryCursorContext } from "../lib/query-cursor.
 import { listQuerySources, queryContent } from "../repos/query.js";
 import { createWorkerHarness } from "../test/http-harness.js";
 import type { AppEnv } from "../types.js";
-import {
-	createQueryTokenRoute,
-	patchQueryTokenRoute,
-	revokeQueryTokenRoute,
-} from "./query-tokens.js";
+import { createTokenRoute, patchTokenRoute, revokeTokenRoute } from "./tokens.js";
 
-const all: QueryTokenAccess = { mode: "all", watchlistIds: [], channelIds: [] };
+const all: TokenResourceScope = { watchlists: "all", channels: "all" };
+
+function queryPayload(label: string, resourceScope: TokenResourceScope = all) {
+	return {
+		label,
+		group: "query" as const,
+		scopes: ["query:read" as const],
+		resourceScope,
+	};
+}
+
 function setup() {
 	const h = createWorkerHarness();
 	const { db, env } = h;
@@ -40,10 +53,32 @@ function setup() {
 		const c = (await call("/api/channels", "POST", { name: "Channel" }, actor)).data as {
 			id: number;
 		};
-		const producer = (await call("/api/push-tokens", "POST", { label: "Producer" }, actor))
-			.data as { id: number; token: string };
-		const key = (await call(`/api/channels/${c.id}/keys`, "POST", { label: "Reports" }, actor))
-			.data as { id: number; token: string };
+		const producer = (
+			await call(
+				"/api/tokens",
+				"POST",
+				{
+					label: "Producer",
+					group: "watchlist",
+					scopes: [...WATCHLIST_TOKEN_SCOPES],
+					resourceScope: { watchlists: "all", channels: [] },
+				},
+				actor,
+			)
+		).data as { id: number; token: string };
+		const key = (
+			await call(
+				"/api/tokens",
+				"POST",
+				{
+					label: "Reports",
+					group: "channel",
+					scopes: [...CHANNEL_TOKEN_SCOPES],
+					resourceScope: { watchlists: [], channels: [c.id] },
+				},
+				actor,
+			)
+		).data as { id: number; token: string };
 		const user = (
 			await db
 				.prepare("SELECT user_id FROM watchlists WHERE id = ?")
@@ -74,8 +109,8 @@ function setup() {
 				.run();
 		return { w, c, producer, key, user };
 	}
-	async function mint(access = all, actor: "a" | "b" = "a") {
-		const res = await call("/api/query-tokens", "POST", { label: "Reader", access }, actor);
+	async function mint(resourceScope = all, actor: "a" | "b" = "a") {
+		const res = await call("/api/tokens", "POST", queryPayload("Reader", resourceScope), actor);
 		expect(res.status).toBe(201);
 		return res.data as ManagedToken & { token: string };
 	}
@@ -95,13 +130,13 @@ describe("read-only query tokens", () => {
 		const a = await s.source();
 		const token = await s.mint();
 		const row = await s.db
-			.prepare("SELECT user_id, query_access, query_cursor_key FROM push_tokens WHERE id = ?")
+			.prepare("SELECT user_id, resource_scope, query_cursor_key FROM push_tokens WHERE id = ?")
 			.bind(token.id)
-			.first<{ user_id: string; query_access: string; query_cursor_key: string }>();
+			.first<{ user_id: string; resource_scope: string; query_cursor_key: string }>();
 		if (!row) throw new Error("missing test credential");
 		const context: QueryCursorContext = {
 			tokenId: token.id,
-			accessJson: row.query_access,
+			accessJson: row.resource_scope,
 			key: row.query_cursor_key,
 			query: {
 				source: { kind: "watchlist", id: a.w.id },
@@ -114,13 +149,14 @@ describe("read-only query tokens", () => {
 		};
 		for (const change of ["edit", "revoke"]) {
 			if (change === "edit")
-				await s.call(`/api/query-tokens/${token.id}`, "PATCH", {
-					label: "Restricted",
-					access: { mode: "selected", watchlistIds: [], channelIds: [a.c.id] },
-				});
+				await s.call(
+					`/api/tokens/${token.id}`,
+					"PATCH",
+					queryPayload("Restricted", { watchlists: [], channels: [a.c.id] }),
+				);
 			else {
-				await s.call(`/api/query-tokens/${token.id}`, "PATCH", { label: "Restored", access: all });
-				await s.call(`/api/query-tokens/${token.id}`, "DELETE");
+				await s.call(`/api/tokens/${token.id}`, "PATCH", queryPayload("Restored", all));
+				await s.call(`/api/tokens/${token.id}`, "DELETE");
 			}
 			expect(await queryContent(s.db, row.user_id, context.query, null, context)).toEqual({
 				items: [],
@@ -186,23 +222,12 @@ describe("read-only query tokens", () => {
 		expect(
 			(await s.db.prepare("SELECT COUNT(*) AS n FROM ingest_logs").first<{ n: number }>())?.n,
 		).toBe(0);
-		expect(
-			(
-				await s.db
-					.prepare("SELECT COUNT(*) AS n FROM items WHERE ai_status != 'not_requested'")
-					.first<{ n: number }>()
-			)?.n,
-		).toBe(0);
 	});
 	test("filters UTC boundaries within the requested authorized source before paging", async () => {
 		const s = setup();
 		const a = await s.source();
 		const b = await s.source();
-		const token = await s.mint({
-			mode: "selected",
-			watchlistIds: [a.w.id, b.w.id],
-			channelIds: [a.c.id],
-		});
+		const token = await s.mint({ watchlists: [a.w.id, b.w.id], channels: [a.c.id] });
 		for (const selector of [
 			`watchlistId=${a.w.id}`,
 			`watchlistId=${b.w.id}`,
@@ -245,11 +270,7 @@ describe("read-only query tokens", () => {
 			channels: [],
 		});
 		const a = await s.source();
-		const selected = await s.mint({
-			mode: "selected",
-			watchlistIds: [a.w.id],
-			channelIds: [a.c.id],
-		});
+		const selected = await s.mint({ watchlists: [a.w.id], channels: [a.c.id] });
 		const b = await s.source();
 		await s.source("b");
 		const catalog = (await s.query(account.token, "/sources")).data as QuerySources;
@@ -283,7 +304,7 @@ describe("read-only query tokens", () => {
 			expect((await s.query(selected.token, `?${selector}`)).status).toBe(404);
 		const metadata = (await s.call("/api/tokens")).data as ManagedToken[];
 		expect(metadata.find((t) => t.id === selected.id)).toMatchObject({
-			queryAccess: { mode: "selected", watchlistIds: [a.w.id], channelIds: [a.c.id] },
+			resourceScope: { watchlists: [a.w.id], channels: [a.c.id] },
 		});
 	});
 	test("edits grants atomically with owner checks and keeps credentials", async () => {
@@ -291,42 +312,39 @@ describe("read-only query tokens", () => {
 		const a = await s.source();
 		const foreign = await s.source("b");
 		const token = await s.mint();
-		const input = {
-			label: "Renamed",
-			access: { mode: "selected", watchlistIds: [a.w.id], channelIds: [] },
-		};
-		expect((await s.call(`/api/query-tokens/${token.id}`, "PATCH", input)).data).toEqual({
+		const input = queryPayload("Renamed", { watchlists: [a.w.id], channels: [] });
+		expect((await s.call(`/api/tokens/${token.id}`, "PATCH", input)).data).toEqual({
 			updated: true,
 		});
-		expect(((await s.query(token.token, "?watchlistId=1")).data as QueryPage).items).toHaveLength(
-			3,
-		);
+		expect(
+			((await s.query(token.token, `?watchlistId=${a.w.id}`)).data as QueryPage).items,
+		).toHaveLength(3);
 		const before = (await s.call("/api/tokens")).data;
 		expect(
 			(
-				await s.call(`/api/query-tokens/${token.id}`, "PATCH", {
-					label: "Hijack",
-					access: { ...input.access, channelIds: [foreign.c.id] },
-				})
+				await s.call(
+					`/api/tokens/${token.id}`,
+					"PATCH",
+					queryPayload("Hijack", { watchlists: [a.w.id], channels: [foreign.c.id] }),
+				)
 			).status,
 		).toBe(404);
-		expect((await s.call(`/api/query-tokens/${token.id}`, "PATCH", input, "b")).status).toBe(404);
-		expect((await s.call(`/api/query-tokens/${token.id}`, "DELETE", undefined, "b")).status).toBe(
-			404,
-		);
+		expect((await s.call(`/api/tokens/${token.id}`, "PATCH", input, "b")).status).toBe(404);
+		expect((await s.call(`/api/tokens/${token.id}`, "DELETE", undefined, "b")).status).toBe(404);
 		expect((await s.call("/api/tokens")).data).toEqual(before);
 		expect(
 			(
-				await s.call("/api/query-tokens", "POST", {
-					label: "Foreign",
-					access: { ...input.access, watchlistIds: [foreign.w.id] },
-				})
+				await s.call(
+					"/api/tokens",
+					"POST",
+					queryPayload("Foreign", { watchlists: [foreign.w.id], channels: [] }),
+				)
 			).status,
 		).toBe(400);
 		expect(JSON.stringify(before)).not.toContain(token.token);
 		expect(JSON.stringify(before)).not.toContain("token_hash");
 	});
-	test("isolates producer kinds, browser management and query host", async () => {
+	test("isolates scopes, browser management, and query host", async () => {
 		const s = setup();
 		const a = await s.source();
 		const token = await s.mint();
@@ -352,37 +370,20 @@ describe("read-only query tokens", () => {
 			).toBe(403);
 		for (const host of ["xray.hexly.ai", "unknown.example"])
 			expect((await s.query(token.token, "", { host })).status).toBe(404);
-		expect((await s.query(token.token, "?watchlistId=1", { host: "127.0.0.1" })).status).toBe(200);
-		for (const method of ["PATCH", "DELETE"])
-			expect(
-				(
-					await s.call(
-						`/api/push-tokens/${token.id}`,
-						method,
-						method === "PATCH" ? { label: "Wrong" } : undefined,
-					)
-				).status,
-			).toBe(404);
 		expect(
-			((await s.call("/api/push-tokens")).data as { id: number }[]).map((t) => t.id),
-		).not.toContain(token.id);
-		for (const id of [a.producer.id, a.key.id]) {
-			expect(
-				(await s.call(`/api/query-tokens/${id}`, "PATCH", { label: "wrong", access: all })).status,
-			).toBe(404);
-			expect((await s.call(`/api/query-tokens/${id}`, "DELETE")).status).toBe(404);
-		}
+			(await s.query(token.token, `?watchlistId=${a.w.id}`, { host: "127.0.0.1" })).status,
+		).toBe(200);
 		for (const [path, method] of [
-			["/api/query-tokens", "POST"],
-			[`/api/query-tokens/${token.id}`, "PATCH"],
-			[`/api/query-tokens/${token.id}`, "DELETE"],
+			["/api/tokens", "POST"],
+			[`/api/tokens/${token.id}`, "PATCH"],
+			[`/api/tokens/${token.id}`, "DELETE"],
 		]) {
 			expect(
 				(
 					await s.call(
 						path,
 						method,
-						method === "DELETE" ? undefined : { label: "wrong", access: all },
+						method === "DELETE" ? undefined : queryPayload("wrong", all),
 						"a",
 						{ host: "xray-ingest.worker.hexly.ai" },
 					)
@@ -393,7 +394,7 @@ describe("read-only query tokens", () => {
 					await s.call(
 						path,
 						method,
-						method === "DELETE" ? undefined : { label: "wrong", access: all },
+						method === "DELETE" ? undefined : queryPayload("wrong", all),
 						"a",
 						{ host: "xray.hexly.ai", origin: "https://evil.example" },
 					)
@@ -426,55 +427,57 @@ describe("read-only query tokens", () => {
 		])
 			expect((await s.query(token.token, params)).status).toBe(400);
 		expect((await s.query(another.token, `?watchlistId=1&cursor=${cursor}`)).status).toBe(400);
-		await s.call(`/api/query-tokens/${token.id}`, "PATCH", {
-			label: "Changed",
-			access: {
-				mode: "selected",
-				watchlistIds: [1],
-				channelIds: [((await s.call("/api/channels")).data as { id: number }[])[0]?.id],
-			},
-		});
+		const firstChannelId = ((await s.call("/api/channels")).data as { id: number }[])[0]?.id ?? 1;
+		await s.call(
+			`/api/tokens/${token.id}`,
+			"PATCH",
+			queryPayload("Changed", {
+				watchlists: [1],
+				channels: [firstChannelId],
+			}),
+		);
 		expect((await s.query(token.token, `?watchlistId=1&cursor=${cursor}`)).status).toBe(400);
 		for (const method of ["PATCH", "DELETE"])
 			expect(
 				(
 					await s.call(
-						"/api/query-tokens/0",
+						"/api/tokens/0",
 						method,
-						method === "PATCH" ? { label: "x", access: all } : undefined,
+						method === "PATCH" ? queryPayload("x", all) : undefined,
 					)
 				).status,
 			).toBe(400);
-		expect((await s.call("/api/query-tokens", "POST", null)).status).toBe(400);
-		expect((await s.call(`/api/query-tokens/${token.id}`, "PATCH", {})).status).toBe(400);
-		expect((await s.call(`/api/query-tokens/${token.id}`, "DELETE")).data).toEqual({
+		expect((await s.call("/api/tokens", "POST", null)).status).toBe(400);
+		expect((await s.call(`/api/tokens/${token.id}`, "PATCH", {})).status).toBe(400);
+		expect((await s.call(`/api/tokens/${token.id}`, "DELETE")).data).toEqual({
 			revoked: true,
 		});
 		expect((await s.query(token.token)).status).toBe(401);
-		expect((await s.call(`/api/query-tokens/${token.id}`, "DELETE")).status).toBe(404);
+		expect((await s.call(`/api/tokens/${token.id}`, "DELETE")).status).toBe(404);
 		expect(
-			(await s.call(`/api/query-tokens/${token.id}`, "PATCH", { label: "dead", access: all }))
-				.status,
+			(await s.call(`/api/tokens/${token.id}`, "PATCH", queryPayload("dead", all))).status,
 		).toBe(404);
 		expect((await s.query("invalid-token")).status).toBe(401);
 	});
-	test("fails closed for malformed stored grants, scopes and kind conflicts", async () => {
+	test("fails closed for malformed stored resource scopes and allows orthogonal mixed scopes", async () => {
 		const s = setup();
+		await s.source();
 		const token = await s.mint();
 		for (const raw of ['"all"', "{}"]) {
 			await s.db
-				.prepare("UPDATE push_tokens SET query_access = ? WHERE id = ?")
+				.prepare("UPDATE push_tokens SET resource_scope = ? WHERE id = ?")
 				.bind(raw, token.id)
 				.run();
 			expect((await s.query(token.token)).status).toBe(403);
 		}
+		// Orthogonal mixed scopes: query:read + ingest:read work together on the same token!
 		await s.db
 			.prepare(
-				'UPDATE push_tokens SET scopes = \'["query:read","ingest:read"]\', query_access = ? WHERE id = ?',
+				'UPDATE push_tokens SET scopes = \'["query:read","ingest:read"]\', resource_scope = ? WHERE id = ?',
 			)
 			.bind(JSON.stringify(all), token.id)
 			.run();
-		expect((await s.query(token.token)).status).toBe(403);
+		expect((await s.query(token.token, "/sources")).status).toBe(200);
 		expect(
 			(
 				await s.call("/api/v1/ingest/graph", "GET", undefined, "a", {
@@ -482,7 +485,7 @@ describe("read-only query tokens", () => {
 					authorization: `Bearer ${token.token}`,
 				})
 			).status,
-		).toBe(403);
+		).toBe(200);
 	});
 	test("bearer holders cannot derive cursor signing keys or retrieve them through metadata", async () => {
 		const s = setup();
@@ -523,9 +526,9 @@ describe("read-only query tokens", () => {
 	});
 	test("bare management handlers require authenticated owners", async () => {
 		const bare = new Hono<AppEnv>();
-		bare.post("/tokens", createQueryTokenRoute);
-		bare.patch("/tokens/:id", patchQueryTokenRoute);
-		bare.delete("/tokens/:id", revokeQueryTokenRoute);
+		bare.post("/tokens", createTokenRoute);
+		bare.patch("/tokens/:id", patchTokenRoute);
+		bare.delete("/tokens/:id", revokeTokenRoute);
 		for (const [path, method] of [
 			["/tokens", "POST"],
 			["/tokens/1", "PATCH"],

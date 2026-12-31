@@ -10,7 +10,7 @@ function setup() {
 		renameTag: vi.fn().mockResolvedValue({ ...tag, name: "Renamed" }),
 		deleteTag: vi.fn().mockResolvedValue({ deleted: true as const }),
 		assignChannelTags: vi.fn().mockResolvedValue([tag]),
-		assignKeyTags: vi.fn().mockResolvedValue([tag]),
+		assignTokenTags: vi.fn().mockResolvedValue([tag]),
 	};
 	return { api, vm: createTagsVm(api) };
 }
@@ -58,8 +58,9 @@ test("channel and token assignment deduplicate, allow clearing, and enforce the 
 	const { api, vm } = setup();
 	expect(await vm.assign(3, undefined, [1, 1])).toEqual([tag]);
 	expect(api.assignChannelTags).toHaveBeenCalledWith(3, [1]);
-	await vm.assign(3, 4, []);
-	expect(api.assignKeyTags).toHaveBeenCalledWith(3, 4, []);
+	await vm.assign(undefined, 4, []);
+	expect(api.assignTokenTags).toHaveBeenCalledWith(4, []);
+	expect(await vm.assign(undefined, undefined, [1])).toBeUndefined();
 	const ids = Array.from({ length: 20 }, (_, i) => i + 1);
 	await vm.assign(3, undefined, ids);
 	expect(api.assignChannelTags).toHaveBeenLastCalledWith(3, ids);
@@ -70,8 +71,8 @@ test("channel and token assignment deduplicate, allow clearing, and enforce the 
 });
 test("inline creation assigns the new tag and preserves catalog when assignment fails", async () => {
 	const { api, vm } = setup();
-	expect(await vm.createAndAssign(3, 4, [1], " Daily ")).toEqual([tag]);
-	expect(api.assignKeyTags).toHaveBeenCalledWith(3, 4, [1, 2]);
+	expect(await vm.createAndAssign(undefined, 4, [1], " Daily ")).toEqual([tag]);
+	expect(api.assignTokenTags).toHaveBeenCalledWith(4, [1, 2]);
 	api.assignChannelTags.mockRejectedValueOnce("Assignment failed");
 	expect(await vm.createAndAssign(3, undefined, [], "Other")).toBeUndefined();
 	expect(vm.getState().tags).toContainEqual({ id: 2, name: "Daily" });

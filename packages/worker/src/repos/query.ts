@@ -5,7 +5,7 @@ import type {
 	QueryPage,
 	QueryPost,
 	QuerySources,
-	QueryTokenAccess,
+	TokenResourceScope,
 } from "@xray/shared";
 
 import {
@@ -57,7 +57,7 @@ export async function queryContent(
  WHERE user_id = ? AND ${foreignKey} = ?
  ), page AS MATERIALIZED (
  SELECT * FROM content
- WHERE EXISTS (SELECT 1 FROM push_tokens WHERE id = ? AND user_id = ? AND revoked_at_ms IS NULL AND query_access = ?)
+ WHERE EXISTS (SELECT 1 FROM push_tokens WHERE id = ? AND user_id = ? AND revoked_at_ms IS NULL AND resource_scope = ?)
  ${conds.map((cond) => `AND ${cond}`).join(" ")}
  ORDER BY time_ms ${query.order}, id ${query.order} LIMIT ?
  ) SELECT q.id AS id, q.time_ms AS time_ms, '${kind}' AS kind,
@@ -104,28 +104,29 @@ export async function queryContent(
 export async function listQuerySources(
 	db: D1Database,
 	userId: string,
-	access: QueryTokenAccess,
+	resourceScope: TokenResourceScope,
 	tokenId: number,
-	accessJson: string,
+	resourceScopeJson: string,
 ): Promise<QuerySources> {
-	const statements = (["watchlists", "channels"] as const).map((table) =>
-		db
+	const statements = (["watchlists", "channels"] as const).map((table) => {
+		const target = table === "watchlists" ? resourceScope.watchlists : resourceScope.channels;
+		return db
 			.prepare(
 				`
  SELECT id, name FROM ${table} WHERE user_id = ?
  AND (? = 1 OR id IN (SELECT value FROM json_each(?)))
- AND EXISTS (SELECT 1 FROM push_tokens WHERE id = ? AND user_id = ? AND revoked_at_ms IS NULL AND query_access = ?)
+ AND EXISTS (SELECT 1 FROM push_tokens WHERE id = ? AND user_id = ? AND revoked_at_ms IS NULL AND resource_scope = ?)
  ORDER BY id`,
 			)
 			.bind(
 				userId,
-				access.mode === "all" ? 1 : 0,
-				JSON.stringify(table === "watchlists" ? access.watchlistIds : access.channelIds),
+				target === "all" ? 1 : 0,
+				JSON.stringify(target === "all" ? [] : target),
 				tokenId,
 				userId,
-				accessJson,
-			),
-	);
+				resourceScopeJson,
+			);
+	});
 	const [watchlists, channels] = await db.batch<{ id: number; name: string }>(statements);
 	return { watchlists: watchlists?.results ?? [], channels: channels?.results ?? [] };
 }

@@ -17,9 +17,12 @@ import {
 	RefreshCw,
 	ScanSearch,
 	Search,
+	ShieldCheck,
+	X,
 } from "@nocoo/basalt/icons";
-import type { TokenKind } from "@xray/shared";
+import type { TokenGroup } from "@xray/shared";
 import { useCallback, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 
 import * as tokensApi from "@/api/tokens";
 import { ActionTooltip } from "@/components/action-tooltip";
@@ -39,16 +42,16 @@ import { useVm } from "@/viewmodels/use-vm";
 
 const sections = [
 	{
-		kind: "query",
-		label: "Query",
+		group: "query",
+		label: "Read-only",
 		title: "Read-only query",
-		emptyDescription: "Create a query token to read authorized watchlists and channels.",
+		emptyDescription: "Create a read-only token to query authorized watchlists and channels.",
 		icon: ScanSearch,
 		tone: "text-basalt-tag-teal-foreground",
 		labelTone: "green" as const,
 	},
 	{
-		kind: "watchlist",
+		group: "watchlist",
 		label: "Watchlist",
 		title: "Watchlist ingestion",
 		emptyDescription: "Create a watchlist token to ingest posts and manage members.",
@@ -57,7 +60,7 @@ const sections = [
 		labelTone: "blue" as const,
 	},
 	{
-		kind: "channel",
+		group: "channel",
 		label: "Channel",
 		title: "Channel publishing",
 		emptyDescription: "Create a channel token to publish and manage reports.",
@@ -65,14 +68,24 @@ const sections = [
 		tone: "text-basalt-tag-rose-foreground",
 		labelTone: "rose" as const,
 	},
+	{
+		group: "admin",
+		label: "Site Admin",
+		title: "Site Admin",
+		emptyDescription:
+			"Create a site admin token to manage watchlists, channels, groups, tags, and settings.",
+		icon: ShieldCheck,
+		tone: "text-basalt-tag-amber-foreground",
+		labelTone: "amber" as const,
+	},
 ] satisfies {
-	kind: TokenKind;
+	group: TokenGroup;
 	label: string;
 	title: string;
 	emptyDescription: string;
 	icon: typeof Eye;
 	tone: string;
-	labelTone: "blue" | "green" | "rose";
+	labelTone: "blue" | "green" | "rose" | "amber";
 }[];
 
 export function TokensPage() {
@@ -82,14 +95,40 @@ export function TokensPage() {
 	const channelsVm = useChannels();
 	const state = useVm(vm);
 	const [query, setQuery] = useState("");
+	const [searchParams, setSearchParams] = useSearchParams();
+	const rawChannelId = searchParams.get("channelId");
+	const channelIdFilter =
+		rawChannelId && /^[1-9]\d*$/.test(rawChannelId) ? Number(rawChannelId) : null;
+
 	const refreshChannels = useCallback(() => {
 		void channelsVm.loadChannels();
 	}, [channelsVm]);
 	const mgmt = useTokenManagement(vm, refreshChannels);
-	const sources = new Map([
-		...state.watchlists.map((source) => [`watchlist:${source.id}`, source.name] as const),
-		...state.channels.map((source) => [`channel:${source.id}`, source.name] as const),
-	]);
+
+	const channelNames = useMemo(
+		() => new Map(state.channels.map((source) => [source.id, source.name] as const)),
+		[state.channels],
+	);
+	const sources = useMemo(
+		() =>
+			new Map([
+				...state.watchlists.map((source) => [`watchlist:${source.id}`, source.name] as const),
+				...state.channels.map((source) => [`channel:${source.id}`, source.name] as const),
+			]),
+		[state.watchlists, state.channels],
+	);
+	const filteredChannelName =
+		channelIdFilter !== null
+			? (channelNames.get(channelIdFilter) ?? `Channel #${channelIdFilter}`)
+			: null;
+	const clearChannelFilter = () => {
+		const next = new URLSearchParams(searchParams);
+		next.delete("channelId");
+		setSearchParams(next, { replace: true });
+	};
+
+	const visibleTokens = filterTokens(state.tokens, query, "all", channelIdFilter, channelNames);
+
 	return (
 		<div className="min-w-0 space-y-basalt-layout-lg">
 			<PageHeader
@@ -98,7 +137,7 @@ export function TokensPage() {
 						Tokens
 					</SectionLabel>
 				}
-				description="Credentials for queries, ingestion, and publishing."
+				description="Unified API tokens for queries, ingestion, publishing, and site administration."
 				actions={
 					<>
 						<ActionTooltip label="Refresh">
@@ -128,7 +167,7 @@ export function TokensPage() {
 							onClick={mgmt.openCreate}
 						>
 							<Plus className="size-basalt-icon" aria-hidden="true" strokeWidth={1.5} />
-							Create token
+							{filteredChannelName ? `Create token for ${filteredChannelName}` : "Create token"}
 						</Button>
 					</>
 				}
@@ -140,22 +179,40 @@ export function TokensPage() {
 							</InputGroup.Addon>
 							<InputGroup.Input
 								aria-label="Search tokens"
-								placeholder="Search name, prefix, channel, or tag"
+								placeholder="Search name, prefix, scope, channel, or tag"
 								value={query}
 								onChange={(event) => setQuery(event.target.value)}
 							/>
 						</InputGroup>
-						<Badge className="tabular-nums">{state.tokens.length} active tokens</Badge>
+						<Badge className="tabular-nums">{visibleTokens.length} active tokens</Badge>
+						{filteredChannelName && (
+							<div
+								data-testid="channel-token-filter"
+								className="inline-flex items-center gap-1.5 rounded-basalt-md border border-basalt-border bg-basalt-muted/60 px-2.5 py-1 text-xs font-medium text-basalt-foreground"
+							>
+								<Radio className="size-3.5 text-basalt-tag-rose-foreground" aria-hidden="true" />
+								<span>Channel: {filteredChannelName}</span>
+								<button
+									type="button"
+									onClick={clearChannelFilter}
+									aria-label="Clear channel filter"
+									className="rounded-basalt-xs p-0.5 text-basalt-muted-foreground hover:bg-basalt-hover hover:text-basalt-foreground"
+								>
+									<X className="size-3.5" aria-hidden="true" />
+								</button>
+							</div>
+						)}
 					</div>
 				}
 			/>
 			<StatsRow
-				columns={3}
-				gridClassName="grid-cols-3"
+				columns={4}
+				gridClassName="grid-cols-2 sm:grid-cols-4"
 				loading={state.loading && !state.tokens.length}
 				items={sections.map((section) => ({
 					label: section.label,
-					value: state.tokens.filter((token) => token.kind === section.kind).length,
+					value: filterTokens(state.tokens, "", section.group, channelIdFilter, channelNames)
+						.length,
 					icon: section.icon,
 					iconColor: `hidden xl:block ${section.tone}`,
 				}))}
@@ -164,10 +221,16 @@ export function TokensPage() {
 				<Banner role="alert" tone="danger" size="sm" description={state.error} />
 			)}
 			{sections.map((section) => {
-				const filtered = filterTokens(state.tokens, query, section.kind);
-				const guide = tokenAgentGuide(section.kind, ingestBase());
+				const filtered = filterTokens(
+					state.tokens,
+					query,
+					section.group,
+					channelIdFilter,
+					channelNames,
+				);
+				const guide = tokenAgentGuide(section.group, ingestBase());
 				return (
-					<section key={section.kind} aria-label={`${section.label} token management`}>
+					<section key={section.group} aria-label={`${section.label} token management`}>
 						<Collapsible>
 							<LayerCard padding="none">
 								<LayerCard.Header divided className="flex-wrap">
@@ -186,7 +249,7 @@ export function TokensPage() {
 											<Button
 												variant="ghost"
 												size="sm"
-												aria-label={`View ${section.kind} agent guide`}
+												aria-label={`View ${section.group} agent guide`}
 												className="max-sm:min-h-basalt-touch"
 											>
 												<BookOpen strokeWidth={1.5} aria-hidden="true" />
@@ -196,50 +259,42 @@ export function TokensPage() {
 										<CopyTextButton
 											text={guide}
 											label="Copy"
-											ariaLabel={`Copy ${section.kind} agent guide`}
+											ariaLabel={`Copy ${section.group} agent guide`}
 											className="max-sm:min-h-basalt-touch"
 										/>
 									</div>
 								</LayerCard.Header>
 								<CollapsibleContent unstyled>
-									<LayerCard.Well className="border-b border-basalt-border">
-										<pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono text-basalt-sm text-basalt-muted-foreground">
+									<div className="border-b border-basalt-border bg-basalt-muted/40 px-basalt-panel-x py-basalt-panel-y">
+										<pre className="overflow-x-auto whitespace-pre-wrap font-mono text-xs leading-relaxed text-basalt-muted-foreground">
 											{guide}
 										</pre>
-									</LayerCard.Well>
+									</div>
 								</CollapsibleContent>
-								{filtered.length || (state.loading && !state.tokens.length) ? (
-									<TokensTable
-										kind={section.kind}
-										sources={sources}
-										tokens={filtered}
-										loading={state.loading && !state.tokens.length}
-										busy={state.busy}
-										tagsVm={tagsVm}
-										onTags={(id, tags) => vm.setTags(id, tags)}
-										onRename={mgmt.openEdit}
-										onRevoke={mgmt.openRevoke}
-									/>
-								) : (
-									<Empty
-										size="sm"
-										icon={<section.icon aria-hidden="true" strokeWidth={1.5} />}
-										title={
-											state.error
-												? "Tokens unavailable"
-												: query.trim()
-													? "No matching tokens"
-													: `No ${section.kind} tokens`
-										}
-										description={
-											state.error
-												? "Refresh to try again."
-												: query.trim()
-													? "Try a different search query."
-													: section.emptyDescription
-										}
-									/>
-								)}
+								<TokensTable
+									group={section.group}
+									sources={sources}
+									tokens={filtered}
+									loading={state.loading && !state.tokens.length}
+									busy={state.busy}
+									tagsVm={tagsVm}
+									empty={
+										<Empty
+											size="sm"
+											icon={<section.icon aria-hidden="true" strokeWidth={1.5} />}
+											title={`No ${section.label.toLowerCase()} tokens`}
+											description={
+												query || filteredChannelName ? undefined : section.emptyDescription
+											}
+										/>
+									}
+									onTags={(id, tags) => {
+										vm.setTags(id, tags);
+										refreshChannels();
+									}}
+									onRename={mgmt.openEdit}
+									onRevoke={mgmt.openRevoke}
+								/>
 							</LayerCard>
 						</Collapsible>
 					</section>
@@ -250,9 +305,10 @@ export function TokensPage() {
 				mgmt={mgmt}
 				error={state.error}
 				busy={state.busy}
+				initialChannelId={channelIdFilter}
 				revokeTitle="Revoke token?"
 				revokeDescription={(label) =>
-					`Revoke "${label}"? Its agent will lose access immediately. Existing content will remain.`
+					`Revoke “${label}”? Any client or agent using this token will immediately lose access.`
 				}
 				onRevoked={refreshChannels}
 			/>

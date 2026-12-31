@@ -281,7 +281,7 @@ describe("L2 real HTTP — all API routes", () => {
 
 		// token revoke
 		{
-			const { status } = await jsonFetch(`/api/push-tokens/${tok.id}`, { method: "DELETE" });
+			const { status } = await jsonFetch(`/api/tokens/${tok.id}`, { method: "DELETE" });
 			expect(status).toBe(200);
 		}
 	});
@@ -479,7 +479,7 @@ describe("L2 real HTTP — all API routes", () => {
 				rejectedIds: [],
 			});
 
-			await jsonFetch(`/api/push-tokens/${tok.id}`, { method: "DELETE" });
+			await jsonFetch(`/api/tokens/${tok.id}`, { method: "DELETE" });
 			await jsonFetch(`/api/watchlists/${wl.id}`, { method: "DELETE" });
 		}
 		{
@@ -489,9 +489,169 @@ describe("L2 real HTTP — all API routes", () => {
 			expect(typeof d.watchlistCount).toBe("number");
 		}
 		{
-			const { status, body } = await jsonFetch("/api/push-tokens");
+			const { status, body } = await jsonFetch("/api/tokens");
 			expect(status).toBe(200);
 			expect(Array.isArray(dataOf(body))).toBe(true);
+		}
+		// Site Admin API full route coverage over real HTTP
+		{
+			const adminTok = await mintToken("e2e-admin", undefined, { group: "admin" });
+			const ah = ingestHeaders(adminTok.token);
+			const wlCreate = await rawHttp("/api/v1/admin/watchlists", {
+				method: "POST",
+				headers: ah,
+				body: JSON.stringify({ name: `admin-wl-${crypto.randomUUID()}` }),
+			});
+			expect(wlCreate.status).toBe(201);
+			const wlId = dataOf<{ id: number }>(JSON.parse(wlCreate.text)).id;
+			expect((await rawHttp("/api/v1/admin/watchlists", { headers: ah })).status).toBe(200);
+			expect((await rawHttp(`/api/v1/admin/watchlists/${wlId}`, { headers: ah })).status).toBe(200);
+			expect(
+				(
+					await rawHttp(`/api/v1/admin/watchlists/${wlId}`, {
+						method: "PATCH",
+						headers: ah,
+						body: JSON.stringify({ name: `admin-wl-2-${crypto.randomUUID()}` }),
+					})
+				).status,
+			).toBe(200);
+
+			const tagCreate = await rawHttp("/api/v1/admin/tags", {
+				method: "POST",
+				headers: ah,
+				body: JSON.stringify({ name: `atag-${crypto.randomUUID().slice(0, 8)}` }),
+			});
+			expect(tagCreate.status).toBe(201);
+			const tagId = dataOf<{ id: number }>(JSON.parse(tagCreate.text)).id;
+			expect((await rawHttp("/api/v1/admin/tags", { headers: ah })).status).toBe(200);
+			expect(
+				(
+					await rawHttp(`/api/v1/admin/tags/${tagId}`, {
+						method: "PATCH",
+						headers: ah,
+						body: JSON.stringify({ name: `atag2-${crypto.randomUUID().slice(0, 8)}` }),
+					})
+				).status,
+			).toBe(200);
+
+			const chCreate = await rawHttp("/api/v1/admin/channels", {
+				method: "POST",
+				headers: ah,
+				body: JSON.stringify({ name: `admin-ch-${crypto.randomUUID()}` }),
+			});
+			expect(chCreate.status).toBe(201);
+			const chId = dataOf<{ id: number }>(JSON.parse(chCreate.text)).id;
+			const chList = await rawHttp("/api/v1/admin/channels", { headers: ah });
+			expect(chList.status).toBe(200);
+			const allChannelIds = dataOf<Array<{ id: number }>>(JSON.parse(chList.text)).map((c) => c.id);
+			expect(
+				(
+					await rawHttp("/api/v1/admin/channels/order", {
+						method: "PUT",
+						headers: ah,
+						body: JSON.stringify({ ids: allChannelIds }),
+					})
+				).status,
+			).toBe(200);
+			expect(
+				(
+					await rawHttp(`/api/v1/admin/channels/${chId}/tags`, {
+						method: "PUT",
+						headers: ah,
+						body: JSON.stringify({ tagIds: [tagId] }),
+					})
+				).status,
+			).toBe(200);
+			expect(
+				(
+					await rawHttp(`/api/v1/admin/channels/${chId}`, {
+						method: "PATCH",
+						headers: ah,
+						body: JSON.stringify({ name: `admin-ch-2-${crypto.randomUUID()}` }),
+					})
+				).status,
+			).toBe(200);
+
+			const grpCreate = await rawHttp("/api/v1/admin/groups", {
+				method: "POST",
+				headers: ah,
+				body: JSON.stringify({ name: `admin-grp-${crypto.randomUUID()}` }),
+			});
+			expect(grpCreate.status).toBe(201);
+			const grpId = dataOf<{ id: number }>(JSON.parse(grpCreate.text)).id;
+			expect((await rawHttp("/api/v1/admin/groups", { headers: ah })).status).toBe(200);
+			expect((await rawHttp(`/api/v1/admin/groups/${grpId}`, { headers: ah })).status).toBe(200);
+			expect(
+				(
+					await rawHttp(`/api/v1/admin/groups/${grpId}`, {
+						method: "PATCH",
+						headers: ah,
+						body: JSON.stringify({ name: `admin-grp-2-${crypto.randomUUID()}` }),
+					})
+				).status,
+			).toBe(200);
+			const memCreate = await rawHttp(`/api/v1/admin/groups/${grpId}/members`, {
+				method: "POST",
+				headers: ah,
+				body: JSON.stringify({ sourceType: "x.com", handle: "admin_e2e_a" }),
+			});
+			expect(memCreate.status).toBe(201);
+			const memId = dataOf<{ id: number }>(JSON.parse(memCreate.text)).id;
+			expect((await rawHttp(`/api/v1/admin/groups/${grpId}/members`, { headers: ah })).status).toBe(
+				200,
+			);
+			expect(
+				(
+					await rawHttp(`/api/v1/admin/groups/${grpId}/members/import`, {
+						method: "POST",
+						headers: ah,
+						body: JSON.stringify({ text: "admin_e2e_b" }),
+					})
+				).status,
+			).toBe(200);
+			expect(
+				(
+					await rawHttp(`/api/v1/admin/groups/${grpId}/copy-to-watchlist`, {
+						method: "POST",
+						headers: ah,
+						body: JSON.stringify({ watchlistId: wlId }),
+					})
+				).status,
+			).toBe(200);
+			expect(
+				(
+					await rawHttp(`/api/v1/admin/groups/${grpId}/members/${memId}`, {
+						method: "DELETE",
+						headers: ah,
+					})
+				).status,
+			).toBe(200);
+
+			expect((await rawHttp("/api/v1/admin/settings", { headers: ah })).status).toBe(200);
+			expect(
+				(
+					await rawHttp("/api/v1/admin/settings", {
+						method: "PATCH",
+						headers: ah,
+						body: JSON.stringify({ ingest: { windowHours: 24 } }),
+					})
+				).status,
+			).toBe(200);
+
+			expect(
+				(await rawHttp(`/api/v1/admin/groups/${grpId}`, { method: "DELETE", headers: ah })).status,
+			).toBe(200);
+			expect(
+				(await rawHttp(`/api/v1/admin/channels/${chId}`, { method: "DELETE", headers: ah })).status,
+			).toBe(200);
+			expect(
+				(await rawHttp(`/api/v1/admin/tags/${tagId}`, { method: "DELETE", headers: ah })).status,
+			).toBe(200);
+			expect(
+				(await rawHttp(`/api/v1/admin/watchlists/${wlId}`, { method: "DELETE", headers: ah }))
+					.status,
+			).toBe(200);
+			await jsonFetch(`/api/tokens/${adminTok.id}`, { method: "DELETE" });
 		}
 	});
 

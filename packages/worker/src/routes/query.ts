@@ -1,4 +1,4 @@
-import { parseContentQuery, parseQueryTokenAccess } from "@xray/shared";
+import { parseContentQuery, tokenPermitsChannel, tokenPermitsWatchlist } from "@xray/shared";
 import type { Context } from "hono";
 
 import { jsonErr, jsonOk } from "../lib/http.js";
@@ -11,21 +11,13 @@ export async function queryRoute(c: Context<AppEnv>) {
 	c.header("Cache-Control", "no-store");
 	const auth = await requirePushToken(c, "query:read");
 	if (auth instanceof Response) return auth;
-	let raw: unknown;
-	try {
-		raw = JSON.parse(auth.queryAccessJson ?? "null");
-	} catch {
-		return jsonErr(c, "Invalid query access", 403);
-	}
-	const access = parseQueryTokenAccess(raw, true);
-	if (!access.ok) return jsonErr(c, "Invalid query access", 403);
 	if (c.req.path === "/api/v1/query/sources") {
 		const sources = await listQuerySources(
 			c.env.DB,
 			auth.user.id,
-			access.value,
+			auth.resourceScope,
 			auth.tokenId,
-			auth.queryAccessJson ?? "",
+			auth.resourceScopeJson,
 		);
 		await touchPushToken(c.env.DB, auth.tokenId);
 		return jsonOk(c, sources);
@@ -35,16 +27,14 @@ export async function queryRoute(c: Context<AppEnv>) {
 	const parsed = parseContentQuery(c.req.query());
 	if (!parsed.ok) return jsonErr(c, parsed.error, 400);
 	const { source } = parsed.value;
-	if (
-		access.value.mode === "selected" &&
-		!(source.kind === "watchlist" ? access.value.watchlistIds : access.value.channelIds).includes(
-			source.id,
-		)
-	)
-		return jsonErr(c, "Source is not permitted by this token", 403);
+	const permitted =
+		source.kind === "watchlist"
+			? tokenPermitsWatchlist(auth.resourceScope, source.id)
+			: tokenPermitsChannel(auth.resourceScope, source.id);
+	if (!permitted) return jsonErr(c, "Source is not permitted by this token", 403);
 	const context = {
 		tokenId: auth.tokenId,
-		accessJson: auth.queryAccessJson ?? "",
+		accessJson: auth.resourceScopeJson,
 		query: parsed.value,
 		key: auth.cursorKey,
 	};

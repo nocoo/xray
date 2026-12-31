@@ -9,6 +9,7 @@ import {
 	resolveAuthorId,
 	resolveAuthorUsername,
 	type SourceType,
+	tokenPermitsWatchlist,
 } from "@xray/shared";
 import type { Context } from "hono";
 
@@ -105,6 +106,9 @@ export async function ingestPushRoute(c: Context<AppEnv>) {
 		return c.json({ ok: false, error: "watchlist_id required" }, 400);
 	}
 	const watchlistId = body.watchlist_id;
+	if (!tokenPermitsWatchlist(auth.resourceScope, watchlistId)) {
+		return c.json({ ok: false, error: "Watchlist is not permitted by this token" }, 403);
+	}
 	if (!Array.isArray(body.items)) {
 		return c.json({ ok: false, error: "items required" }, 400);
 	}

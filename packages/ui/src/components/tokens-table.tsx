@@ -20,7 +20,15 @@ import {
 	Tags,
 	Trash2,
 } from "@nocoo/basalt/icons";
-import type { ManagedToken, Tag, TokenKind } from "@xray/shared";
+import {
+	hasAdminScope,
+	hasChannelScope,
+	hasWatchlistScope,
+	type ManagedToken,
+	resolveSingleChannelId,
+	type Tag,
+	type TokenGroup,
+} from "@xray/shared";
 import type { MouseEvent } from "react";
 import { Link } from "react-router";
 
@@ -29,6 +37,22 @@ import type { TagsVm } from "@/viewmodels/tags-vm";
 import { InlineAction } from "./inline-action";
 import { RelativeTimestamp } from "./relative-timestamp";
 import { TagAssignment } from "./tag-assignment";
+
+function describeResourceScope(token: ManagedToken, sources: Map<string, string>): string {
+	const parts: string[] = [];
+	const { watchlists, channels } = token.resourceScope;
+	if (watchlists === "all") parts.push("All watchlists");
+	else if (watchlists.length > 0) {
+		parts.push(
+			watchlists.map((id) => sources.get(`watchlist:${id}`) ?? `Watchlist #${id}`).join(", "),
+		);
+	}
+	if (channels === "all") parts.push("All channels");
+	else if (channels.length > 0) {
+		parts.push(channels.map((id) => sources.get(`channel:${id}`) ?? `Channel #${id}`).join(", "));
+	}
+	return parts.length > 0 ? parts.join(" · ") : "Workspace administration";
+}
 
 function TokenAccess({
 	token,
@@ -39,46 +63,32 @@ function TokenAccess({
 	compact?: boolean;
 	sources: Map<string, string>;
 }) {
-	const access = token.queryAccess;
-	const sourceLabel =
-		access?.mode === "selected"
-			? [
-					...access.watchlistIds.map(
-						(id) => sources.get(`watchlist:${id}`) ?? `Deleted watchlist #${id}`,
-					),
-					...access.channelIds.map(
-						(id) => sources.get(`channel:${id}`) ?? `Deleted channel #${id}`,
-					),
-				].join(" · ")
-			: "All watchlists and channels";
+	const singleChannelId =
+		Array.isArray(token.resourceScope.watchlists) && token.resourceScope.watchlists.length === 0
+			? resolveSingleChannelId(token.resourceScope)
+			: null;
+	const summary = describeResourceScope(token, sources);
 	return (
 		<div className="min-w-0 space-y-basalt-space-sm">
-			{token.kind === "query" ? (
-				<div>
-					<p className="line-clamp-2 break-words text-basalt-foreground" title={sourceLabel}>
-						{sourceLabel}
-					</p>
-					{access?.mode === "selected" && (
-						<p className="text-basalt-sm text-basalt-muted-foreground">
-							{access.watchlistIds.length} watchlists · {access.channelIds.length} channels
-						</p>
-					)}
-				</div>
-			) : token.channelId === null ? (
-				<span className="text-basalt-foreground">All your watchlists</span>
-			) : (
+			{singleChannelId !== null ? (
 				<Link
-					to={`/channels/${token.channelId}/settings`}
+					to={`/channels/${singleChannelId}/settings`}
 					className="flex min-w-0 items-center gap-basalt-space-sm hover:underline"
-					title={token.channelName ?? undefined}
+					title={sources.get(`channel:${singleChannelId}`) ?? undefined}
 				>
-					<span className="truncate">{token.channelName}</span>
+					<span className="truncate">
+						{sources.get(`channel:${singleChannelId}`) ?? `Channel #${singleChannelId}`}
+					</span>
 					<ArrowUpRight
 						className="size-basalt-icon shrink-0 text-basalt-tag-rose-foreground"
 						aria-hidden="true"
 						strokeWidth={1.5}
 					/>
 				</Link>
+			) : (
+				<p className="line-clamp-2 break-words text-basalt-foreground" title={summary}>
+					{summary}
+				</p>
 			)}
 			{!compact && (
 				<p className="break-words font-mono text-basalt-sm text-basalt-muted-foreground">
@@ -124,9 +134,39 @@ function colHeader(Icon: typeof KeyRound, toneClass: string, label: string) {
 	);
 }
 
+const GROUP_STYLE: Record<
+	TokenGroup,
+	{ icon: typeof Eye; tone: string; tagColor: "teal" | "blue" | "rose" | "amber"; label: string }
+> = {
+	query: {
+		icon: ScanSearch,
+		tone: "bg-basalt-tag-teal text-basalt-tag-teal-foreground",
+		tagColor: "teal",
+		label: "Read only",
+	},
+	watchlist: {
+		icon: Eye,
+		tone: "bg-basalt-tag-blue text-basalt-tag-blue-foreground",
+		tagColor: "blue",
+		label: "Watchlist",
+	},
+	channel: {
+		icon: Radio,
+		tone: "bg-basalt-tag-rose text-basalt-tag-rose-foreground",
+		tagColor: "rose",
+		label: "Channel",
+	},
+	admin: {
+		icon: ShieldCheck,
+		tone: "bg-basalt-tag-amber text-basalt-tag-amber-foreground",
+		tagColor: "amber",
+		label: "Site Admin",
+	},
+};
+
 export function TokensTable({
 	tokens,
-	kind,
+	group,
 	sources,
 	loading,
 	busy,
@@ -138,7 +178,7 @@ export function TokensTable({
 	onRevoke,
 }: {
 	tokens: ManagedToken[];
-	kind: TokenKind;
+	group: TokenGroup;
 	sources: Map<string, string>;
 	loading: boolean;
 	busy: boolean;
@@ -149,19 +189,15 @@ export function TokensTable({
 	onRename: (token: ManagedToken, event: MouseEvent<HTMLButtonElement>) => void;
 	onRevoke: (token: ManagedToken, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
-	const assignment = (token: ManagedToken) =>
-		token.channelId !== null ? (
-			<TagAssignment
-				vm={tagsVm}
-				tags={token.tags}
-				channelId={token.channelId}
-				keyId={token.id}
-				label={token.label}
-				onChange={(tags) => onTags(token.id, tags)}
-			/>
-		) : (
-			<span className="text-basalt-sm text-basalt-muted-foreground">Not applicable</span>
-		);
+	const assignment = (token: ManagedToken) => (
+		<TagAssignment
+			vm={tagsVm}
+			tags={token.tags}
+			keyId={token.id}
+			label={token.label}
+			onChange={(tags) => onTags(token.id, tags)}
+		/>
+	);
 	const columns: DataTableColumn<ManagedToken>[] = [
 		{
 			id: "token",
@@ -171,20 +207,18 @@ export function TokensTable({
 			headerContent: colHeader(KeyRound, "text-basalt-tag-amber-foreground", "Token"),
 			cellClassName: "py-basalt-panel-y align-top @min-[36rem]/tokens:align-middle",
 			accessor: (token) => {
-				const channel = token.channelId !== null;
-				const query = token.kind === "query";
-				const Icon = query ? ScanSearch : channel ? Radio : Eye;
-				const tone = query
-					? "bg-basalt-tag-teal text-basalt-tag-teal-foreground"
-					: channel
-						? "bg-basalt-tag-rose text-basalt-tag-rose-foreground"
-						: "bg-basalt-tag-blue text-basalt-tag-blue-foreground";
-				const tagColor = query ? "teal" : channel ? "rose" : "blue";
+				const style = GROUP_STYLE[token.group];
+				const Icon = style.icon;
+				const badgeLabel = hasAdminScope(token.scopes)
+					? "Admin"
+					: hasWatchlistScope(token.scopes) || hasChannelScope(token.scopes)
+						? "Write"
+						: "Read only";
 				return (
 					<div className="min-w-0 space-y-basalt-content-gap">
 						<div className="flex min-w-0 items-center gap-basalt-content-gap">
 							<span
-								className={`hidden size-8 shrink-0 items-center justify-center rounded-basalt-md @min-[36rem]/tokens:flex ${tone}`}
+								className={`hidden size-8 shrink-0 items-center justify-center rounded-basalt-md @min-[36rem]/tokens:flex ${style.tone}`}
 							>
 								<Icon className="size-basalt-icon-lg" aria-hidden="true" strokeWidth={1.5} />
 							</span>
@@ -193,7 +227,7 @@ export function TokensTable({
 									{token.label}
 								</p>
 								<div className="mt-basalt-space-sm flex flex-wrap items-center gap-x-basalt-content-gap gap-y-basalt-space-sm">
-									<TagBadge name={query ? "Read only" : "Write"} color={tagColor} size="sm" />
+									<TagBadge name={badgeLabel} color={style.tagColor} size="sm" />
 									<code className="text-basalt-sm text-basalt-muted-foreground">
 										{token.tokenPrefix}...
 									</code>
@@ -205,7 +239,7 @@ export function TokensTable({
 								<TokenAccess token={token} compact sources={sources} />
 							</div>
 						)}
-						{channel && (
+						{group === "channel" && (
 							<div className="hidden @min-[48rem]/tokens:block @min-[60rem]/tokens:hidden">
 								{assignment(token)}
 							</div>
@@ -231,7 +265,7 @@ export function TokensTable({
 									<p className="break-words font-mono text-basalt-sm text-basalt-muted-foreground @min-[36rem]/tokens:hidden">
 										{token.scopes.join(" · ")}
 									</p>
-									{channel && assignment(token)}
+									{group === "channel" && assignment(token)}
 									<TokenActivity token={token} />
 								</div>
 							</CollapsibleContent>
@@ -280,7 +314,7 @@ export function TokensTable({
 				<div className="flex justify-end gap-basalt-space-sm">
 					<InlineAction
 						aria-label={`Edit ${token.label}`}
-						title={token.kind === "query" ? "Edit name and access" : "Edit name and scopes"}
+						title="Edit token permissions and scope"
 						disabled={busy}
 						onClick={(event) => onRename(token, event)}
 					>
@@ -302,17 +336,13 @@ export function TokensTable({
 	return (
 		<div className="@container/tokens">
 			<DataTable
-				aria-label={
-					showAccess
-						? `${kind === "query" ? "Query" : kind === "channel" ? "Channel" : "Watchlist"} tokens`
-						: "Push tokens"
-				}
+				aria-label={`${GROUP_STYLE[group].label} tokens`}
 				loading={loading}
 				empty={empty}
 				data={tokens}
 				columns={columns.filter(
 					(column) =>
-						(column.id !== "tags" || kind === "channel") && (column.id !== "access" || showAccess),
+						(column.id !== "tags" || group === "channel") && (column.id !== "access" || showAccess),
 				)}
 				edge="attached"
 				getRowId={(token) => String(token.id)}

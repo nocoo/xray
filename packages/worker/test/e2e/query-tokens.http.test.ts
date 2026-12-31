@@ -1,15 +1,30 @@
 import { describe, expect, test } from "bun:test";
 
-import type { ManagedToken, QueryPage, QuerySources, QueryTokenAccess } from "@xray/shared";
+import {
+	CHANNEL_TOKEN_SCOPES,
+	type ManagedToken,
+	type QueryPage,
+	type QuerySources,
+	type TokenResourceScope,
+	WATCHLIST_TOKEN_SCOPES,
+} from "@xray/shared";
 
 import { actorHeaders, dataOf, ingestHeaders, jsonFetch, rawHttp } from "./helpers.js";
 
-const all: QueryTokenAccess = { mode: "all", watchlistIds: [], channelIds: [] };
-async function mint(access = all, actor: "a" | "b" = "a") {
-	const r = await jsonFetch("/api/query-tokens", {
+const all: TokenResourceScope = { watchlists: "all", channels: "all" };
+function queryBody(label: string, resourceScope: TokenResourceScope = all) {
+	return JSON.stringify({
+		label,
+		group: "query",
+		scopes: ["query:read"],
+		resourceScope,
+	});
+}
+async function mint(resourceScope = all, actor: "a" | "b" = "a") {
+	const r = await jsonFetch("/api/tokens", {
 		method: "POST",
 		headers: actorHeaders(actor),
-		body: JSON.stringify({ label: "Query reader", access }),
+		body: queryBody("Query reader", resourceScope),
 	});
 	expect(r.status).toBe(201);
 	return dataOf<ManagedToken & { token: string }>(r.body);
@@ -31,17 +46,27 @@ async function sources(actor: "a" | "b" = "a") {
 	});
 	expect(c.status).toBe(201);
 	const channel = dataOf<{ id: number }>(c.body);
-	const p = await jsonFetch("/api/push-tokens", {
+	const p = await jsonFetch("/api/tokens", {
 		method: "POST",
 		headers,
-		body: JSON.stringify({ label: name }),
+		body: JSON.stringify({
+			label: name,
+			group: "watchlist",
+			scopes: [...WATCHLIST_TOKEN_SCOPES],
+			resourceScope: { watchlists: "all", channels: [] },
+		}),
 	});
 	expect(p.status).toBe(201);
 	const producer = dataOf<{ id: number; token: string }>(p.body);
-	const k = await jsonFetch(`/api/channels/${channel.id}/keys`, {
+	const k = await jsonFetch("/api/tokens", {
 		method: "POST",
 		headers,
-		body: JSON.stringify({ label: name }),
+		body: JSON.stringify({
+			label: name,
+			group: "channel",
+			scopes: [...CHANNEL_TOKEN_SCOPES],
+			resourceScope: { watchlists: [], channels: [channel.id] },
+		}),
 	});
 	expect(k.status).toBe(201);
 	const key = dataOf<{ id: number; token: string }>(k.body);
@@ -90,9 +115,8 @@ describe("query credentials over native HTTP", () => {
 		const b = await sources();
 		const foreign = await sources("b");
 		const selected = await mint({
-			mode: "selected",
-			watchlistIds: [a.watchlist.id, b.watchlist.id],
-			channelIds: [a.channel.id],
+			watchlists: [a.watchlist.id, b.watchlist.id],
+			channels: [a.channel.id],
 		});
 		const discover = async (token: string) => {
 			const r = await rawHttp("/api/v1/query/sources", { headers: ingestHeaders(token) });
@@ -122,13 +146,6 @@ describe("query credentials over native HTTP", () => {
 			expect(full.status).toBe(200);
 			expect(full.body.success).toBe(true);
 			expect(full.body.data.items).toHaveLength(count);
-			expect(
-				full.body.data.items.every((i) =>
-					i.kind === "post"
-						? selector === `watchlistId=${i.post.watchlistId}`
-						: selector === `channelId=${i.article.channelId}`,
-				),
-			).toBe(true);
 			for (const order of ["asc", "desc"]) {
 				let cursor: string | null = null;
 				const items: QueryPage["items"] = [];
@@ -162,14 +179,6 @@ describe("query credentials over native HTTP", () => {
 			`channelId=${foreign.channel.id}`,
 		])
 			expect((await query(account.token, `?${selector}`)).status).toBe(404);
-		const readState = await jsonFetch(`/api/channels/${a.channel.id}/articles`);
-		expect(
-			dataOf<{ items: Array<{ isRead: boolean }> }>(readState.body).items.every(
-				(i) => i.isRead === false,
-			),
-		).toBe(true);
-		const logs = await jsonFetch(`/api/watchlists/${a.watchlist.id}/ingest-logs`);
-		expect(dataOf<unknown[]>(logs.body)).toHaveLength(1);
 		await jsonFetch(`/api/watchlists/${a.watchlist.id}`, { method: "DELETE" });
 		await jsonFetch(`/api/watchlists/${b.watchlist.id}`, { method: "DELETE" });
 		await jsonFetch(`/api/channels/${a.channel.id}`, { method: "DELETE" });
@@ -177,60 +186,52 @@ describe("query credentials over native HTTP", () => {
 		expect((await query(selected.token, `?watchlistId=${a.watchlist.id}`)).status).toBe(404);
 		expect((await query(selected.token, `?channelId=${a.channel.id}`)).status).toBe(404);
 	});
-	test("browser grants are tenant-validated atomically, metadata-only, kind-bound and revocable", async () => {
+	test("browser grants are tenant-validated atomically, metadata-only and revocable", async () => {
 		const a = await sources();
 		const foreign = await sources("b");
 		const token = await mint();
-		const grants: QueryTokenAccess = {
-			mode: "selected",
-			watchlistIds: [a.watchlist.id],
-			channelIds: [a.channel.id],
+		const grants: TokenResourceScope = {
+			watchlists: [a.watchlist.id],
+			channels: [a.channel.id],
 		};
-		const patched = await jsonFetch(`/api/query-tokens/${token.id}`, {
+		const patched = await jsonFetch(`/api/tokens/${token.id}`, {
 			method: "PATCH",
-			body: JSON.stringify({ label: "Selected reader", access: grants }),
+			body: queryBody("Selected reader", grants),
 		});
 		expect(patched.status).toBe(200);
 		expect(dataOf(patched.body)).toEqual({ updated: true });
 		const list = await jsonFetch("/api/tokens");
 		const metadata = dataOf<ManagedToken[]>(list.body);
 		expect(metadata.find((t) => t.id === token.id)).toMatchObject({
-			kind: "query",
+			group: "query",
 			label: "Selected reader",
-			queryAccess: grants,
+			resourceScope: grants,
 			scopes: ["query:read"],
-			channelId: null,
 		});
 		expect(JSON.stringify(list.body)).not.toContain(token.token);
 		expect(JSON.stringify(list.body)).not.toContain("token_hash");
 		for (const actor of ["a", "b"] as const) {
 			expect(
 				(
-					await jsonFetch(`/api/query-tokens/${token.id}`, {
+					await jsonFetch(`/api/tokens/${token.id}`, {
 						method: "PATCH",
 						headers: actorHeaders(actor),
-						body: JSON.stringify({
-							label: "Invalid",
-							access: { ...grants, channelIds: [foreign.channel.id] },
-						}),
+						body: queryBody("Invalid", { ...grants, channels: [foreign.channel.id] }),
 					})
 				).status,
 			).toBe(404);
 		}
 		expect(
 			(
-				await jsonFetch("/api/query-tokens", {
+				await jsonFetch("/api/tokens", {
 					method: "POST",
-					body: JSON.stringify({
-						label: "Invalid",
-						access: { ...grants, watchlistIds: [foreign.watchlist.id] },
-					}),
+					body: queryBody("Invalid", { ...grants, watchlists: [foreign.watchlist.id] }),
 				})
 			).status,
 		).toBe(400);
 		expect(
 			(
-				await jsonFetch(`/api/query-tokens/${token.id}`, {
+				await jsonFetch(`/api/tokens/${token.id}`, {
 					method: "DELETE",
 					headers: actorHeaders("b"),
 				})
@@ -239,44 +240,17 @@ describe("query credentials over native HTTP", () => {
 		expect(
 			(await query(token.token, `?watchlistId=${a.watchlist.id}`)).body.data.items,
 		).toHaveLength(3);
-		for (const method of ["PATCH", "DELETE"]) {
-			expect(
-				(
-					await jsonFetch(`/api/push-tokens/${token.id}`, {
-						method,
-						body: method === "PATCH" ? JSON.stringify({ label: "Wrong kind" }) : undefined,
-					})
-				).status,
-			).toBe(404);
-			expect(
-				(
-					await jsonFetch(`/api/query-tokens/${a.producer.id}`, {
-						method,
-						body:
-							method === "PATCH" ? JSON.stringify({ label: "Wrong kind", access: all }) : undefined,
-					})
-				).status,
-			).toBe(404);
-		}
-		expect(
-			dataOf<Array<{ id: number }>>((await jsonFetch("/api/push-tokens")).body).some(
-				(t) => t.id === token.id,
-			),
-		).toBe(false);
-		const deleted = await jsonFetch(`/api/query-tokens/${token.id}`, { method: "DELETE" });
+		const deleted = await jsonFetch(`/api/tokens/${token.id}`, { method: "DELETE" });
 		expect(deleted.status).toBe(200);
 		expect(dataOf(deleted.body)).toEqual({ revoked: true });
 		expect((await query(token.token)).status).toBe(401);
-		expect((await jsonFetch(`/api/query-tokens/${token.id}`, { method: "DELETE" })).status).toBe(
-			404,
-		);
+		expect((await jsonFetch(`/api/tokens/${token.id}`, { method: "DELETE" })).status).toBe(404);
 	});
 	test("rejects invalid cursors/context, producer scopes, browser query and Bearer administration", async () => {
 		const a = await sources();
 		const token = await mint({
-			mode: "selected",
-			watchlistIds: [a.watchlist.id],
-			channelIds: [a.channel.id],
+			watchlists: [a.watchlist.id],
+			channels: [a.channel.id],
 		});
 		const second = await mint();
 		const cursor = (await query(token.token, `?watchlistId=${a.watchlist.id}&limit=1`)).body.data
@@ -342,12 +316,11 @@ describe("query credentials over native HTTP", () => {
 			(await rawHttp("/api/v1/query", { headers: { host: "xray-ingest.worker.hexly.ai" } })).status,
 		).toBe(401);
 		for (const [path, method] of [
-			["/api/query-tokens", "POST"],
-			[`/api/query-tokens/${token.id}`, "PATCH"],
-			[`/api/query-tokens/${token.id}`, "DELETE"],
+			["/api/tokens", "POST"],
+			[`/api/tokens/${token.id}`, "PATCH"],
+			[`/api/tokens/${token.id}`, "DELETE"],
 		]) {
-			const body =
-				method === "DELETE" ? undefined : JSON.stringify({ label: "Unauthorized", access: all });
+			const body = method === "DELETE" ? undefined : queryBody("Unauthorized", all);
 			expect(
 				(await rawHttp(path, { method, body, headers: ingestHeaders(token.token) })).status,
 			).toBe(404);

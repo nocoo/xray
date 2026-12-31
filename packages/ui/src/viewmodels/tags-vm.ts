@@ -27,12 +27,16 @@ export function createTagsVm(api: typeof tagsApi) {
 		store.setState((s) => ({ tags: [...s.tags, tag] }));
 		return tag;
 	}
-	async function assign(channelId: number, keyId: number | undefined, tagIds: number[]) {
+	async function assign(
+		channelId: number | undefined,
+		keyId: number | undefined,
+		tagIds: number[],
+	) {
 		const ids = [...new Set(tagIds)];
 		if (ids.length > 20) throw new Error("Choose up to 20 tags.");
-		return keyId === undefined
-			? api.assignChannelTags(channelId, ids)
-			: api.assignKeyTags(channelId, keyId, ids);
+		if (keyId !== undefined) return api.assignTokenTags(keyId, ids);
+		if (channelId === undefined) throw new Error("Target required.");
+		return api.assignChannelTags(channelId, ids);
 	}
 	return {
 		...store,
@@ -59,9 +63,14 @@ export function createTagsVm(api: typeof tagsApi) {
 				store.setState((s) => ({ tags: s.tags.filter((tag) => tag.id !== id) }));
 				return true;
 			}),
-		assign: (channelId: number, keyId: number | undefined, ids: number[]) =>
+		assign: (channelId: number | undefined, keyId: number | undefined, ids: number[]) =>
 			mutate(() => assign(channelId, keyId, ids)),
-		createAndAssign: (channelId: number, keyId: number | undefined, ids: number[], name: string) =>
+		createAndAssign: (
+			channelId: number | undefined,
+			keyId: number | undefined,
+			ids: number[],
+			name: string,
+		) =>
 			mutate(async () => {
 				if (new Set(ids).size >= 20) throw new Error("Choose up to 20 tags.");
 				const tag = await create(name);

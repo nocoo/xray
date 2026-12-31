@@ -66,13 +66,13 @@ VALUES
   (2, 'xray-demo-user', '每周观察', 'Sample weekly research notes.', unixepoch('2026-09-27T04:00:00.000Z') * 1000);
 
 INSERT INTO push_tokens
-  (id, user_id, token_prefix, token_hash, label, scopes, created_at_ms, revoked_at_ms, channel_id)
+  (id, user_id, token_prefix, token_hash, label, token_group, scopes, resource_scope, created_at_ms, revoked_at_ms, channel_id)
 VALUES (900001, 'xray-demo-user', 'demo_source',
   '0000000000000000000000000000000000000000000000000000000000000000',
-  'Demo Research Agent', '["articles:write"]', unixepoch('2026-09-27T04:00:00.000Z') * 1000, unixepoch('2026-09-27T04:00:00.000Z') * 1000, 1),
+  'Demo Research Agent', 'channel', '["articles:write"]', '{"watchlists":[],"channels":[1]}', unixepoch('2026-09-27T04:00:00.000Z') * 1000, unixepoch('2026-09-27T04:00:00.000Z') * 1000, 1),
   (900002, 'xray-demo-user', 'demo_weekly',
   '1111111111111111111111111111111111111111111111111111111111111111',
-  'Demo Research Agent', '["articles:write"]', unixepoch('2026-09-27T04:00:00.000Z') * 1000, unixepoch('2026-09-27T04:00:00.000Z') * 1000, 2);
+  'Demo Research Agent', 'channel', '["articles:write"]', '{"watchlists":[],"channels":[2]}', unixepoch('2026-09-27T04:00:00.000Z') * 1000, unixepoch('2026-09-27T04:00:00.000Z') * 1000, 2);
 
 WITH RECURSIVE reports(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM reports WHERE n < 6)
 INSERT INTO channel_articles
@@ -200,9 +200,9 @@ WITH demo_keys(id, channel_id, channel_name, prefix, label, age_days, last_used_
     (910106, 910102, '无标签快讯', 'demo_plain', '快讯来源 · 无标签', 2, 0, NULL)
 )
 INSERT INTO push_tokens
-  (id, user_id, channel_id, token_prefix, token_hash, label, scopes, created_at_ms, last_used_at_ms, revoked_at_ms)
+  (id, user_id, channel_id, token_prefix, token_hash, label, token_group, scopes, resource_scope, created_at_ms, last_used_at_ms, revoked_at_ms)
 SELECT k.id, c.user_id, c.id, k.prefix, 'demo-only:not-a-sha256:' || k.id,
-  k.label, '["articles:write"]', (unixepoch('2026-09-27T04:00:00.000Z') - k.age_days * 86400) * 1000,
+  k.label, 'channel', '["articles:write"]', json_object('watchlists', json('[]'), 'channels', json_array(c.id)), (unixepoch('2026-09-27T04:00:00.000Z') - k.age_days * 86400) * 1000,
   CASE WHEN k.last_used_days IS NOT NULL THEN (unixepoch('2026-09-27T04:00:00.000Z') - k.last_used_days * 86400) * 1000 END,
   CASE WHEN k.revoked_days IS NOT NULL THEN (unixepoch('2026-09-27T04:00:00.000Z') - k.revoked_days * 86400) * 1000 END
 FROM demo_keys k JOIN channels c ON c.id = k.channel_id AND c.name = k.channel_name
@@ -438,8 +438,8 @@ WITH demo_keys(id, channel_id, channel_name, label, slot) AS (VALUES
   (930131, 920109, '发布与复盘', '发布与复盘 · 专题整理', 1),
   (930132, 920109, '发布与复盘', '发布与复盘 · 历史采集器', 2)
 )
-INSERT INTO push_tokens (id,user_id,channel_id,token_prefix,token_hash,label,scopes,created_at_ms,last_used_at_ms,revoked_at_ms)
-SELECT k.id,c.user_id,c.id,'demo_' || k.id,'demo-only:not-a-sha256:' || k.id,k.label,'["articles:write"]',
+INSERT INTO push_tokens (id,user_id,channel_id,token_prefix,token_hash,label,token_group,scopes,resource_scope,created_at_ms,last_used_at_ms,revoked_at_ms)
+SELECT k.id,c.user_id,c.id,'demo_' || k.id,'demo-only:not-a-sha256:' || k.id,k.label,'channel','["articles:write"]',json_object('watchlists',json('[]'),'channels',json_array(c.id)),
   (unixepoch('2026-09-27T04:00:00.000Z')-40*86400)*1000, CASE WHEN k.slot <> 1 THEN (unixepoch('2026-09-27T04:00:00.000Z')-9*86400)*1000 END,
   CASE WHEN k.slot=2 THEN (unixepoch('2026-09-27T04:00:00.000Z')-2*86400)*1000 END
 FROM demo_keys k JOIN channels c ON c.id=k.channel_id AND c.name=k.channel_name
@@ -992,9 +992,9 @@ INSERT INTO channels (id, user_id, name, description, created_at_ms, sort_order)
 VALUES (10, 'xray-demo-user', 'Reading inbox', 'Demo reports with read and unread examples.', unixepoch('2026-09-27T04:00:00.000Z') * 1000, 14);
 
 INSERT INTO push_tokens
- (id, user_id, channel_id, token_prefix, token_hash, label, scopes, created_at_ms, revoked_at_ms)
+ (id, user_id, channel_id, token_prefix, token_hash, label, token_group, scopes, resource_scope, created_at_ms, revoked_at_ms)
 SELECT 970010, user_id, id, 'demo_read', 'demo-only:not-a-sha256:970010', 'Demo Reading Desk',
- '["articles:write"]', unixepoch('2026-09-27T04:00:00.000Z') * 1000, unixepoch('2026-09-27T04:00:00.000Z') * 1000
+ 'channel', '["articles:write"]', json_object('watchlists', json('[]'), 'channels', json_array(id)), unixepoch('2026-09-27T04:00:00.000Z') * 1000, unixepoch('2026-09-27T04:00:00.000Z') * 1000
 FROM channels WHERE id = 10 AND user_id = 'xray-demo-user' AND name = 'Reading inbox';
 
 WITH reports(id, external_id, title, summary, is_read, age_days) AS (VALUES

@@ -1,8 +1,13 @@
 import {
-	CHANNEL_TOKEN_SCOPES,
-	type ChannelKey,
+	ALL_TOKEN_SCOPES,
+	hasQueryScope,
 	type ManagedToken,
-	type QueryTokenInput,
+	parseTokenGroup,
+	parseTokenResourceScope,
+	type TokenGroup,
+	type TokenInput,
+	type TokenResourceScope,
+	type TokenScope,
 	WATCHLIST_TOKEN_SCOPES,
 } from "@xray/shared";
 
@@ -14,31 +19,40 @@ export type PushTokenRow = {
 	token_prefix: string;
 	token_hash: string;
 	label: string;
+	token_group: string;
 	scopes: string;
+	resource_scope: string | null;
 	created_at_ms: number;
 	last_used_at_ms: number | null;
 	revoked_at_ms: number | null;
-	channel_id: number | null;
-	query_access?: string | null;
-	query_cursor_key?: string | null;
-};
-
-export type PushTokenDto = {
-	id: number;
-	label: string;
-	tokenPrefix: string;
-	scopes: string[];
-	createdAtMs: number;
-	lastUsedAtMs: number | null;
-	revokedAtMs: number | null;
+	query_cursor_key: string | null;
 };
 
 export const DEFAULT_INGEST_SCOPES = WATCHLIST_TOKEN_SCOPES;
-export const CHANNEL_KEY_SCOPES = CHANNEL_TOKEN_SCOPES;
 
-const VALID_QUERY_ACCESS = `
- (SELECT COUNT(*) FROM watchlists WHERE user_id = ? AND id IN (SELECT value FROM json_each(?, '$.watchlistIds'))) = json_array_length(?, '$.watchlistIds')
- AND (SELECT COUNT(*) FROM channels WHERE user_id = ? AND id IN (SELECT value FROM json_each(?, '$.channelIds'))) = json_array_length(?, '$.channelIds')`;
+const VALID_SCOPE_SET = new Set<string>(ALL_TOKEN_SCOPES);
+
+const VALID_RESOURCE_SCOPE = `
+ (json_extract(?, '$.watchlists') = 'all' OR
+  (SELECT COUNT(*) FROM watchlists WHERE user_id = ? AND id IN (SELECT value FROM json_each(?, '$.watchlists')))
+  = json_array_length(?, '$.watchlists'))
+ AND
+ (json_extract(?, '$.channels') = 'all' OR
+  (SELECT COUNT(*) FROM channels WHERE user_id = ? AND id IN (SELECT value FROM json_each(?, '$.channels')))
+  = json_array_length(?, '$.channels'))`;
+
+function resourceScopeCheckBinds(userId: string, resourceScopeJson: string): unknown[] {
+	return [
+		resourceScopeJson,
+		userId,
+		resourceScopeJson,
+		resourceScopeJson,
+		resourceScopeJson,
+		userId,
+		resourceScopeJson,
+		resourceScopeJson,
+	];
+}
 
 function tokenTagsSelect(alias: string): string {
 	return `(SELECT json_group_array(json_object('id', tg.id, 'name', tg.name)) FROM channel_key_tags kt
@@ -55,65 +69,144 @@ function parseJsonArray<T>(raw: string | null | undefined, fallback: T[]): T[] {
 	}
 }
 
-export async function listPushTokens(db: D1Database, userId: string): Promise<PushTokenDto[]> {
+function parseStoredScopes(raw: string | null | undefined): TokenScope[] {
+	return parseJsonArray<string>(raw, [])
+		.map(String)
+		.filter((s): s is TokenScope => VALID_SCOPE_SET.has(s));
+}
+
+function parseStoredGroup(raw: string | null | undefined): TokenGroup {
+	const parsed = parseTokenGroup(raw);
+	return parsed.ok ? parsed.group : "watchlist";
+}
+
+function parseStoredResourceScope(raw: string | null | undefined): TokenResourceScope {
+	if (!raw) return { watchlists: [], channels: [] };
+	try {
+		const parsed = parseTokenResourceScope(JSON.parse(raw));
+		return parsed.ok ? parsed.value : { watchlists: [], channels: [] };
+	} catch {
+		return { watchlists: [], channels: [] };
+	}
+}
+
+export async function listManagedTokens(db: D1Database, userId: string): Promise<ManagedToken[]> {
 	const { results } = await db
 		.prepare(
-			`SELECT * FROM push_tokens
-			 WHERE user_id = ? AND revoked_at_ms IS NULL AND channel_id IS NULL AND query_access IS NULL
-			 ORDER BY id DESC`,
+			`SELECT t.id, t.token_group, t.label, t.token_prefix, t.scopes, t.resource_scope,
+ t.created_at_ms, t.last_used_at_ms,
+ ${tokenTagsSelect("t")}
+			 FROM push_tokens t
+			 WHERE t.user_id = ? AND t.revoked_at_ms IS NULL
+			 ORDER BY t.id DESC`,
 		)
 		.bind(userId)
-		.all<PushTokenRow>();
-	return (results ?? []).map((row) => ({
-		id: row.id,
-		label: row.label,
-		tokenPrefix: row.token_prefix,
-		scopes: parseJsonArray<string>(row.scopes, [...DEFAULT_INGEST_SCOPES]).map(String),
-		createdAtMs: row.created_at_ms,
-		lastUsedAtMs: row.last_used_at_ms,
-		revokedAtMs: row.revoked_at_ms,
+		.all<{
+			id: number;
+			token_group: string;
+			label: string;
+			token_prefix: string;
+			scopes: string;
+			resource_scope: string | null;
+			created_at_ms: number;
+			last_used_at_ms: number | null;
+			tags_json?: string | null;
+		}>();
+	return (results ?? []).map((r) => ({
+		id: r.id,
+		group: parseStoredGroup(r.token_group),
+		label: r.label,
+		tokenPrefix: r.token_prefix,
+		scopes: parseStoredScopes(r.scopes),
+		resourceScope: parseStoredResourceScope(r.resource_scope),
+		createdAtMs: r.created_at_ms,
+		lastUsedAtMs: r.last_used_at_ms,
+		tags: parseJsonArray(r.tags_json, []),
 	}));
 }
 
-export async function createPushToken(
+export async function createToken(
 	db: D1Database,
 	userId: string,
-	label: string,
-	tokenPrefix: string,
-	tokenHash: string,
-	scopes: string[] = [...DEFAULT_INGEST_SCOPES],
-	channelId?: number,
-): Promise<PushTokenDto> {
+	input: TokenInput,
+	minted: { tokenPrefix: string; tokenHash: string },
+): Promise<ManagedToken | null> {
+	const resourceScopeJson = JSON.stringify(input.resourceScope);
+	const cursorKey = hasQueryScope(input.scopes)
+		? bytesToHex(crypto.getRandomValues(new Uint8Array(32)))
+		: null;
 	const now = Date.now();
-	const trimmed = label.trim();
-	const result = await db
+	const row = await db
 		.prepare(
 			`INSERT INTO push_tokens
-       (user_id, token_prefix, token_hash, label, scopes, created_at_ms, channel_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+ (user_id, token_group, label, token_prefix, token_hash, scopes, resource_scope, created_at_ms, query_cursor_key)
+ SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${VALID_RESOURCE_SCOPE} RETURNING id`,
 		)
-		.bind(userId, tokenPrefix, tokenHash, trimmed, JSON.stringify(scopes), now, channelId ?? null)
-		.run();
+		.bind(
+			userId,
+			input.group,
+			input.label,
+			minted.tokenPrefix,
+			minted.tokenHash,
+			JSON.stringify(input.scopes),
+			resourceScopeJson,
+			now,
+			cursorKey,
+			...resourceScopeCheckBinds(userId, resourceScopeJson),
+		)
+		.first<{ id: number }>();
+	if (!row) return null;
 	return {
-		id: Number(result.meta.last_row_id),
-		label: trimmed,
-		tokenPrefix,
-		scopes,
+		id: row.id,
+		group: input.group,
+		label: input.label,
+		tokenPrefix: minted.tokenPrefix,
+		scopes: input.scopes,
+		resourceScope: input.resourceScope,
 		createdAtMs: now,
 		lastUsedAtMs: null,
-		revokedAtMs: null,
+		tags: [],
 	};
 }
 
-export async function revokePushToken(
+export async function updateToken(
 	db: D1Database,
 	userId: string,
 	id: number,
+	input: TokenInput,
 ): Promise<boolean> {
+	const resourceScopeJson = JSON.stringify(input.resourceScope);
+	const nextCursorKey = hasQueryScope(input.scopes)
+		? bytesToHex(crypto.getRandomValues(new Uint8Array(32)))
+		: null;
+	const result = await db
+		.prepare(
+			`UPDATE push_tokens
+ SET label = ?, token_group = ?, scopes = ?, resource_scope = ?,
+     query_cursor_key = CASE WHEN ? IS NOT NULL THEN COALESCE(query_cursor_key, ?) ELSE query_cursor_key END
+ WHERE id = ? AND user_id = ? AND revoked_at_ms IS NULL
+ AND ${VALID_RESOURCE_SCOPE}`,
+		)
+		.bind(
+			input.label,
+			input.group,
+			JSON.stringify(input.scopes),
+			resourceScopeJson,
+			nextCursorKey,
+			nextCursorKey,
+			id,
+			userId,
+			...resourceScopeCheckBinds(userId, resourceScopeJson),
+		)
+		.run();
+	return (result.meta.changes ?? 0) > 0;
+}
+
+export async function revokeToken(db: D1Database, userId: string, id: number): Promise<boolean> {
 	const result = await db
 		.prepare(
 			`UPDATE push_tokens SET revoked_at_ms = ?
-       WHERE id = ? AND user_id = ? AND revoked_at_ms IS NULL AND query_access IS NULL`,
+ WHERE id = ? AND user_id = ? AND revoked_at_ms IS NULL`,
 		)
 		.bind(Date.now(), id, userId)
 		.run();
@@ -136,232 +229,4 @@ export function touchPushTokenStmt(db: D1Database, id: number): D1PreparedStatem
 
 export async function touchPushToken(db: D1Database, id: number): Promise<void> {
 	await touchPushTokenStmt(db, id).run();
-}
-
-export async function listChannelKeys(
-	db: D1Database,
-	userId: string,
-	channelId: number,
-): Promise<ChannelKey[]> {
-	const { results } = await db
-		.prepare(
-			`SELECT t.id, t.channel_id, t.label, t.token_prefix, t.scopes, t.created_at_ms, t.last_used_at_ms,
- ${tokenTagsSelect("t")}
-			 FROM push_tokens t
-			 WHERE t.user_id = ? AND t.channel_id = ? AND t.revoked_at_ms IS NULL
-			 ORDER BY t.id ASC`,
-		)
-		.bind(userId, channelId)
-		.all<{
-			tags_json?: string;
-			id: number;
-			channel_id: number;
-			label: string;
-			token_prefix: string;
-			scopes: string;
-			created_at_ms: number;
-			last_used_at_ms: number | null;
-		}>();
-	return (results ?? []).map((r) => ({
-		id: r.id,
-		tags: parseJsonArray(r.tags_json, []),
-		channelId: r.channel_id,
-		label: r.label,
-		tokenPrefix: r.token_prefix,
-		scopes: parseJsonArray<string>(r.scopes, ["articles:write"]).map(String),
-		createdAtMs: r.created_at_ms,
-		lastUsedAtMs: r.last_used_at_ms,
-	}));
-}
-
-export async function createChannelKey(
-	db: D1Database,
-	userId: string,
-	channelId: number,
-	label: string,
-	tokenPrefix: string,
-	tokenHash: string,
-	scopes: string[] = [...CHANNEL_KEY_SCOPES],
-): Promise<ChannelKey> {
-	const dto = await createPushToken(db, userId, label, tokenPrefix, tokenHash, scopes, channelId);
-	return {
-		id: dto.id,
-		tags: [],
-		channelId,
-		label: dto.label,
-		tokenPrefix: dto.tokenPrefix,
-		scopes: dto.scopes,
-		createdAtMs: dto.createdAtMs,
-		lastUsedAtMs: dto.lastUsedAtMs,
-	};
-}
-
-export async function revokeChannelKey(
-	db: D1Database,
-	userId: string,
-	channelId: number,
-	keyId: number,
-): Promise<boolean> {
-	const result = await db
-		.prepare(
-			`UPDATE push_tokens SET revoked_at_ms = ?
-			 WHERE id = ? AND user_id = ? AND channel_id = ? AND revoked_at_ms IS NULL`,
-		)
-		.bind(Date.now(), keyId, userId, channelId)
-		.run();
-	return (result.meta.changes ?? 0) > 0;
-}
-
-export async function listManagedTokens(db: D1Database, userId: string): Promise<ManagedToken[]> {
-	const { results } = await db
-		.prepare(
-			`SELECT t.id, t.label, t.token_prefix, t.scopes, t.created_at_ms, t.last_used_at_ms, t.query_access,
- t.channel_id, c.name AS channel_name,
- ${tokenTagsSelect("t")}
-			 FROM push_tokens t
-			 LEFT JOIN channels c ON c.id = t.channel_id AND c.user_id = t.user_id
-			 WHERE t.user_id = ? AND t.revoked_at_ms IS NULL
-			 ORDER BY t.id DESC`,
-		)
-		.bind(userId)
-		.all<{
-			query_access?: string | null;
-			id: number;
-			label: string;
-			token_prefix: string;
-			scopes: string;
-			created_at_ms: number;
-			last_used_at_ms: number | null;
-			channel_id: number | null;
-			channel_name: string | null;
-			tags_json?: string | null;
-		}>();
-	return (results ?? []).map((r) => ({
-		kind: r.query_access != null ? "query" : r.channel_id != null ? "channel" : "watchlist",
-		queryAccess: r.query_access != null ? JSON.parse(r.query_access) : null,
-		id: r.id,
-		label: r.label,
-		tokenPrefix: r.token_prefix,
-		scopes: parseJsonArray<string>(r.scopes, []).map(String),
-		createdAtMs: r.created_at_ms,
-		lastUsedAtMs: r.last_used_at_ms,
-		channelId: r.channel_id,
-		channelName: r.channel_name,
-		tags: parseJsonArray(r.tags_json, []),
-	}));
-}
-
-export async function updatePushToken(
-	db: D1Database,
-	userId: string,
-	id: number,
-	label: string,
-	scopes?: string[],
-): Promise<boolean> {
-	const result = await db
-		.prepare(
-			`UPDATE push_tokens SET label = ?, scopes = COALESCE(?, scopes)
-			 WHERE id = ? AND user_id = ? AND revoked_at_ms IS NULL AND channel_id IS NULL AND query_access IS NULL`,
-		)
-		.bind(label, scopes ? JSON.stringify(scopes) : null, id, userId)
-		.run();
-	return (result.meta.changes ?? 0) > 0;
-}
-
-export async function updateChannelKey(
-	db: D1Database,
-	userId: string,
-	channelId: number,
-	keyId: number,
-	label: string,
-	scopes?: string[],
-): Promise<boolean> {
-	const result = await db
-		.prepare(
-			`UPDATE push_tokens SET label = ?, scopes = COALESCE(?, scopes)
-			 WHERE id = ? AND user_id = ? AND channel_id = ? AND revoked_at_ms IS NULL`,
-		)
-		.bind(label, scopes ? JSON.stringify(scopes) : null, keyId, userId, channelId)
-		.run();
-	return (result.meta.changes ?? 0) > 0;
-}
-
-export async function createQueryToken(
-	db: D1Database,
-	userId: string,
-	input: QueryTokenInput,
-	minted: { tokenPrefix: string; tokenHash: string },
-): Promise<ManagedToken | null> {
-	const access = JSON.stringify(input.access);
-	const cursorKey = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
-	const now = Date.now();
-	const row = await db
-		.prepare(
-			`INSERT INTO push_tokens
- (user_id, label, token_prefix, token_hash, scopes, created_at_ms, query_access, query_cursor_key)
- SELECT ?, ?, ?, ?, '["query:read"]', ?, ?, ? WHERE ${VALID_QUERY_ACCESS} RETURNING id`,
-		)
-		.bind(
-			userId,
-			input.label,
-			minted.tokenPrefix,
-			minted.tokenHash,
-			now,
-			access,
-			cursorKey,
-			userId,
-			access,
-			access,
-			userId,
-			access,
-			access,
-		)
-		.first<{ id: number }>();
-	if (!row) return null;
-	return {
-		id: row.id,
-		kind: "query",
-		queryAccess: input.access,
-		label: input.label,
-		tokenPrefix: minted.tokenPrefix,
-		scopes: ["query:read"],
-		createdAtMs: now,
-		lastUsedAtMs: null,
-		channelId: null,
-		channelName: null,
-		tags: [],
-	};
-}
-
-export async function updateQueryToken(
-	db: D1Database,
-	userId: string,
-	id: number,
-	input: QueryTokenInput,
-): Promise<boolean> {
-	const access = JSON.stringify(input.access);
-	const result = await db
-		.prepare(
-			`UPDATE push_tokens SET label = ?, query_access = ?
- WHERE id = ? AND user_id = ? AND revoked_at_ms IS NULL AND query_access IS NOT NULL
- AND ${VALID_QUERY_ACCESS}`,
-		)
-		.bind(input.label, access, id, userId, userId, access, access, userId, access, access)
-		.run();
-	return result.meta.changes > 0;
-}
-
-export async function revokeQueryToken(
-	db: D1Database,
-	userId: string,
-	id: number,
-): Promise<boolean> {
-	const result = await db
-		.prepare(
-			`UPDATE push_tokens SET revoked_at_ms = ?
- WHERE id = ? AND user_id = ? AND revoked_at_ms IS NULL AND query_access IS NOT NULL`,
-		)
-		.bind(Date.now(), id, userId)
-		.run();
-	return result.meta.changes > 0;
 }

@@ -1,3 +1,4 @@
+import { tokenPermitsWatchlist } from "@xray/shared";
 import type { Context } from "hono";
 
 import { requirePushToken } from "../lib/push-token-auth.js";
@@ -33,6 +34,7 @@ export async function ingestGraphRoute(c: Context<AppEnv>) {
 	}> = [];
 	const byId = new Map<number, (typeof watchlists)[number]>();
 	for (const row of (graphRes?.results ?? []) as GraphRow[]) {
+		if (!tokenPermitsWatchlist(auth.resourceScope, row.watchlist_id)) continue;
 		let entry = byId.get(row.watchlist_id);
 		if (!entry) {
 			entry = { id: row.watchlist_id, name: row.watchlist_name, members: [] };

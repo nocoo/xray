@@ -16,7 +16,9 @@ const PROD_ORIGIN_BY_HOST: Record<string, string> = {
 export async function originCheck(c: Context<AppEnv>, next: Next) {
 	const method = c.req.method.toUpperCase();
 	if (SAFE.has(method)) return next();
-	if (c.req.path.startsWith("/api/v1/ingest/")) return next();
+	if (c.req.path.startsWith("/api/v1/ingest/") || c.req.path.startsWith("/api/v1/admin/")) {
+		return next();
+	}
 
 	const hostHeader = (c.req.header("host") || "").toLowerCase();
 	const host = hostHeader.split(":")[0] ?? "";

@@ -31,7 +31,7 @@ export function TagAssignment({
 }: {
 	vm: TagsVm;
 	tags: Tag[];
-	channelId: number;
+	channelId?: number;
 	keyId?: number;
 	label: string;
 	onChange: (tags: Tag[]) => void;

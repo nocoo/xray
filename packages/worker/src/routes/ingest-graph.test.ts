@@ -1,21 +1,16 @@
 import { describe, expect, test } from "bun:test";
 
-import { mintPushToken, sha256Hex } from "../lib/push-token-crypto.js";
+import type { TokenScope } from "@xray/shared";
+
 import { addMember } from "../repos/members.js";
-import { createPushToken } from "../repos/tokens.js";
 import { createWatchlist } from "../repos/watchlists.js";
 import { createWorkerHarness } from "../test/http-harness.js";
 import { seedUsers } from "../test/sqlite-d1.js";
+import { mintWatchlistToken } from "../test/token-helpers.js";
 
 async function mintWithScopes(db: D1Database, userId: string, scopes: string[]) {
-	const minted = await mintPushToken();
-	const hash = await sha256Hex(minted.plaintext);
-	const created = await createPushToken(db, userId, "test", minted.tokenPrefix, hash);
-	await db
-		.prepare("UPDATE push_tokens SET scopes = ? WHERE id = ?")
-		.bind(JSON.stringify(scopes), created.id)
-		.run();
-	return minted.plaintext;
+	const { token } = await mintWatchlistToken(db, userId, "test", scopes as TokenScope[]);
+	return token;
 }
 
 describe("ingestGraphRoute", () => {

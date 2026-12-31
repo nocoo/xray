@@ -33,11 +33,17 @@ describe("local tags and article management", () => {
 		const { call, DB } = setup();
 		const ch = (await call("/api/channels", "POST", { name: "Reports" })).data;
 		expect(ch.tags).toEqual([]);
-		const key = (await call(`/api/channels/${ch.id}/keys`, "POST", { label: "Agent" })).data;
+		const key = (
+			await call("/api/tokens", "POST", {
+				label: "Agent",
+				group: "channel",
+				scopes: ["articles:read", "articles:write"],
+				resourceScope: { watchlists: [], channels: [ch.id] },
+			})
+		).data;
 		expect(key.tags).toEqual([]);
 		const tag = (await call("/api/tags", "POST", { name: " Alpha " })).data;
 		const other = (await call("/api/tags", "POST", { name: "Other" }, "b")).data;
-		const foreign = (await call("/api/channels", "POST", { name: "Foreign" }, "b")).data;
 		expect((await call("/api/tags", "POST", { name: "Alpha" })).status).toBe(409);
 		expect((await call("/api/tags", "POST", { name: "a".repeat(65) })).status).toBe(400);
 		const second = (await call("/api/tags", "POST", { name: "Second" })).data;
@@ -46,10 +52,7 @@ describe("local tags and article management", () => {
 			id: tag.id,
 			name: "Renamed",
 		});
-		for (const path of [
-			`/api/channels/${ch.id}/tags`,
-			`/api/channels/${ch.id}/keys/${key.id}/tags`,
-		]) {
+		for (const path of [`/api/channels/${ch.id}/tags`, `/api/tokens/${key.id}/tags`]) {
 			expect((await call(path, "PUT", { tagIds: [tag.id] })).data).toEqual([
 				{ id: tag.id, name: "Renamed" },
 			]);
@@ -70,18 +73,11 @@ describe("local tags and article management", () => {
 				expect((await call(path, "PUT", body)).status).toBe(400);
 			expect((await call(path, "PUT", { tagIds: [] }, "b")).status).toBe(400);
 		}
-		expect(
-			(await call(`/api/channels/${foreign.id}/keys/${key.id}/tags`, "PUT", { tagIds: [] })).status,
-		).toBe(400);
-		expect(
-			(await call(`/api/channels/${ch.id}/keys/9999/tags`, "PUT", { tagIds: [] })).status,
-		).toBe(400);
-		expect((await call(`/api/channels/${ch.id}/keys/bad/tags`, "PUT", { tagIds: [] })).status).toBe(
-			400,
-		);
+		expect((await call(`/api/tokens/9999/tags`, "PUT", { tagIds: [] })).status).toBe(400);
+		expect((await call(`/api/tokens/bad/tags`, "PUT", { tagIds: [] })).status).toBe(400);
 		const channels = (await call("/api/channels")).data as unknown as { tags: unknown[] }[];
 		expect(channels[0]?.tags).toEqual([{ id: tag.id, name: "Renamed" }]);
-		const keys = (await call(`/api/channels/${ch.id}/keys`)).data as unknown as {
+		const keys = (await call("/api/tokens")).data as unknown as {
 			tags: unknown[];
 		}[];
 		expect(keys[0]?.tags).toEqual([{ id: tag.id, name: "Renamed" }]);
@@ -98,7 +94,7 @@ describe("local tags and article management", () => {
 		expect((await call(`/api/tags/${tag.id}`, "DELETE")).data).toEqual({ deleted: true });
 		for (const table of ["channel_tags", "channel_key_tags"])
 			expect(await DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first()).toEqual({ n: 0 });
-		expect((await call(`/api/channels/${ch.id}/keys`)).data).toHaveLength(1);
+		expect((await call("/api/tokens")).data).toHaveLength(1);
 		expect((await call(`/api/channels/${ch.id}/tags`, "PUT", { tagIds: [second.id] })).status).toBe(
 			200,
 		);
@@ -111,7 +107,14 @@ describe("local tags and article management", () => {
 	test("full article edits preserve identity, reject producer overwrites and allow recreate after delete", async () => {
 		const { call, env } = setup();
 		const ch = (await call("/api/channels", "POST", { name: "Reports" })).data;
-		const key = (await call(`/api/channels/${ch.id}/keys`, "POST", { label: "Agent" })).data;
+		const key = (
+			await call("/api/tokens", "POST", {
+				label: "Agent",
+				group: "channel",
+				scopes: ["articles:read", "articles:write"],
+				resourceScope: { watchlists: [], channels: [ch.id] },
+			})
+		).data;
 		const input = {
 			external_id: "stable",
 			title: "Original",
@@ -176,7 +179,7 @@ describe("local tags and article management", () => {
 			["PATCH", "/api/tags/1"],
 			["DELETE", "/api/tags/1"],
 			["PUT", `/api/channels/${ch.id}/tags`],
-			["PUT", `/api/channels/${ch.id}/keys/${key.id}/tags`],
+			["PUT", `/api/tokens/${key.id}/tags`],
 		]) {
 			expect(
 				(

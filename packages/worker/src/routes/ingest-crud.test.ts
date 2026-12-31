@@ -1,23 +1,21 @@
 import { describe, expect, test } from "bun:test";
 
-import { mintPushToken, sha256Hex } from "../lib/push-token-crypto.js";
+import type { TokenScope } from "@xray/shared";
+
 import { createChannel } from "../repos/channels.js";
 import { insertItemIgnore } from "../repos/items.js";
-import {
-	createChannelKey,
-	createPushToken,
-	updateChannelKey,
-	updatePushToken,
-} from "../repos/tokens.js";
+import { updateToken } from "../repos/tokens.js";
 import { createWatchlist } from "../repos/watchlists.js";
 import { createWorkerHarness } from "../test/http-harness.js";
 import { seedUsers } from "../test/sqlite-d1.js";
+import {
+	mintChannelToken as mintChToken,
+	mintWatchlistToken as mintWlToken,
+} from "../test/token-helpers.js";
 
 async function mintWatchlistToken(db: D1Database, userId: string, scopes: string[]) {
-	const minted = await mintPushToken();
-	const hash = await sha256Hex(minted.plaintext);
-	const dto = await createPushToken(db, userId, "wl-token", minted.tokenPrefix, hash, scopes);
-	return { id: dto.id, token: minted.plaintext };
+	const res = await mintWlToken(db, userId, "wl-token", scopes as TokenScope[]);
+	return { id: res.meta.id, token: res.token };
 }
 
 async function mintChannelToken(
@@ -26,18 +24,8 @@ async function mintChannelToken(
 	channelId: number,
 	scopes: string[],
 ) {
-	const minted = await mintPushToken();
-	const hash = await sha256Hex(minted.plaintext);
-	const dto = await createChannelKey(
-		db,
-		userId,
-		channelId,
-		"ch-key",
-		minted.tokenPrefix,
-		hash,
-		scopes,
-	);
-	return { id: dto.id, token: minted.plaintext };
+	const res = await mintChToken(db, userId, channelId, "ch-key", scopes as TokenScope[]);
+	return { id: res.meta.id, token: res.token };
 }
 
 describe("watchlist ingest CRUD routes", () => {
@@ -75,14 +63,19 @@ describe("watchlist ingest CRUD routes", () => {
 		).toBe(403);
 
 		// Upgrade scopes on the existing key
-		await updatePushToken(h.db, "u1", legacy.id, "wl-token", [
-			"ingest:read",
-			"ingest:push",
-			"posts:read",
-			"posts:write",
-			"members:read",
-			"members:write",
-		]);
+		await updateToken(h.db, "u1", legacy.id, {
+			label: "wl-token",
+			group: "watchlist",
+			scopes: [
+				"ingest:read",
+				"ingest:push",
+				"posts:read",
+				"posts:write",
+				"members:read",
+				"members:write",
+			],
+			resourceScope: { watchlists: "all", channels: [] },
+		});
 
 		// List posts
 		const listed = await h.call(`/api/v1/ingest/watchlists/${wl.id}/items?limit=10&days=7`, {
@@ -372,12 +365,12 @@ describe("channel ingest CRUD routes", () => {
 		).toBe(404);
 
 		// Upgrade scopes on legacy key
-		await updateChannelKey(h.db, "u1", ch1.id, legacy.id, "ch-key", [
-			"articles:read",
-			"articles:write",
-			"articles:update",
-			"articles:delete",
-		]);
+		await updateToken(h.db, "u1", legacy.id, {
+			label: "ch-key",
+			group: "channel",
+			scopes: ["articles:read", "articles:write", "articles:update", "articles:delete"],
+			resourceScope: { watchlists: [], channels: [ch1.id] },
+		});
 
 		// List & Get
 		const listRes = await h.call("/api/v1/ingest/articles", { headers: h.ingestHdr(legacy.token) });

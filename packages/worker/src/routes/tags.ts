@@ -9,7 +9,7 @@ import {
 	readJsonObject,
 	requireUser,
 } from "../lib/http.js";
-import { deleteTag, renameTag, replaceChannelTags } from "../repos/tags.js";
+import { deleteTag, renameTag, replaceChannelTags, replaceTokenTags } from "../repos/tags.js";
 import type { AppEnv } from "../types.js";
 
 export async function patchTagRoute(c: Context<AppEnv>) {
@@ -41,14 +41,7 @@ export async function deleteTagRoute(c: Context<AppEnv>) {
 		: jsonErr(c, "Not found", 404);
 }
 
-export async function putChannelTagsRoute(c: Context<AppEnv>) {
-	const user = requireUser(c);
-	if (user instanceof Response) return user;
-	const id = parseIdParam(c.req.param("id"));
-	const keyParam = c.req.param("keyId");
-	const keyId = keyParam === undefined ? undefined : parseIdParam(keyParam);
-	if (!id || keyId === null) return jsonErr(c, "invalid id", 400);
-	const raw = await readJsonObject(c);
+function parseTagIdsBody(raw: Record<string, unknown> | null): number[] | null {
 	if (
 		!raw ||
 		findUnknownKey(raw, ["tagIds"]) !== null ||
@@ -56,8 +49,30 @@ export async function putChannelTagsRoute(c: Context<AppEnv>) {
 		raw.tagIds.length > 20 ||
 		raw.tagIds.some((tagId: unknown) => !isSafePositiveInt(tagId)) ||
 		new Set(raw.tagIds).size !== raw.tagIds.length
-	)
-		return jsonErr(c, "tagIds must be at most 20 unique positive integers", 400);
-	const tags = await replaceChannelTags(c.env.DB, user.id, id, raw.tagIds as number[], keyId);
+	) {
+		return null;
+	}
+	return raw.tagIds as number[];
+}
+
+export async function putChannelTagsRoute(c: Context<AppEnv>) {
+	const user = requireUser(c);
+	if (user instanceof Response) return user;
+	const id = parseIdParam(c.req.param("id"));
+	if (!id) return jsonErr(c, "invalid id", 400);
+	const tagIds = parseTagIdsBody(await readJsonObject(c));
+	if (!tagIds) return jsonErr(c, "tagIds must be at most 20 unique positive integers", 400);
+	const tags = await replaceChannelTags(c.env.DB, user.id, id, tagIds);
+	return tags ? jsonOk(c, tags) : jsonErr(c, "invalid parent or tag ids", 400);
+}
+
+export async function putTokenTagsRoute(c: Context<AppEnv>) {
+	const user = requireUser(c);
+	if (user instanceof Response) return user;
+	const id = parseIdParam(c.req.param("id"));
+	if (!id) return jsonErr(c, "invalid id", 400);
+	const tagIds = parseTagIdsBody(await readJsonObject(c));
+	if (!tagIds) return jsonErr(c, "tagIds must be at most 20 unique positive integers", 400);
+	const tags = await replaceTokenTags(c.env.DB, user.id, id, tagIds);
 	return tags ? jsonOk(c, tags) : jsonErr(c, "invalid parent or tag ids", 400);
 }

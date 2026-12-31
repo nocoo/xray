@@ -1,11 +1,4 @@
-import type {
-	ArticleInput,
-	ArticlePage,
-	Channel,
-	ChannelArticle,
-	ChannelKey,
-	LinkPreview,
-} from "@xray/shared";
+import type { ArticleInput, ArticlePage, Channel, ChannelArticle, LinkPreview } from "@xray/shared";
 
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "./client";
 
@@ -44,18 +37,6 @@ export function fetchArticleLinkPreview(
 		signal,
 	);
 }
-export const createChannelKey = (id: number, label: string, scopes?: string[]) =>
-	apiPost<ChannelKey & { token: string }>(`/api/channels/${id}/keys`, {
-		label,
-		...(scopes ? { scopes } : {}),
-	});
-export const revokeChannelKey = (id: number, keyId: number) =>
-	apiDelete<{ revoked: true }>(`/api/channels/${id}/keys/${keyId}`);
-export const renameChannelKey = (id: number, keyId: number, label: string, scopes?: string[]) =>
-	apiPatch<{ updated: true }>(`/api/channels/${id}/keys/${keyId}`, {
-		label,
-		...(scopes ? { scopes } : {}),
-	});
 
 export const markArticleRead = (id: number, articleId: number) =>
 	apiPut<{ read: true }>(`/api/channels/${id}/articles/${articleId}/read`, {});
