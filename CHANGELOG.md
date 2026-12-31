@@ -2,6 +2,12 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.9.4
+
+### Fixed
+
+- Prevent mobile horizontal overflow and clipping
+
 ## v2.9.3
 
 ### Added
