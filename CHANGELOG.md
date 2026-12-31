@@ -2,6 +2,12 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.9.2
+
+### Fixed
+
+- Prevent button label wrapping in flex rows
+
 ## v2.9.1
 
 ### Added
