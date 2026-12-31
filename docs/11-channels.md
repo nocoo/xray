@@ -4,7 +4,7 @@
 
 Channels collect Markdown reports from authenticated producers. Channels appear below Groups in the sidebar. A key belongs to exactly one channel; a channel can have multiple named keys. Markdown and metadata are stored in D1. Images remain HTTPS links loaded directly by the reader; there is no upload, proxy, or image storage for channel content.
 
-The browser uses Access authentication. Producers use the canonical `https://xray-ingest.worker.hexly.ai` host and Bearer authentication. The canonical hostname and producer configuration were switched with v2.4.0. Browser routes remain unavailable on the ingest host. Channel keys have only `articles:write`; existing watchlist keys retain their existing scopes.
+The browser uses Access authentication. Producers use the canonical `https://xray-ingest.worker.hexly.ai` host and Bearer authentication. Browser routes remain unavailable on the ingest host. Channel tokens use the unified orthogonal token model (`articles:read`, `articles:write`, `articles:update`, `articles:delete`) scoped to `"all"` or selected channel IDs.
 
 ## API contract
 
@@ -15,22 +15,23 @@ Browser responses use the existing `{ success: true, data: ... }` envelope. Iden
 | GET | `/api/channels` | `Channel[]` |
 | POST | `/api/channels` | `{ name, description? }` / `Channel` |
 | PUT | `/api/channels/order` | `{ ids: number[] }`, complete unique tenant-owned set / ordered `Channel[]` |
-| DELETE | `/api/channels/:id` | `{ deleted: true }`; cascades reports and keys |
+| GET | `/api/channels/:id` | `Channel` |
+| DELETE | `/api/channels/:id` | `{ deleted: true }`; cascades reports |
 | PATCH | `/api/channels/:id` | `{ name, description? }` / `Channel` |
 | GET | `/api/channels/:id/articles` | Query `date_from=YYYY-MM-DD`, `date_to=YYYY-MM-DD`, `q`, `tag_ids=<comma-separated ids>`, `before=<article id>`, `limit` (default 30, max 100); `ArticlePage` |
 | GET | `/api/channels/:id/articles/:articleId` | `ChannelArticle` |
 | GET | `/api/channels/:id/articles/:articleId/link-preview` | Query `url`, a link in the stored report / `LinkPreview` |
 | PATCH | `/api/channels/:id/articles/:articleId` | `{ title, report_date, markdown, summary?, author? }` / `ChannelArticle`; source and external ID stay fixed |
 | DELETE | `/api/channels/:id/articles/:articleId` | `{ deleted: true }` |
-| GET | `/api/channels/:id/keys` | `ChannelKey[]`, active keys only |
-| POST | `/api/channels/:id/keys` | `{ label }` / `ChannelKey & { token: string }` |
-| PATCH | `/api/channels/:id/keys/:keyId` | `{ label }` / `{ updated: true }`; active owned key only |
-| DELETE | `/api/channels/:id/keys/:keyId` | `{ revoked: true }` |
+| GET / POST | `/api/tokens` | Unified token list / create (`ManagedToken & { token: string }`) |
+| PATCH / DELETE | `/api/tokens/:id` | Update token metadata/scopes/resourceScope / revoke (`{ revoked: true }`) |
+| PUT | `/api/tokens/:id/tags` | `{ tagIds: number[] }` / `Tag[]` |
 | GET / POST | `/api/tags` | List / create `{ name }`; shared tenant tag catalog |
 | PATCH / DELETE | `/api/tags/:id` | Rename `{ name }` / delete associations without removing resources |
 | PUT | `/api/channels/:id/tags` | `{ tagIds: number[] }` / `Tag[]` |
-| PUT | `/api/channels/:id/keys/:keyId/tags` | `{ tagIds: number[] }` / `Tag[]` |
-| POST | `/api/v1/ingest/articles` | `ArticleInput` / `{ id, channelId, url, duplicate }`; 201 new, 200 duplicate, 409 conflicting content |
+| GET / POST | `/api/v1/ingest/articles` | List (`articles:read`) / create (`articles:write`); single-channel tokens default to bound channel, multi/all require `?channelId=<id>` |
+| GET / PATCH / DELETE | `/api/v1/ingest/articles/:articleId` | Scoped article read/update/delete (`articles:read|update|delete`) |
+| GET / POST / PUT / PATCH / DELETE | `/api/v1/admin/channels*` | Site Admin channel management (`channels:manage`), including `GET /api/v1/admin/channels/:id` |
 
 ```ts
 type Tag = { id: number; name: string };
@@ -64,7 +65,7 @@ The key, not request fields, determines the tenant and channel. Capture the sour
 
 `/channels` is the management page, linked immediately above Settings. Dynamic reading links remain below Groups. The page provides creation, search, report/token totals, latest report dates, and keyboard-accessible up/down ordering. Sort order is stored per tenant and applied to the sidebar. New channels append to the end; full-set ordering and its response run in a single D1 transaction, rejecting stale or cross-tenant sets without partial writes.
 
-`/channels/:channelId/settings` contains the editable name/description, channel statistics, multiple named push tokens, copyable submission examples and individual revocation. Replace the literal `YOUR_CHANNEL_TOKEN` placeholder before submitting. Only the dedicated Copy key action copies the real one-time credential. Deleting a channel requires confirmation and cascades its reports and keys; revoking a key keeps existing reports. Global Settings contains account and AI configuration. The dedicated `/tags` page lives in the Settings sidebar group. The dedicated `/tokens` page also lives in the Settings sidebar group; it manages active Query, Watchlist and Channel tokens in three independent tables, each with credential-free copyable agent instructions, plus type/search filters, channel links, prefixes, permissions and usage metadata (see [Query tokens](16-query-tokens.md)). Both surfaces can create, rename and revoke channel keys and change their tags; the global page additionally manages Query and Watchlist tokens. Closing the creation dialog clears its one-time secret. Renaming changes future submission source names, never historical report source labels; scope and channel binding are immutable.
+`/channels/:channelId/settings` contains the editable name/description, channel tags, channel statistics, a **Manage channel tokens** shortcut to `/tokens?channelId=:channelId`, and copyable submission examples. Replace the literal `YOUR_CHANNEL_TOKEN` placeholder before submitting. Deleting a channel requires confirmation and cascades its reports; revoking a token keeps existing reports. Global Settings contains account and Local Magpie configuration. The dedicated `/tags` page and `/tokens` page both live in the Settings sidebar group; `/tokens` manages all active Query, Watchlist, Channel, and Site Admin tokens in grouped tables, each with credential-free copyable agent instructions, shared search, channel filter prefill, prefixes, orthogonal scopes, resource scope pickers, tags, and usage metadata (see [Query tokens](16-query-tokens.md)). Closing the creation dialog clears its one-time secret. Renaming a token changes future submission source names without altering historical report source labels.
 
 Every content page uses Basalt `PageHeader` with a title and description, except mobile Channel reading/list routes where one compact sticky Basalt `AppHeader` replaces duplicate chrome while desktop retains `PageHeader`. Use Basalt dialogs for resource creation/editing and confirmation; inline tag assignment uses its Popover. Primary reading content uses the brightest Basalt surface (`LayerCard.Well` / `--basalt-bright`), with secondary panels, lists, action bars and page chrome progressively dimmer in both themes. The same surface hierarchy applies to watchlist content and dashboard metrics.
 
@@ -216,9 +217,10 @@ Demo reset replaces the catalog. See the [fixture matrix](13-environment-fixture
 
 | Method | Browser route | Contract |
 |---|---|---|
-| GET | `/api/tokens` | `ManagedToken[]`; all active account-owned credentials, channel names and token tags; no hashes or secrets |
-| GET / POST | `/api/push-tokens` | Watchlist-only list / create with `{ label }`; creation returns the one-time secret |
-| PATCH | `/api/push-tokens/:id` | `{ label }` / `{ updated: true }`; active Watchlist token only |
-| DELETE | `/api/push-tokens/:id` | Revoke owned token |
+| GET | `/api/tokens` | `ManagedToken[]`; all active account-owned credentials with groups, scopes, `resourceScope`, and token tags; no hashes or secrets |
+| POST | `/api/tokens` | Create with `{ label, group, scopes, resourceScope }`; returns `ManagedToken & { token: string }` (one-time plaintext secret) |
+| PATCH | `/api/tokens/:id` | Update `{ label, group, scopes, resourceScope }` / `ManagedToken`; active owned token only |
+| PUT | `/api/tokens/:id/tags` | `{ tagIds: number[] }` / `Tag[]` |
+| DELETE | `/api/tokens/:id` | Revoke owned token (`{ revoked: true }`) |
 
-Management requires browser Access authentication and same-origin mutation checks. The ingest hostname does not expose these routes, and Bearer producer keys grant no administration rights. Rename labels are trimmed and validated at 1–64 characters. Lists exclude revoked tokens, while retained reports keep their source and tag associations.
+Management requires browser Access authentication and same-origin mutation checks. The ingest hostname does not expose these routes, and Bearer keys (including Site Admin) grant no token administration rights. Labels are trimmed and validated at 1–64 characters. Lists exclude revoked tokens, while retained reports keep their source and tag associations.

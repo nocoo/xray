@@ -487,12 +487,14 @@ pushTokenAuth → size/rate limits → parse API v1 canonical envelope (R4-06)
 | GET | `/api/v1/query` | **ingest** | Bearer `query:read`; [query contract](16-query-tokens.md) |
 | GET | `/api/v1/ingest/graph` | **ingest** | Bearer `ingest:read` |
 | POST | `/api/v1/ingest/push` | **ingest** | Bearer `ingest:push` |
+| GET/PATCH/DELETE | `/api/v1/ingest/watchlists/:id/items*` | **ingest** | Bearer `posts:read` / `posts:write` + `resourceScope.watchlists` |
+| GET/POST/PATCH/DELETE | `/api/v1/ingest/watchlists/:id/members*` | **ingest** | Bearer `members:read` / `members:write` + `resourceScope.watchlists` |
+| GET/POST/PATCH/DELETE | `/api/v1/ingest/articles*` | **ingest** | Bearer `articles:read|write|update|delete` + `resourceScope.channels` |
+| GET/POST/PUT/PATCH/DELETE | `/api/v1/admin/*` | **ingest** | Bearer account-wide admin scopes (`watchlists|channels|groups|tags|settings:manage`) |
 | GET | `/api/watchlists/:id/items` | browser | Access |
-| POST | `/api/watchlists/:id/translate` | browser | Access |
-| POST | `/api/query-tokens` | browser | Access + Origin |
-| PATCH/DELETE | `/api/query-tokens/:id` | browser | Access + Origin |
-| GET/POST | `/api/push-tokens` | browser | Access |
-| DELETE | `/api/push-tokens/:id` | browser | Access |
+| PUT | `/api/watchlists/:id/translations` | browser | Access + Origin (local Magpie batch sync) |
+| GET/POST/PATCH/DELETE | `/api/tokens`, `/api/tokens/:id` | browser | Access + Origin (mutations) |
+| PUT | `/api/tokens/:id/tags` | browser | Access + Origin |
 | GET | `/api/live` | both | public |
 
 ## 9. TweAPI purge check

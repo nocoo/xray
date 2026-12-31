@@ -166,16 +166,17 @@ Profile (email from Access); `ingest.windowHours` (**1–168**, default 24) via 
 
 ### Agent tokens (`/tokens`)
 
-The Settings sidebar group's Tokens page manages active Query, Watchlist and Channel credentials in three independent tables. It supports creation, editing, revocation, shared search and channel-token tags. Each table offers a preview and one-click copy of its agent instructions without credential values. Query credentials default to all current/future sources or allow a multi-select combination of watchlists and channels; the owner can edit that access. Grants define authorization only: agents discover allowed IDs and query each watchlist or channel separately, with independent source-bound pagination. [Query API contract](16-query-tokens.md). Channel article tokens are also managed at `/channels/:channelId/settings` and carry only `articles:write`; see [Channels](11-channels.md). Account and AI configuration remain separate at `/settings`.
+The Settings sidebar group's Tokens page manages active Query, Watchlist, Channel, and Site Admin credentials in grouped tables backed by one orthogonal model (`scopes` × `resourceScope: { watchlists, channels }`). It supports creation, editing (label, group, scopes, and resource boundaries), revocation, shared search, channel-filtered creation (`/tokens?channelId=:id`), and token tags. Each group offers a preview and one-click copy of its agent instructions without credential values. Query credentials default to all sources or a multi-select combination of watchlists and channels; agents discover allowed IDs and query each source separately with source-bound pagination ([Query API contract](16-query-tokens.md)). Site Admin scopes (`watchlists:manage`, `channels:manage`, `groups:manage`, `tags:manage`, `settings:manage`) apply account-wide and never administer tokens or zhe.to secrets. `/channels/:channelId/settings` links directly to `/tokens?channelId=:id` with that channel pre-filtered and pre-selected on creation ([Channels](11-channels.md)). Account and Local Magpie configuration remain separate at `/settings`.
 
 | Action | Auth | Behavior |
 |--------|------|----------|
-| List | Access | label, `token_prefix`, created, last_used — never full secret |
-| Create | Access + Origin check | full `xray_pt_…` plaintext **once**; store prefix + SHA-256 hash; default scopes `ingest:read` + `ingest:push` |
-| Rename | Access + Origin check | `PATCH /api/push-tokens/:id`; label only, no credential rotation or scope changes |
-| Revoke | Access + Origin check | `DELETE /api/push-tokens/:id` |
+| List | Access | `GET /api/tokens`; label, group, `tokenPrefix`, scopes, `resourceScope`, tags, timestamps — never full secret |
+| Create | Access + Origin check | `POST /api/tokens`; returns full `xray_pt_…` plaintext **once**; stores prefix + SHA-256 hash |
+| Update | Access + Origin check | `PATCH /api/tokens/:id`; updates label, group, scopes, and `resourceScope` without rotating the secret |
+| Tags | Access + Origin check | `PUT /api/tokens/:id/tags`; assigns up to 20 tenant tags |
+| Revoke | Access + Origin check | `DELETE /api/tokens/:id` |
 
-Token is ingest **auth** (XR-29): same secret for `GET /api/v1/ingest/graph` and `POST /api/v1/ingest/push`. It does not call browser CRUD.
+Tokens authenticate Bearer requests on `xray-ingest.worker.hexly.ai`. They never administer tokens or zhe.to integration secrets.
 
 ## 8. UI porting
 

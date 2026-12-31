@@ -7,62 +7,64 @@ rate-limit binding. Plaintext appears only in the creation response.
 
 ## Capabilities And Hosts
 
-| Credential | Allowed agent capability | Binding |
+| Token group | Default scopes | Resource boundary |
 |---|---|---|
-| Watchlist | `ingest:read`, `ingest:push` | Account producer graph and ingestion |
-| Channel | `articles:write` | One channel |
-| Query | `query:read` only | Account-wide or selected sources |
+| Query | `query:read` | `resourceScope` (`watchlists` / `channels`: `"all"` or IDs) |
+| Watchlist | `ingest:read`, `ingest:push`, `posts:read`, `posts:write`, `members:read`, `members:write` | `resourceScope.watchlists` (`"all"` or IDs) |
+| Channel | `articles:read`, `articles:write`, `articles:update`, `articles:delete` | `resourceScope.channels` (`"all"` or IDs) |
+| Site Admin | `watchlists:manage`, `channels:manage`, `groups:manage`, `tags:manage`, `settings:manage` | Account-wide (not restricted by `resourceScope`) |
 
-`GET /api/v1/query` and `GET /api/v1/query/sources` are available on `xray-ingest.worker.hexly.ai`, the staging
-ingest hostname, and the managed local Worker. It is unavailable on browser
-hosts, even with an Access JWT. Watchlist/channel credentials cannot query;
-query credentials cannot ingest, obtain a producer graph, or administer tokens.
-Mixed query/producer scopes fail closed. Unknown hosts are rejected.
+`GET /api/v1/query` and `GET /api/v1/query/sources` are available on `xray-ingest.worker.hexly.ai`
+and the managed local Worker. They are unavailable on browser hosts, even with an Access JWT.
+Scopes are orthogonal: a token accesses queries only if its `scopes` include `query:read` and its
+`resourceScope` permits the requested source. Unknown and retired staging hosts are rejected.
 
 Administration requires the browser owner's verified Cloudflare Access
 identity. Mutations retain the normal browser Origin guard. Bearer authentication
-never authorizes administration. Token lists, agent instructions and logs must
-never contain stored hashes or plaintext credentials.
+(including Site Admin) never authorizes token administration. Token lists, agent
+instructions and logs must never contain stored hashes or plaintext credentials.
 
 ## Management Contract
 
-In the UI, `/tokens` (in the Settings sidebar group) manages active Query, Watchlist
-and Channel tokens in three independent tables, each with credential-free copyable
+In the UI, `/tokens` (in the Settings sidebar group) manages active Query, Watchlist,
+Channel, and Site Admin tokens in grouped tables, each with credential-free copyable
 agent instructions.
 
 All management responses use `{ success: true, data: ... }`. Validation and
 ownership errors use the existing API error envelope. The shared contract is:
 
 ```ts
-type TokenKind = "watchlist" | "channel" | "query";
-type QueryTokenAccess = {
-  mode: "all" | "selected";
-  watchlistIds: number[];
-  channelIds: number[];
+type TokenGroup = "query" | "watchlist" | "channel" | "admin";
+type ResourceTarget = "all" | number[];
+type TokenResourceScope = {
+  watchlists: ResourceTarget;
+  channels: ResourceTarget;
 };
-type QueryTokenInput = { label: string; access: QueryTokenAccess };
+type TokenInput = {
+  label: string;
+  group: TokenGroup;
+  scopes: TokenScope[];
+  resourceScope: TokenResourceScope;
+};
 ```
 
 | Endpoint | Request | Success |
 |---|---|---|
-| `POST /api/query-tokens` | Complete `QueryTokenInput` | 201, `ManagedToken & { token: string }` |
-| `PATCH /api/query-tokens/:id` | Complete `QueryTokenInput` | 200, `{ updated: true }` |
-| `DELETE /api/query-tokens/:id` | None | 200, `{ revoked: true }` |
-| `GET /api/tokens` | None | All active account token metadata |
+| `GET /api/tokens` | None | All active account `ManagedToken[]` |
+| `POST /api/tokens` | Complete `TokenInput` | 201, `ManagedToken & { token: string }` |
+| `PATCH /api/tokens/:id` | Complete `TokenInput` | 200, `ManagedToken` |
+| `DELETE /api/tokens/:id` | None | 200, `{ revoked: true }` |
+| `PUT /api/tokens/:id/tags` | `{ tagIds: number[] }` | 200, `Tag[]` |
 
-`ManagedToken` requires `kind` and `queryAccess`. Non-query tokens have
-`queryAccess: null`; query tokens have `channelId: null`, `channelName: null`,
-`tags: []` and `scopes: ["query:read"]`. Existing watchlist-only listing, renaming
-and revocation cannot classify or modify query credentials. Query management
-cannot modify producer credentials. Revoked and foreign credentials return 404
-on management operations; revoked Bearer credentials return 401 on queries.
+Revoked and foreign credentials return 404 on management operations; revoked Bearer
+credentials return 401 on queries.
 
 Labels are trimmed and must contain 1..64 characters. Grants reject unknown
-fields, non-positive/unsafe integer IDs and unknown modes. IDs are deduplicated
-and sorted. `all` requires empty ID arrays; it grants all current and future
-watchlists and channels owned by the account. `selected` requires at least one
-source, with at most 100 source IDs total in the submitted arrays. Watchlists and
-channels may be combined freely. `selected` never means `all`, including after
+fields, non-positive/unsafe integer IDs and unknown targets. IDs are deduplicated
+and sorted. `"all"` grants all current and future watchlists or channels owned by
+the account; an ID array grants only those IDs, with at most 100 explicit resource
+IDs total across `watchlists` and `channels`. Watchlists and channels may be combined
+freely. An explicit list never means `"all"`, including after
 a resource deletion. Deleted IDs can remain in metadata but match no content;
 replacement grants must name existing owned resources. A label/grant edit
 preserves the credential, creation time and scope.

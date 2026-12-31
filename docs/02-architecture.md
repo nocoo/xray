@@ -28,17 +28,15 @@ xray/
 | Hostname | CF Access | Traffic |
 |----------|-----------|---------|
 | **`xray.hexly.ai`** (prod browser) | **Required** (Google IdP) | SPA + browser `/api/*` |
-| **`xray-ingest.worker.hexly.ai`** (prod agents) | **No interactive Access login** | Bearer agent: graph, watchlist push, channel articles, read-only queries; public live |
-| **`xray-staging.hexly.ai`** (pre-cutover smoke) | **Same Access app/AUD as prod browser** (R6-01) | SPA + browser APIs |
-| **`xray-ingest-staging.worker.hexly.ai`** | **No interactive Access login** | Same restricted agent routes |
+| **`xray-ingest.worker.hexly.ai`** (prod agents) | **No interactive Access login** | Bearer agent: `/api/v1/ingest/*`, `/api/v1/query*`, `/api/v1/admin/*`; public `/api/live` |
 | **`xray.dev.hexly.ai`** (local Caddy) | Verified fixture JWT for Demo/E2E; real Access for local Prod | Managed gateway + Vite or built SPA |
 | Managed local Wrangler | Signed fixture issuer + normal JWT verification | Native Demo/E2E resources; L2/L3 use fresh E2E instances |
 
 The canonical ingest hostname is live in production and is the required producer target. See [Channels](11-channels.md#production-cutover).
 
-Channel keys extend the existing hashed-token store with a required channel binding and the `articles:write` scope. They cannot read the watchlist graph or submit watchlist items. Browser-only channel routes manage names, keys, tags, and reports. Articles live in their own D1 table, ordered by report date rather than ingestion time. Producer retries use `(channel_id, external_id)` deduplication and cannot overwrite content. Browser owners may edit content while preserving the external ID and source, or delete a report; deletion releases its external ID for a future submission. Channel and key tags reuse the tenant tag catalog with atomically replaced join-table associations. The UI renders stored Markdown and loads HTTPS image links directly; no image storage or server-side image fetching is involved. The full DTO and route matrix is in [Channels](11-channels.md).
+Unified API tokens extend the hashed-token store (`push_tokens`) with orthogonal `scopes` and `resource_scope` (`{ watchlists: "all" | number[], channels: "all" | number[] }`) grouped under `query`, `watchlist`, `channel`, and `admin` (migration `0013_unified_tokens.sql`). Browser-only routes manage token lifecycle, zhe.to secrets, reading state, and link previews. Articles live in their own D1 table, ordered by report date rather than ingestion time. Producer retries use `(channel_id, external_id)` deduplication and cannot overwrite content via `POST`. Channel and token tags reuse the tenant tag catalog with atomically replaced join-table associations. The UI renders stored Markdown and loads HTTPS image links directly; no image storage or server-side image fetching is involved. The full DTO and route matrix is in [Channels](11-channels.md).
 
-**Access AUD**: single browser Access application covers `xray.hexly.ai` + `xray-staging.hexly.ai` (one `CF_ACCESS_AUD`). Do **not** create a second Access app for staging unless docs and env add `CF_ACCESS_AUD_STAGING` — MVP uses one AUD.
+**Access AUD**: single browser Access application covers `xray.hexly.ai` (`CF_ACCESS_AUD`).
 
 ```
 Browser ──HTTPS──► CF Access (Google) ──► xray.hexly.ai ──► Worker
@@ -48,10 +46,9 @@ Browser ──HTTPS──► CF Access (Google) ──► xray.hexly.ai ──�
 Agent  ──HTTPS + Bearer──► xray-ingest.worker.hexly.ai ──► same Worker
                               (no Access edge)
                               ├─ GET  /api/live
-                              ├─ GET  /api/v1/ingest/graph   (ingest:read)
-                              ├─ POST /api/v1/ingest/push    (ingest:push)
-                              ├─ POST /api/v1/ingest/articles (articles:write)
-                              └─ GET  /api/v1/query          (query:read)
+                              ├─ /api/v1/ingest/*  (watchlist & channel scopes)
+                              ├─ /api/v1/query*    (query:read)
+                              └─ /api/v1/admin/*   (account-wide admin scopes)
                                  (pushTokenAuth → user_id;
                                   reject all other paths with 404)
 ```
@@ -115,20 +112,17 @@ Push token is **agent authentication**, not a write-only capability.
 
 - `Authorization: Bearer <push_token>` → hash lookup → `user_id` (tenant).
 - **Not** Access JWT. Not a browser session.
-- Ingest allowlist (same token, both directions):
-  - `GET /api/v1/ingest/graph` — requires scope `ingest:read`. Returns that user's watchlists + `x.com` members (shape = producer `parseMembersGraph`).
-  - `POST /api/v1/ingest/push` — requires scope `ingest:push`.
-  - `POST /api/v1/ingest/articles` — requires a channel-bound key with `articles:write`.
-  - `GET /api/v1/query/sources` — requires `query:read`; only authorized live watchlist/channel IDs and names.
-  - `GET /api/v1/query` — requires `query:read` and explicit all/selected access; exactly one `watchlistId` or `channelId` per request, source-bound cursors, never merged results or read-state mutations. [Contract](16-query-tokens.md).
-- Mint default scopes: `["ingest:read","ingest:push"]`. Missing scope → 403. Tokens minted with only `ingest:push` do **not** gain read; remint.
-- Token does **not** unlock browser CRUD, Groups, AI, settings, zhe.to, or token admin.
+- Ingest & admin allowlist (orthogonal scopes checked per route):
+  - `/api/v1/ingest/graph`, `/api/v1/ingest/push`, `/api/v1/ingest/watchlists/:id/items*`, `/api/v1/ingest/watchlists/:id/members*` — checked against watchlist scopes (`ingest:read`, `ingest:push`, `posts:read`, `posts:write`, `members:read`, `members:write`) and `resourceScope.watchlists`.
+  - `/api/v1/ingest/articles*` — checked against channel scopes (`articles:read`, `articles:write`, `articles:update`, `articles:delete`) and `resourceScope.channels`.
+  - `GET /api/v1/query/sources` and `GET /api/v1/query` — requires `query:read` and explicit `resourceScope`; exactly one `watchlistId` or `channelId` per request, source-bound cursors, never merged results or read-state mutations. [Contract](16-query-tokens.md).
+  - `/api/v1/admin/*` — requires account-wide admin scopes (`watchlists:manage`, `channels:manage`, `groups:manage`, `tags:manage`, `settings:manage`); not restricted by `resourceScope`.
+- Bearer tokens **never** unlock token administration (`/api/tokens*`) or zhe.to integration secrets (`/api/integrations/zheto*`).
 
 ### Token CRUD — browser host only
 
-- `GET /api/tokens` (all active account tokens), `GET/POST /api/push-tokens`, `PATCH/DELETE /api/push-tokens/:id`
-- `POST /api/query-tokens`, `PATCH/DELETE /api/query-tokens/:id` — browser-only query credential and source access management.
-- Access session required; Bearer tokens **cannot** mint/revoke tokens.
+- `GET /api/tokens`, `POST /api/tokens`, `PATCH /api/tokens/:id`, `DELETE /api/tokens/:id`, `PUT /api/tokens/:id/tags`
+- Access session + same-origin checks required; Bearer tokens **cannot** mint, edit, tag, or revoke tokens.
 
 ### Local authentication and external resources
 
@@ -184,13 +178,12 @@ middleware: accessAuth | pushTokenAuth | originCheck
 
 | Host | Path | Expect |
 |------|------|--------|
-| ingest / ingest-staging | POST /api/v1/ingest/push + Bearer | 200/4xx business |
-| ingest / ingest-staging | GET /api/v1/ingest/graph + Bearer | 200 + owner graph; 401/403 otherwise |
-| ingest / ingest-staging | GET /api/live | 200 |
-| ingest / ingest-staging | GET /api/me or SPA / | **404** |
-| ingest / ingest-staging | GET /api/watchlists (browser CRUD) | **404** |
-| browser / staging-browser | POST push or GET graph Bearer-only | **401** / **404** (agent routes not on browser host) |
-| unknown Host | any | 404 |
+| ingest (`xray-ingest.worker.hexly.ai`) | `/api/v1/ingest/*`, `/api/v1/query*`, `/api/v1/admin/*` + Bearer | 200/4xx business |
+| ingest | GET /api/live | 200 |
+| ingest | GET /api/me or SPA / | **404** |
+| ingest | GET /api/watchlists or /api/tokens (browser CRUD) | **404** |
+| browser (`xray.hexly.ai`) | `/api/v1/*` Bearer-only | **404** (agent routes not on browser host) |
+| unknown / retired staging Host | any | 404 |
 
 ## 6. Ingest model (push-first, no auto refresh)
 
@@ -288,8 +281,8 @@ AAD := utf8(user_id || ":" || field_name)   # e.g. userId:ai.api_key
 |---------|--------|
 | Table | `push_tokens` (see 03) |
 | Mint | Browser + Access only; return plaintext once |
-| API | `GET /api/tokens`, `GET /api/push-tokens`, `POST /api/push-tokens`, `PATCH/DELETE /api/push-tokens/:id`, `POST /api/query-tokens`, `PATCH/DELETE /api/query-tokens/:id` |
-| UI | Settings sidebar → Tokens manages Query, Watchlist and Channel tokens in separate tables globally; Channels → channel settings also manages that channel's tokens |
+| API | `GET /api/tokens`, `POST /api/tokens`, `PATCH /api/tokens/:id`, `DELETE /api/tokens/:id`, `PUT /api/tokens/:id/tags` |
+| UI | Settings sidebar → Tokens manages Query, Watchlist, Channel, and Site Admin tokens in grouped tables; Channels → channel settings links to `/tokens?channelId=:id` |
 
 ## 9. zhe.to
 
