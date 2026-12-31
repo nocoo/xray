@@ -2,6 +2,12 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.9.0
+
+### Fixed
+
+- Render x articles as markdown in reader
+
 ## v2.8.29
 
 ### Added
