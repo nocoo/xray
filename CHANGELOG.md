@@ -2,6 +2,16 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.9.3
+
+### Added
+
+- Add channel get api and drop staging hosts
+
+### Changed
+
+- Sync token, admin, and host contracts
+
 ## v2.9.2
 
 ### Fixed
