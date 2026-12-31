@@ -28,9 +28,14 @@ async function seed(request: APIRequestContext) {
 	}
 	const keys: { id: number; token: string }[] = [];
 	for (const label of ["Alpha source", "Beta source", "Untagged source"]) {
-		const r = await request.post(`${WORKER}/api/channels/${channelId}/keys`, {
+		const r = await request.post(`${WORKER}/api/tokens`, {
 			headers: browserApiHeaders,
-			data: { label },
+			data: {
+				label,
+				group: "channel",
+				scopes: ["articles:read", "articles:write"],
+				resourceScope: { watchlists: [], channels: [channelId] },
+			},
 		});
 		expect(r.status()).toBe(201);
 		keys.push((await r.json()).data);
@@ -43,8 +48,8 @@ async function seed(request: APIRequestContext) {
 		).toBe(200);
 	};
 	await assign(`/api/channels/${channelId}/tags`, [tags[0].id]);
-	await assign(`/api/channels/${channelId}/keys/${keys[0].id}/tags`, [tags[0].id, tags[1].id]);
-	await assign(`/api/channels/${channelId}/keys/${keys[1].id}/tags`, [tags[2].id]);
+	await assign(`/api/tokens/${keys[0].id}/tags`, [tags[0].id, tags[1].id]);
+	await assign(`/api/tokens/${keys[1].id}/tags`, [tags[2].id]);
 	const reports: { id: number; title: string }[] = [];
 	const add = async (
 		title: string,
@@ -74,7 +79,7 @@ async function seed(request: APIRequestContext) {
 	await add("Wrong keyword", `${month}-11`, 0, "", "Unrelated content");
 	expect(
 		(
-			await request.delete(`${WORKER}/api/channels/${channelId}/keys/${keys[0].id}`, {
+			await request.delete(`${WORKER}/api/tokens/${keys[0].id}`, {
 				headers: browserApiHeaders,
 			})
 		).status(),

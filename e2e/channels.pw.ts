@@ -135,31 +135,14 @@ test("channel creation, one-time key, delivery, reader navigation and revocation
 		page.locator('header[data-slot="page-header"]').getByRole("heading", { name, exact: true }),
 	).toBeVisible();
 	await expect(page.getByText("Profile and push tokens.", { exact: true })).toBeVisible();
-	await expect(page.getByRole("heading", { name: "Push tokens", exact: true })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Publishing tokens", exact: true })).toBeVisible();
 	await expect(
 		page.getByText(/Organize this channel with shared labels|Copied examples use/),
 	).toHaveCount(0);
 	await expect(
 		page.getByText(`POST ${INGEST}/api/v1/ingest/articles`, { exact: true }),
 	).toHaveCount(0);
-	await page.getByRole("button", { name: "Create token", exact: true }).click();
-	const tokenDialog = page.getByRole("dialog", { name: "Create push token", exact: true });
-	await tokenDialog.getByLabel("Token name", { exact: true }).fill("Fundly Agent");
-	await tokenDialog.getByRole("button", { name: "Create token", exact: true }).click();
-	const keyField = page.getByLabel("API key", { exact: true });
-	await expect(keyField).toBeVisible();
-	await expect(page.getByText("This key is shown only once.", { exact: true })).toBeVisible();
-	const token = await keyField.inputValue();
-	expect(token).toMatch(/^xray_pt_/);
 	await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-	await page.getByRole("button", { name: "Copy key", exact: true }).click();
-	await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(token);
-	await page
-		.getByRole("dialog", { name: "Token created", exact: true })
-		.getByRole("button", { name: "Done", exact: true })
-		.click();
-	await expect(page.getByRole("button", { name: "Create token", exact: true })).toBeFocused();
-	await expect(keyField).toHaveCount(0);
 	await page.getByRole("button", { name: "Copy example", exact: true }).click();
 	await expect
 		.poll(() => page.evaluate(() => navigator.clipboard.readText()))
@@ -168,10 +151,27 @@ test("channel creation, one-time key, delivery, reader navigation and revocation
 	expect(example).toContain("markdown");
 	expect(example).toContain("cat > report.json");
 	expect(example).toContain("curl '");
-	expect(example).toContain("/api/v1/ingest/articles");
+	expect(example).toContain(`/api/v1/ingest/articles?channelId=${channelId}`);
 	expect(example).toContain("Authorization: Bearer YOUR_CHANNEL_TOKEN");
-	expect(example.includes(token)).toBe(false);
 	expect(example).toContain("--data @report.json");
+	// Navigate to Tokens page via channel shortcut with channelId filter pre-applied
+	await page.getByRole("link", { name: "Manage channel tokens", exact: true }).click();
+	await expect(page).toHaveURL(new RegExp(`/tokens\\?channelId=${channelId}$`));
+	await expect(page.getByTestId("channel-token-filter")).toContainText(name);
+	await page.getByRole("button", { name: `Create token for ${name}`, exact: true }).click();
+	const tokenDialog = page.getByRole("dialog", { name: "Create token", exact: true });
+	await tokenDialog.getByLabel("Token name").fill("Fundly Agent");
+	await tokenDialog.getByRole("button", { name: "Create token", exact: true }).click();
+	const secretDialog = page.getByRole("dialog", { name: "Save this token now", exact: true });
+	const keyField = secretDialog.getByLabel("Token secret", { exact: true });
+	await expect(keyField).toBeVisible();
+	const token = await keyField.inputValue();
+	expect(token).toMatch(/^xray_pt_/);
+	expect(example.includes(token)).toBe(false);
+	await secretDialog.getByRole("button", { name: "Copy", exact: true }).click();
+	await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(token);
+	await secretDialog.getByRole("button", { name: "Done", exact: true }).click();
+	await expect(keyField).toHaveCount(0);
 	const ids: number[] = [];
 	for (const [index, date] of ["2026-09-21", "2026-09-22"].entries()) {
 		const result = await request.post(`${INGEST}/api/v1/ingest/articles`, {
@@ -371,10 +371,11 @@ test("channel creation, one-time key, delivery, reader navigation and revocation
 	await expect(page.getByRole("button", { name: /研发日报 · 2026-09-21/ })).toBeVisible();
 	await page.getByRole("link", { name: "Manage channel", exact: true }).click();
 	await expect(page).toHaveURL(new RegExp(`/channels/${channelId}/settings$`));
-	await expect(page.getByLabel("API key", { exact: true })).toHaveCount(0);
-	await expect(page.getByRole("button", { name: "Copy key", exact: true })).toHaveCount(0);
+	await page.getByRole("link", { name: "Manage channel tokens", exact: true }).click();
+	await expect(page).toHaveURL(new RegExp(`/tokens\\?channelId=${channelId}$`));
+	await expect(page.getByLabel("Token secret", { exact: true })).toHaveCount(0);
 	await page.getByRole("button", { name: "Revoke Fundly Agent", exact: true }).click();
-	const confirmation = page.getByRole("alertdialog", { name: "Revoke push token?", exact: true });
+	const confirmation = page.getByRole("alertdialog", { name: "Revoke token?", exact: true });
 	await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
 	await expect(confirmation).toHaveCount(0);
 	await expect(

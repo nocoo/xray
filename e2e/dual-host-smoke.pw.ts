@@ -31,9 +31,14 @@ test.describe("dual-host smoke", () => {
 		const wl = (await wlRes.json()) as { data: { id: number } };
 		const wlId = wl.data.id;
 
-		const tokRes = await request.post(`${WORKER}/api/push-tokens`, {
+		const tokRes = await request.post(`${WORKER}/api/tokens`, {
 			headers: browserApiHeaders,
-			data: { label: "pw-smoke" },
+			data: {
+				label: "pw-smoke",
+				group: "watchlist",
+				scopes: ["ingest:read", "ingest:push"],
+				resourceScope: { watchlists: "all", channels: [] },
+			},
 		});
 		expect(tokRes.ok()).toBeTruthy();
 		const tok = (await tokRes.json()) as { data: { token: string } };

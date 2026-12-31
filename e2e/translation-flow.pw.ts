@@ -355,11 +355,13 @@ async function createSeededWatchlist(
 	expect(wlRes.status()).toBe(201);
 	const wl = (await wlRes.json()).data as { id: number };
 
-	const tokRes = await request.post(`${WORKER}/api/push-tokens`, {
+	const tokRes = await request.post(`${WORKER}/api/tokens`, {
 		headers: browserApiHeaders,
 		data: {
 			label: `e2e-tr-${Date.now()}`,
+			group: "watchlist",
 			scopes: ["ingest:read", "ingest:push", "posts:read", "posts:write"],
+			resourceScope: { watchlists: "all", channels: [] },
 		},
 	});
 	expect(tokRes.status()).toBe(201);

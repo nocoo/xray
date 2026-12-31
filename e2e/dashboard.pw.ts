@@ -60,9 +60,14 @@ test("dashboard counts real channel and watchlist submissions equally, including
 		});
 		expect(channel.status()).toBe(201);
 		const channelId = (await channel.json()).data.id;
-		const issued = await request.post(`${runtime.url}/api/channels/${channelId}/keys`, {
+		const issued = await request.post(`${runtime.url}/api/tokens`, {
 			headers,
-			data: { label: "Dashboard reporter" },
+			data: {
+				label: "Dashboard reporter",
+				group: "channel",
+				scopes: ["articles:read", "articles:write"],
+				resourceScope: { watchlists: [], channels: [channelId] },
+			},
 		});
 		expect(issued.status()).toBe(201);
 		const reportToken = (await issued.json()).data.token;
@@ -111,9 +116,14 @@ test("dashboard counts real channel and watchlist submissions equally, including
 		});
 		expect(watchlist.status()).toBe(201);
 		const watchlistId = (await watchlist.json()).data.id;
-		const token = await request.post(`${runtime.url}/api/push-tokens`, {
+		const token = await request.post(`${runtime.url}/api/tokens`, {
 			headers,
-			data: { label: "Dashboard collector" },
+			data: {
+				label: "Dashboard collector",
+				group: "watchlist",
+				scopes: ["ingest:read", "ingest:push"],
+				resourceScope: { watchlists: "all", channels: [] },
+			},
 		});
 		expect(token.status()).toBe(201);
 		const pushToken = (await token.json()).data.token;

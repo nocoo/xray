@@ -24,9 +24,14 @@ test.describe("L3 tokens + settings + zheto shells", () => {
 		await expect(page.getByLabel("Translation prompt")).toBeVisible();
 		await expect(page.getByText("Local Magpie", { exact: true })).toBeVisible();
 
-		const tok = await request.post(`${WORKER}/api/push-tokens`, {
+		const tok = await request.post(`${WORKER}/api/tokens`, {
 			headers: browserApiHeaders,
-			data: { label: `pw-tok-${Date.now()}` },
+			data: {
+				label: `pw-tok-${Date.now()}`,
+				group: "watchlist",
+				scopes: ["ingest:read", "ingest:push"],
+				resourceScope: { watchlists: "all", channels: [] },
+			},
 		});
 		expect(tok.ok()).toBeTruthy();
 
