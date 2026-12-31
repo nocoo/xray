@@ -142,7 +142,7 @@ const GROUP_STYLE: Record<
 		icon: ScanSearch,
 		tone: "bg-basalt-tag-teal text-basalt-tag-teal-foreground",
 		tagColor: "teal",
-		label: "Read only",
+		label: "Query",
 	},
 	watchlist: {
 		icon: Eye,

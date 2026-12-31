@@ -210,9 +210,28 @@ export function TokenEditorDialog({
 	const [resourceScope, setResourceScope] = useState<TokenResourceScope>(initialResourceScope);
 	const secretInput = useRef<HTMLInputElement>(null);
 
-	const validation = parseTokenInput({ label: label || "x", group, scopes, resourceScope });
-	const showWatchlistScope = hasWatchlistScope(scopes) || hasQueryScope(scopes);
-	const showChannelScope = hasChannelScope(scopes) || hasQueryScope(scopes);
+	const watchlistIdsPresent = new Set(state.watchlists.map((w) => w.id));
+	const channelIdsPresent = new Set(state.channels.map((c) => c.id));
+	const hasStaleWatchlists =
+		Array.isArray(resourceScope.watchlists) &&
+		resourceScope.watchlists.some((id) => !watchlistIdsPresent.has(id));
+	const hasStaleChannels =
+		Array.isArray(resourceScope.channels) &&
+		resourceScope.channels.some((id) => !channelIdsPresent.has(id));
+
+	const showWatchlistScope =
+		hasWatchlistScope(scopes) || hasQueryScope(scopes) || hasStaleWatchlists;
+	const showChannelScope = hasChannelScope(scopes) || hasQueryScope(scopes) || hasStaleChannels;
+	const normalizedResourceScope: TokenResourceScope = {
+		watchlists: hasWatchlistScope(scopes) || hasQueryScope(scopes) ? resourceScope.watchlists : [],
+		channels: hasChannelScope(scopes) || hasQueryScope(scopes) ? resourceScope.channels : [],
+	};
+	const validation = parseTokenInput({
+		label: label || "x",
+		group,
+		scopes,
+		resourceScope: normalizedResourceScope,
+	});
 
 	useUnsavedDraft(
 		state.busy ||
@@ -276,7 +295,7 @@ export function TokenEditorDialog({
 	};
 
 	const submit = async () => {
-		const input = { label, group, scopes, resourceScope };
+		const input = { label, group, scopes, resourceScope: normalizedResourceScope };
 		if (editing) {
 			if (await vm.update(editing.id, input)) onClose();
 			return;
@@ -357,7 +376,7 @@ export function TokenEditorDialog({
 										<SelectValue />
 									</SelectTrigger>
 									<SelectContent>
-										<SelectItem value="query">Read-only query</SelectItem>
+										<SelectItem value="query">Query</SelectItem>
 										<SelectItem value="watchlist">Watchlist ingestion</SelectItem>
 										<SelectItem value="channel">Channel publishing</SelectItem>
 										<SelectItem value="admin">Site Admin</SelectItem>

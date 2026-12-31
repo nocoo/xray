@@ -128,7 +128,7 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 				defaultIconColor="hidden text-basalt-tag-rose-foreground sm:block"
 				items={[
 					{ label: "Reports", value: channel.articleCount, icon: FileText },
-					{ label: "Active tokens", value: channel.activeKeyCount, icon: KeyRound },
+					{ label: "Publishing tokens", value: channel.activeKeyCount, icon: KeyRound },
 					{ label: "Latest report", value: channel.latestReportDate ?? "—", icon: CalendarDays },
 					{
 						label: "Last received",
@@ -226,7 +226,7 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 					<p className="text-sm text-basalt-muted-foreground">
 						{channel.activeKeyCount > 0
 							? `${channel.activeKeyCount} active token${channel.activeKeyCount === 1 ? "" : "s"} can publish to this channel. Manage or create scoped tokens on the Tokens page.`
-							: "No active tokens are scoped to this channel yet. Open the Tokens page with this channel pre-filtered to create one."}
+							: "No active tokens can publish to this channel yet. Open the Tokens page with this channel pre-filtered to create one."}
 					</p>
 				</LayerCard>
 			</SectionRule>

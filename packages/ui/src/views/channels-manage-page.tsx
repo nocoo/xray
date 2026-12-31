@@ -219,7 +219,7 @@ export function ChannelsManagePage() {
 							icon: FileText,
 						},
 						{
-							label: "Active tokens",
+							label: "Publishing grants",
 							value: state.channels.reduce((total, channel) => total + channel.activeKeyCount, 0),
 							icon: KeyRound,
 						},

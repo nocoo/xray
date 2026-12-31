@@ -43,9 +43,9 @@ import { useVm } from "@/viewmodels/use-vm";
 const sections = [
 	{
 		group: "query",
-		label: "Read-only",
-		title: "Read-only query",
-		emptyDescription: "Create a read-only token to query authorized watchlists and channels.",
+		label: "Query",
+		title: "Query",
+		emptyDescription: "Create a query token to read authorized watchlists and channels.",
 		icon: ScanSearch,
 		tone: "text-basalt-tag-teal-foreground",
 		labelTone: "green" as const,
