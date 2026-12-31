@@ -97,6 +97,8 @@ function ResourceTargetPicker({
 	const mode = value === "all" ? "all" : value.length === 0 ? "none" : "selected";
 	const selectedIds = Array.isArray(value) ? value : [];
 	const selectedSet = new Set(selectedIds);
+	const itemIdSet = new Set(items.map((i) => i.id));
+	const staleIds = selectedIds.filter((id) => !itemIdSet.has(id));
 	return (
 		<div className="space-y-2 rounded-basalt-md border border-basalt-border p-3">
 			<div className="flex flex-wrap items-center justify-between gap-2">
@@ -111,6 +113,7 @@ function ResourceTargetPicker({
 							className="h-7 px-2 text-xs"
 							disabled={disabled}
 							onClick={() => {
+								if (m === mode) return;
 								if (m === "all") onChange("all");
 								else if (m === "none") onChange([]);
 								else onChange(items[0] ? [items[0].id] : []);
@@ -123,7 +126,26 @@ function ResourceTargetPicker({
 			</div>
 			{mode === "selected" && (
 				<div className="max-h-36 space-y-1.5 overflow-y-auto pt-1">
-					{items.length === 0 ? (
+					{staleIds.map((staleId) => {
+						const id = `rs-${label.toLowerCase()}-stale-${staleId}`;
+						return (
+							<div key={staleId} className="flex items-center gap-2">
+								<Checkbox
+									id={id}
+									size="sm"
+									checked
+									disabled={disabled}
+									onCheckedChange={() =>
+										onChange(selectedIds.filter((existing) => existing !== staleId))
+									}
+								/>
+								<Label htmlFor={id} className="truncate text-xs font-normal text-basalt-danger">
+									Deleted {label.toLowerCase().replace(/s$/, "")} #{staleId} (uncheck to remove)
+								</Label>
+							</div>
+						);
+					})}
+					{items.length === 0 && staleIds.length === 0 ? (
 						<p className="text-xs text-basalt-muted-foreground">None available.</p>
 					) : (
 						items.map((item) => {

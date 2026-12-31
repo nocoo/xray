@@ -87,6 +87,7 @@ export {
 	hasChannelScope,
 	hasQueryScope,
 	hasWatchlistScope,
+	hasWriteScope,
 	parseTokenGroup,
 	parseTokenInput,
 	parseTokenLabel,

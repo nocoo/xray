@@ -85,7 +85,7 @@ const CHANNEL_SELECT = `SELECT c.*,
    WHERE k.user_id = c.user_id AND k.revoked_at_ms IS NULL
      AND (json_extract(k.resource_scope, '$.channels') = 'all'
           OR EXISTS (SELECT 1 FROM json_each(k.resource_scope, '$.channels') WHERE value = c.id))
-     AND EXISTS (SELECT 1 FROM json_each(k.scopes) WHERE value LIKE 'articles:%')) AS active_key_count,
+     AND EXISTS (SELECT 1 FROM json_each(k.scopes) WHERE value = 'articles:write')) AS active_key_count,
   (SELECT MAX(a.report_date) FROM channel_articles a
    WHERE a.channel_id = c.id AND a.user_id = c.user_id) AS latest_report_date,
   (SELECT MAX(a.created_at_ms) FROM channel_articles a
@@ -209,8 +209,6 @@ const ARTICLE_TAG_UNION = `
   JOIN push_tokens k ON k.id = kt.key_id
   JOIN tags t ON t.id = kt.tag_id AND t.user_id = k.user_id
   WHERE k.id = a.source_key_id AND k.user_id = a.user_id
-    AND (json_extract(k.resource_scope, '$.channels') = 'all'
-         OR EXISTS (SELECT 1 FROM json_each(k.resource_scope, '$.channels') WHERE value = a.channel_id))
 `;
 const ARTICLE_TAGS = `(SELECT json_group_array(json_object('id', t.id, 'name', t.name))
  FROM (${ARTICLE_TAG_UNION} ORDER BY t.name COLLATE NOCASE, t.id) t) AS tags_json`;

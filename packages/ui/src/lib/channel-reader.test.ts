@@ -107,6 +107,7 @@ test("copy request uses an external report file and reports clipboard failure", 
 	const { channelRequest, copyChannelText, reportExample } = await import("./channel-reader");
 	expect(channelRequest()).toContain("--data @report.json");
 	expect(channelRequest()).toContain("Authorization: Bearer YOUR_CHANNEL_TOKEN");
+	expect(channelRequest(42)).toContain("?channelId=42");
 	expect(JSON.parse(reportExample)).toMatchObject({
 		report_date: "2026-09-22",
 		external_id: "daily-2026-09-22",

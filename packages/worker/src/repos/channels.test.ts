@@ -160,23 +160,8 @@ describe("channels repo", () => {
 			.prepare("UPDATE push_tokens SET user_id = ? WHERE id = ?")
 			.bind(U1, other.key.id)
 			.run();
-		expect((await getChannelArticle(db, U1, channel.id, id))?.tags).toEqual([]);
-		expect(
-			(
-				await listChannelArticles(db, U1, channel.id, {
-					dateFrom: "",
-					dateTo: "",
-					query: "",
-					tagIds: [ownTag.id, foreignTag.id],
-					before: null,
-					limit: 30,
-				})
-			)?.items,
-		).toEqual([]);
-		await db
-			.prepare("UPDATE push_tokens SET resource_scope = ? WHERE id = ?")
-			.bind(JSON.stringify({ watchlists: [], channels: [channel.id] }), other.key.id)
-			.run();
+		// Once the source key belongs to U1, its own-tenant tags apply to historical articles it published
+		// even if the token's current resource_scope points elsewhere (historical provenance is preserved).
 		expect((await getChannelArticle(db, U1, channel.id, id))?.tags).toEqual([
 			{ id: ownTag.id, name: ownTag.name },
 		]);

@@ -83,7 +83,7 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 	const [name, setName] = useState(channel.name);
 	const [description, setDescription] = useState(channel.description ?? "");
 	const [deleting, setDeleting] = useState(false);
-	const request = channelRequest();
+	const request = channelRequest(channel.id);
 	const changed =
 		name.trim() !== channel.name || description.trim() !== (channel.description ?? "");
 	useUnsavedDraft(changed);
@@ -283,8 +283,8 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 				description={
 					<>
 						<span className="[overflow-wrap:anywhere]">
-							Delete “{channel.name}” and its {channel.articleCount} reports? All push tokens will
-							stop working. This cannot be undone.
+							Delete “{channel.name}” and its {channel.articleCount} reports? Tokens scoped
+							exclusively to this channel will no longer accept reports. This cannot be undone.
 						</span>
 						{state.error && (
 							<span role="alert" className="mt-2 block text-basalt-danger">

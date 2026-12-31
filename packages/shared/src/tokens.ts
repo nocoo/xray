@@ -73,6 +73,14 @@ export const TOKEN_RESOURCE_MAX = 100;
 const WATCHLIST_SCOPE_SET = new Set<string>(WATCHLIST_TOKEN_SCOPES);
 const CHANNEL_SCOPE_SET = new Set<string>(CHANNEL_TOKEN_SCOPES);
 const ADMIN_SCOPE_SET = new Set<string>(ADMIN_TOKEN_SCOPES);
+const WRITE_SCOPE_SET = new Set<string>([
+	"ingest:push",
+	"posts:write",
+	"members:write",
+	"articles:write",
+	"articles:update",
+	"articles:delete",
+]);
 const TOKEN_GROUP_SET = new Set<string>(TOKEN_GROUPS);
 
 export function hasQueryScope(scopes: readonly string[]): boolean {
@@ -89,6 +97,10 @@ export function hasChannelScope(scopes: readonly string[]): boolean {
 
 export function hasAdminScope(scopes: readonly string[]): boolean {
 	return scopes.some((s) => ADMIN_SCOPE_SET.has(s));
+}
+
+export function hasWriteScope(scopes: readonly string[]): boolean {
+	return scopes.some((s) => WRITE_SCOPE_SET.has(s));
 }
 
 export function defaultScopesForGroup(group: TokenGroup): TokenScope[] {

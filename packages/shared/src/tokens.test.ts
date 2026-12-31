@@ -10,6 +10,7 @@ import {
 	hasChannelScope,
 	hasQueryScope,
 	hasWatchlistScope,
+	hasWriteScope,
 	parseTokenGroup,
 	parseTokenInput,
 	parseTokenLabel,
@@ -109,6 +110,11 @@ describe("parseTokenScopes and group helpers", () => {
 		expect(hasChannelScope(["articles:write"])).toBe(true);
 		expect(hasAdminScope(["tags:manage"])).toBe(true);
 		expect(hasAdminScope(["query:read"])).toBe(false);
+		expect(hasWriteScope(["articles:read", "posts:read", "members:read", "ingest:read"])).toBe(
+			false,
+		);
+		expect(hasWriteScope(["articles:write"])).toBe(true);
+		expect(hasWriteScope(["posts:write"])).toBe(true);
 
 		expect(tokenPermitsWatchlist({ watchlists: "all", channels: [] }, 42)).toBe(true);
 		expect(tokenPermitsWatchlist({ watchlists: [1, 2], channels: [] }, 2)).toBe(true);

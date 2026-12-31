@@ -23,7 +23,7 @@ import {
 import {
 	hasAdminScope,
 	hasChannelScope,
-	hasWatchlistScope,
+	hasWriteScope,
 	type ManagedToken,
 	resolveSingleChannelId,
 	type Tag,
@@ -189,15 +189,20 @@ export function TokensTable({
 	onRename: (token: ManagedToken, event: MouseEvent<HTMLButtonElement>) => void;
 	onRevoke: (token: ManagedToken, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
-	const assignment = (token: ManagedToken) => (
-		<TagAssignment
-			vm={tagsVm}
-			tags={token.tags}
-			keyId={token.id}
-			label={token.label}
-			onChange={(tags) => onTags(token.id, tags)}
-		/>
-	);
+	const canTag = (token: ManagedToken) => hasChannelScope(token.scopes) || token.tags.length > 0;
+	const showTagsColumn = group === "channel" || tokens.some(canTag);
+	const assignment = (token: ManagedToken) =>
+		canTag(token) ? (
+			<TagAssignment
+				vm={tagsVm}
+				tags={token.tags}
+				keyId={token.id}
+				label={token.label}
+				onChange={(tags) => onTags(token.id, tags)}
+			/>
+		) : (
+			<span className="text-basalt-sm text-basalt-muted-foreground">Not applicable</span>
+		);
 	const columns: DataTableColumn<ManagedToken>[] = [
 		{
 			id: "token",
@@ -211,7 +216,7 @@ export function TokensTable({
 				const Icon = style.icon;
 				const badgeLabel = hasAdminScope(token.scopes)
 					? "Admin"
-					: hasWatchlistScope(token.scopes) || hasChannelScope(token.scopes)
+					: hasWriteScope(token.scopes)
 						? "Write"
 						: "Read only";
 				return (
@@ -239,7 +244,7 @@ export function TokensTable({
 								<TokenAccess token={token} compact sources={sources} />
 							</div>
 						)}
-						{group === "channel" && (
+						{canTag(token) && (
 							<div className="hidden @min-[48rem]/tokens:block @min-[60rem]/tokens:hidden">
 								{assignment(token)}
 							</div>
@@ -265,7 +270,7 @@ export function TokensTable({
 									<p className="break-words font-mono text-basalt-sm text-basalt-muted-foreground @min-[36rem]/tokens:hidden">
 										{token.scopes.join(" · ")}
 									</p>
-									{group === "channel" && assignment(token)}
+									{canTag(token) && assignment(token)}
 									<TokenActivity token={token} />
 								</div>
 							</CollapsibleContent>
@@ -342,7 +347,7 @@ export function TokensTable({
 				data={tokens}
 				columns={columns.filter(
 					(column) =>
-						(column.id !== "tags" || group === "channel") && (column.id !== "access" || showAccess),
+						(column.id !== "tags" || showTagsColumn) && (column.id !== "access" || showAccess),
 				)}
 				edge="attached"
 				getRowId={(token) => String(token.id)}

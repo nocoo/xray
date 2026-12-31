@@ -103,8 +103,10 @@ export const reportExample = JSON.stringify(
 	null,
 	2,
 );
-export function channelRequest() {
-	return `curl '${ingestEndpoint()}' \\
+export function channelRequest(channelId?: number) {
+	const endpoint =
+		channelId !== undefined ? `${ingestEndpoint()}?channelId=${channelId}` : ingestEndpoint();
+	return `curl '${endpoint}' \\
   -H 'Authorization: Bearer YOUR_CHANNEL_TOKEN' \\
   -H 'Content-Type: application/json' \\
   --data @report.json`;
