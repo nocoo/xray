@@ -178,7 +178,7 @@ export function GroupsPage() {
 									size="lg"
 									onClick={() => selectGroup(g.id)}
 									aria-pressed={selected}
-									className="basalt-focus-inset h-auto w-full justify-start gap-3 p-basalt-card pr-20 text-left active:scale-100"
+									className="basalt-focus-inset h-auto w-full min-w-0 shrink whitespace-normal justify-start gap-3 p-basalt-card pr-20 text-left active:scale-100"
 								>
 									<EntityIconBadge icon={g.icon} colorKey={g.name} />
 									<div className="min-w-0 flex-1">
@@ -254,7 +254,7 @@ export function GroupsPage() {
 
 			{s.selectedId != null && (
 				<LayerCard>
-					<LayerCard.Header divided className="flex-wrap">
+					<LayerCard.Header divided>
 						<LayerCard.Title asChild>
 							<h2>
 								<SectionLabel icon={Users} tone="green">
@@ -265,12 +265,7 @@ export function GroupsPage() {
 								</SectionLabel>
 							</h2>
 						</LayerCard.Title>
-						<Button
-							size="sm"
-							type="button"
-							className="shrink-0 whitespace-nowrap"
-							onClick={onAddMember}
-						>
+						<Button size="sm" type="button" onClick={onAddMember}>
 							<Plus aria-hidden="true" strokeWidth={1.5} />
 							Add
 						</Button>

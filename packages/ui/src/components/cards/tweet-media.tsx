@@ -294,7 +294,7 @@ export function TweetMediaGrid({
 
 	return (
 		<div
-			className={cn("relative", collage ? "columns-2 gap-1 space-y-1" : "grid gap-2")}
+			className={cn("relative", collage ? "columns-2 gap-1 space-y-1" : "grid grid-cols-1 gap-2")}
 			data-testid="tweet-media-grid"
 		>
 			{visible.map((m) => (

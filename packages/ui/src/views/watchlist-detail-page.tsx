@@ -14,6 +14,7 @@ import { InputGroup } from "@nocoo/basalt/components/input-group";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import {
 	Sheet,
+	SheetBody,
 	SheetContent,
 	SheetDescription,
 	SheetHeader,
@@ -397,9 +398,9 @@ export function WatchlistDetailPage() {
 
 	useEffect(() => {
 		if (activeItemId > 0 || s.activeTab !== "posts" || !s.nextCursor) return;
-		const root = postsScrollRef.current;
+		const root = isMobile ? null : postsScrollRef.current;
 		const target = loadMoreSentinelRef.current;
-		if (!root || !target) return;
+		if ((!isMobile && !root) || !target) return;
 		const io = new IntersectionObserver(
 			(entries) => {
 				if (entries.some((e) => e.isIntersecting)) {
@@ -410,7 +411,7 @@ export function WatchlistDetailPage() {
 		);
 		io.observe(target);
 		return () => io.disconnect();
-	}, [activeItemId, s.activeTab, s.nextCursor, vm]);
+	}, [activeItemId, isMobile, s.activeTab, s.nextCursor, vm]);
 
 	const filteredMembers = useMemo(
 		() => filterMembers(s.members, s.sourceFilter, memberQuery),
@@ -457,10 +458,10 @@ export function WatchlistDetailPage() {
 			<SheetContent
 				side="right"
 				closeLabel="Close panel"
-				className="w-[min(22rem,100vw)] max-w-full gap-0 p-0 sm:p-0"
+				className="w-[min(22rem,100vw)] max-w-full"
 			>
-				<SheetHeader className="shrink-0 border-b border-basalt-border px-4 py-3 pr-12">
-					<SheetTitle className="text-sm font-semibold">{panelTitle}</SheetTitle>
+				<SheetHeader className="border-b border-basalt-border pb-3">
+					<SheetTitle>{panelTitle}</SheetTitle>
 					<SheetDescription className="sr-only">
 						{activePanel === "activity"
 							? "Recent watchlist ingest pushes and delivery logs."
@@ -468,7 +469,7 @@ export function WatchlistDetailPage() {
 					</SheetDescription>
 				</SheetHeader>
 				{activePanel === "settings" ? (
-					<div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+					<SheetBody>
 						<div className="space-y-6" data-testid="settings-panel">
 							{s.settingsError && (
 								<Banner role="alert" tone="danger" size="sm" description={s.settingsError} />
@@ -530,16 +531,18 @@ export function WatchlistDetailPage() {
 								</Button>
 							</div>
 						</div>
-					</div>
+					</SheetBody>
 				) : (
-					<div className="flex min-h-0 flex-1 flex-col" data-testid="activity-panel">
-						<div className="flex items-center justify-between gap-2 border-b border-basalt-border px-4 py-2">
+					<div
+						className="flex min-h-0 flex-1 flex-col gap-basalt-content-gap"
+						data-testid="activity-panel"
+					>
+						<div className="flex shrink-0 items-center justify-between gap-2 border-b border-basalt-border pb-3">
 							<p className="text-xs text-basalt-muted-foreground">Recent ingest pushes</p>
 							<Button
 								variant="outline"
 								size="sm"
 								type="button"
-								className="shrink-0 whitespace-nowrap"
 								disabled={s.logsLoading}
 								onClick={() => void vm.loadLogs()}
 								title="Refresh logs"
@@ -548,18 +551,18 @@ export function WatchlistDetailPage() {
 								Refresh
 							</Button>
 						</div>
-						<div className="min-h-0 flex-1 overflow-y-auto" data-testid="ingest-logs">
+						<SheetBody data-testid="ingest-logs">
 							{s.logsError && (
 								<Banner role="alert" tone="danger" size="sm" description={s.logsError} />
 							)}
 							{s.logsLoading && s.logs.length === 0 ? (
 								<RowsSkeleton label="Loading activity" count={3} />
 							) : s.logs.length === 0 ? (
-								<p className="p-4 text-xs text-basalt-muted-foreground">No pushes logged yet.</p>
+								<p className="py-4 text-xs text-basalt-muted-foreground">No pushes logged yet.</p>
 							) : (
 								<ul className="divide-y divide-basalt-border">
 									{s.logs.map((log) => (
-										<li key={log.id} className="space-y-1 px-4 py-3 text-xs">
+										<li key={log.id} className="space-y-1 py-3 text-xs">
 											<div className="flex items-center justify-between gap-2">
 												<span className="font-medium text-basalt-foreground tabular-nums">
 													+{log.accepted}
@@ -579,7 +582,7 @@ export function WatchlistDetailPage() {
 									))}
 								</ul>
 							)}
-						</div>
+						</SheetBody>
 					</div>
 				)}
 			</SheetContent>
@@ -681,7 +684,7 @@ export function WatchlistDetailPage() {
 													data-testid="stop-translate-btn"
 													onClick={() => void vm.stopTranslate()}
 													aria-label="Stop translation"
-													className="shrink-0 whitespace-nowrap gap-1.5 tabular-nums"
+													className="tabular-nums"
 												>
 													<Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
 													{s.translationTotal > 0
@@ -858,7 +861,7 @@ export function WatchlistDetailPage() {
 									data-testid="posts-scroll"
 									aria-busy={s.loading || s.loadingMore}
 									className={cn(
-										"min-h-0 flex-1 overflow-y-auto scroll-smooth",
+										"scroll-smooth md:min-h-0 md:flex-1 md:overflow-y-auto",
 										"-mx-3 -mt-2 -mb-3 px-3 pt-2 scroll-pt-2 md:-mx-5 md:-mt-2 md:-mb-5 md:px-5 md:pt-2",
 										isMobile && "snap-y snap-proximity",
 									)}

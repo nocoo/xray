@@ -168,7 +168,7 @@ export function MemberDialog(props: MemberDialogProps) {
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent {...(!(isEdit && handleLabel) && { "aria-describedby": undefined })}>
-				<form onSubmit={(e) => void submit(e)} className="grid gap-5">
+				<form onSubmit={(e) => void submit(e)} className="grid min-w-0 grid-cols-1 gap-5">
 					<DialogHeader>
 						<div className="mb-1 flex items-center gap-3">
 							<div className="flex h-10 w-10 items-center justify-center rounded-basalt-md bg-basalt-primary/15 text-basalt-primary">
@@ -181,7 +181,7 @@ export function MemberDialog(props: MemberDialogProps) {
 						</div>
 					</DialogHeader>
 
-					<div className="grid gap-4">
+					<div className="grid min-w-0 grid-cols-1 gap-4">
 						{!isEdit && (
 							<>
 								<SegmentControl
@@ -195,7 +195,7 @@ export function MemberDialog(props: MemberDialogProps) {
 										{ value: "custom", label: "Custom" },
 									]}
 								/>
-								<div className="grid gap-2">
+								<div className="grid min-w-0 grid-cols-1 gap-2">
 									<Label htmlFor={handleId}>{sourceType === "x.com" ? "Username" : "Handle"}</Label>
 									<InputGroup>
 										{sourceType === "x.com" && <InputGroup.Addon>@</InputGroup.Addon>}

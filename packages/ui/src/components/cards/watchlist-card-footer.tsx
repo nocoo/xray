@@ -239,14 +239,14 @@ export function WatchlistCardFooter({
 	return (
 		<div
 			data-slot="card-footer"
-			className="mt-auto flex min-h-8 shrink-0 flex-nowrap items-center justify-between gap-2 border-t border-basalt-border/60 px-3 py-1"
+			className="mt-auto flex min-h-8 shrink-0 flex-wrap items-center justify-between gap-2 border-t border-basalt-border/60 px-3 py-1"
 		>
 			{validDate && fullTimestamp && details?.createdAt ? (
 				<ActionTooltip label={`${fullTimestamp} · Click to copy`}>
 					<Button
 						variant="ghost"
 						size="sm"
-						className="-ml-2 min-w-0 shrink-0 px-2 text-basalt-xs font-normal text-basalt-muted-foreground tabular-nums pointer-coarse:min-h-basalt-touch"
+						className="-ml-2 min-w-0 px-2 text-basalt-xs font-normal text-basalt-muted-foreground tabular-nums pointer-coarse:min-h-basalt-touch"
 						aria-label="Copy post time"
 						onClick={() => void copyWithToast(fullTimestamp, "Post time copied")}
 					>
@@ -254,7 +254,7 @@ export function WatchlistCardFooter({
 					</Button>
 				</ActionTooltip>
 			) : null}
-			<div className="ml-auto flex shrink-0 items-center gap-1">
+			<div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
 				<PostActionButtons
 					translation={translation}
 					onOpenDetail={onOpenDetail}

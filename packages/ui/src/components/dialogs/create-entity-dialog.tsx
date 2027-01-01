@@ -118,7 +118,7 @@ export function EditEntityDialog({
 			}}
 		>
 			<DialogContent aria-describedby={undefined}>
-				<form onSubmit={(e) => void submit(e)} className="grid gap-5">
+				<form onSubmit={(e) => void submit(e)} className="grid min-w-0 grid-cols-1 gap-5">
 					<DialogHeader>
 						<div className="mb-1 flex items-center gap-3">
 							<EntityIconBadge icon={icon} colorKey={name || kind} strokeWidth={2} />
@@ -126,7 +126,7 @@ export function EditEntityDialog({
 						</div>
 					</DialogHeader>
 
-					<div className="grid gap-4">
+					<div className="grid min-w-0 grid-cols-1 gap-4">
 						<EntityDetailsFields
 							name={name}
 							onNameChange={setName}
@@ -228,7 +228,7 @@ export function CreateEntityDialog({
 			}}
 		>
 			<DialogContent aria-describedby={undefined}>
-				<form onSubmit={(e) => void submit(e)} className="grid gap-5">
+				<form onSubmit={(e) => void submit(e)} className="grid min-w-0 grid-cols-1 gap-5">
 					<DialogHeader>
 						<div className="mb-1 flex items-center gap-3">
 							<EntityIconBadge icon={icon} colorKey={name || kind} strokeWidth={2} />
@@ -236,7 +236,7 @@ export function CreateEntityDialog({
 						</div>
 					</DialogHeader>
 
-					<div className="grid gap-4">
+					<div className="grid min-w-0 grid-cols-1 gap-4">
 						<EntityDetailsFields
 							name={name}
 							onNameChange={setName}

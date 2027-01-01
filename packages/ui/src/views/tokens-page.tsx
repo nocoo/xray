@@ -6,6 +6,7 @@ import {
 	CollapsibleTrigger,
 } from "@nocoo/basalt/components/collapsible";
 import { Empty } from "@nocoo/basalt/components/empty";
+import { FilterChip } from "@nocoo/basalt/components/filter-bar";
 import { InputGroup } from "@nocoo/basalt/components/input-group";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import {
@@ -18,7 +19,6 @@ import {
 	ScanSearch,
 	Search,
 	ShieldCheck,
-	X,
 } from "@nocoo/basalt/icons";
 import type { TokenGroup } from "@xray/shared";
 import { useCallback, useMemo, useState } from "react";
@@ -163,12 +163,14 @@ export function TokensPage() {
 						</ActionTooltip>
 						<Button
 							ref={mgmt.createButton}
-							className="shrink-0 whitespace-nowrap"
+							className="max-w-full"
 							disabled={state.busy || state.loading}
 							onClick={mgmt.openCreate}
 						>
 							<Plus className="size-basalt-icon" aria-hidden="true" strokeWidth={1.5} />
-							{filteredChannelName ? `Create token for ${filteredChannelName}` : "Create token"}
+							<span className="truncate">
+								{filteredChannelName ? `Create token for ${filteredChannelName}` : "Create token"}
+							</span>
 						</Button>
 					</>
 				}
@@ -187,21 +189,14 @@ export function TokensPage() {
 						</InputGroup>
 						<Badge className="tabular-nums">{visibleTokens.length} active tokens</Badge>
 						{filteredChannelName && (
-							<div
-								data-testid="channel-token-filter"
-								className="inline-flex items-center gap-1.5 rounded-basalt-md border border-basalt-border bg-basalt-muted/60 px-2.5 py-1 text-xs font-medium text-basalt-foreground"
-							>
-								<Radio className="size-3.5 text-basalt-tag-rose-foreground" aria-hidden="true" />
-								<span>Channel: {filteredChannelName}</span>
-								<button
-									type="button"
-									onClick={clearChannelFilter}
-									aria-label="Clear channel filter"
-									className="rounded-basalt-xs p-0.5 text-basalt-muted-foreground hover:bg-basalt-hover hover:text-basalt-foreground"
-								>
-									<X className="size-3.5" aria-hidden="true" />
-								</button>
-							</div>
+							<span data-testid="channel-token-filter" className="inline-flex max-w-full">
+								<FilterChip
+									label="Channel"
+									value={filteredChannelName}
+									onRemove={clearChannelFilter}
+									removeLabel="Clear channel filter"
+								/>
+							</span>
 						)}
 					</div>
 				}
@@ -234,7 +229,7 @@ export function TokensPage() {
 					<section key={section.group} aria-label={`${section.label} token management`}>
 						<Collapsible>
 							<LayerCard padding="none">
-								<LayerCard.Header divided className="flex-wrap">
+								<LayerCard.Header divided>
 									<div className="flex min-w-0 items-center gap-2">
 										<LayerCard.Title asChild>
 											<h2>
@@ -251,7 +246,7 @@ export function TokensPage() {
 												variant="ghost"
 												size="sm"
 												aria-label={`View ${section.group} agent guide`}
-												className="shrink-0 whitespace-nowrap max-sm:min-h-basalt-touch"
+												className="max-sm:min-h-basalt-touch"
 											>
 												<BookOpen strokeWidth={1.5} aria-hidden="true" />
 												Guide

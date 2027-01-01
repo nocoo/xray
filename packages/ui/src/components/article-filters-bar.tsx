@@ -205,12 +205,11 @@ export function ArticleFiltersBar({
 							<Button
 								variant="ghost"
 								size="sm"
-								className="shrink-0 whitespace-nowrap"
 								onClick={() => setDraft({ dateFrom: "", dateTo: "", query: "", tagIds: [] })}
 							>
 								Reset
 							</Button>
-							<Button size="sm" className="shrink-0 whitespace-nowrap" onClick={apply}>
+							<Button size="sm" onClick={apply}>
 								Apply filters
 							</Button>
 						</div>
@@ -225,7 +224,7 @@ export function ArticleFiltersBar({
 					<Button
 						variant="ghost"
 						size="sm"
-						className="shrink-0 whitespace-nowrap max-md:min-h-basalt-touch"
+						className="max-md:min-h-basalt-touch"
 						disabled={disabled}
 						onClick={() => onApply("")}
 					>

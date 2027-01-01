@@ -47,7 +47,10 @@ export function IntegrationsZhetoPage() {
 				</LayerCard.Header>
 				<LayerCard.Body className="space-y-basalt-layout">
 					{loading && !settings ? (
-						<FormSkeleton label="Loading integration settings" className="grid gap-3" />
+						<FormSkeleton
+							label="Loading integration settings"
+							className="grid min-w-0 grid-cols-1 gap-3"
+						/>
 					) : (
 						<>
 							<p className="text-sm text-basalt-muted-foreground">

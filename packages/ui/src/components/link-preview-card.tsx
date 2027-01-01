@@ -147,10 +147,10 @@ export function LinkPreviewCard({
 				className={cn(
 					"relative",
 					isDetail
-						? "space-y-1.5 p-3"
+						? "space-y-2 p-3"
 						: showImage && hideTitle && !description
 							? "px-3 py-2"
-							: "space-y-1.5 p-3",
+							: "space-y-2 p-3",
 				)}
 			>
 				{isXArticle && !showImage && (
@@ -165,7 +165,7 @@ export function LinkPreviewCard({
 				<div
 					className={cn(
 						"flex min-w-0 items-center text-basalt-xs text-basalt-muted-foreground",
-						isDetail ? "gap-2 font-medium" : "gap-1.5",
+						isDetail ? "gap-2 font-medium" : "gap-2",
 					)}
 				>
 					<Icon
@@ -213,7 +213,7 @@ export function LinkPreviewCard({
 					</p>
 				)}
 				{isDetail && (
-					<div className="flex items-center justify-between gap-2 pt-0.5 text-xs">
+					<div className="flex items-center justify-between gap-2 pt-1 text-xs">
 						<span className="min-w-0 truncate text-basalt-muted-foreground">{hostname}</span>
 						<span className="inline-flex shrink-0 items-center gap-1 font-medium text-basalt-foreground group-hover/link:text-basalt-primary">
 							{isXArticle ? "Read article" : isXPost ? "Open post" : "Open link"}
