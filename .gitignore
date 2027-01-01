@@ -51,8 +51,6 @@ data/
 *.sqlite3
 !database/.gitkeep
 reports/
-.alma-snapshots/
-.superset/
 
 # Local cache + push secrets
 .cache/
