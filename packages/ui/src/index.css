@@ -20,9 +20,8 @@
 	#root {
 		min-height: 100%;
 	}
-	html,
-	body {
-		overflow-x: clip;
+	html {
+		background-color: hsl(var(--basalt-background));
 	}
 	* {
 		@apply border-basalt-border;
@@ -122,6 +121,8 @@
 	width: 100%;
 	height: auto;
 	justify-content: flex-start;
+	white-space: normal;
+	text-align: left;
 	border-radius: 0;
 	padding: calc(var(--spacing) * 4);
 	border-bottom: 1px solid hsl(var(--basalt-border) / 0.4);

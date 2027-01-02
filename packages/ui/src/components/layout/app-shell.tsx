@@ -12,6 +12,7 @@ import {
 	useCallback,
 	useContext,
 	useEffect,
+	useId,
 	useLayoutEffect,
 	useRef,
 	useState,
@@ -48,6 +49,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
 	const isMobile = useIsMobile();
 	const [mobileOpen, setMobileOpen] = useState(false);
 	const menuButtonRef = useRef<HTMLButtonElement>(null);
+	const mobileNavId = useId();
 	const { pathname, search } = useLocation();
 	const channelRoute = Boolean(
 		matchPath("/channels/:channelId", pathname) ||
@@ -85,42 +87,40 @@ function AppShellInner({ children }: { children: ReactNode }) {
 		setMobileOpen(false);
 	}, [pathname, search]);
 
-	useEffect(() => {
-		if (!isMobile) setMobileOpen(false);
-	}, [isMobile]);
-
 	return (
 		<NavigationContext.Provider value={openNavigation}>
-			<BasaltAppShell layout={readerRoute ? "responsive" : "workspace"}>
+			<BasaltAppShell>
 				<AppSkipLink>Skip to main content</AppSkipLink>
-				{!isMobile ? (
+				<div className="hidden shrink-0 md:flex">
 					<SidebarProvider>
 						<Sidebar />
 					</SidebarProvider>
-				) : (
-					<SidebarDrawer
-						open={mobileOpen}
-						onOpenChange={setMobileOpen}
-						returnFocusRef={menuButtonRef}
-						title="Navigation"
-					>
-						<Sidebar inDrawer onDismiss={() => setMobileOpen(false)} />
-					</SidebarDrawer>
-				)}
+				</div>
+				<SidebarDrawer
+					id={mobileNavId}
+					open={mobileOpen}
+					onOpenChange={setMobileOpen}
+					returnFocusRef={menuButtonRef}
+					title="Navigation"
+				>
+					<Sidebar inDrawer onDismiss={() => setMobileOpen(false)} />
+				</SidebarDrawer>
 				<AppMain>
 					{!immersive && (
 						<AppHeader
 							leading={
-								isMobile ? (
-									<AppHeaderMenuButton
-										ref={menuButtonRef}
-										label="Open navigation menu"
-										onClick={() => setMobileOpen(true)}
-									/>
-								) : null
+								<AppHeaderMenuButton
+									ref={menuButtonRef}
+									className="md:hidden"
+									aria-expanded={mobileOpen}
+									aria-controls={mobileNavId}
+									label="Open navigation menu"
+									onClick={() => setMobileOpen(true)}
+								/>
 							}
 							breadcrumbs={isMobile ? [] : chrome.breadcrumbs}
 							title={chrome.title}
+							titleAs="span"
 							actions={
 								<>
 									<EnvironmentSwitch />
@@ -130,20 +130,12 @@ function AppShellInner({ children }: { children: ReactNode }) {
 							}
 						/>
 					)}
-					<div
-						className={
-							readerRoute
-								? "flex min-h-0 min-w-0 flex-1 flex-col md:flex-row md:px-basalt-layout-sm md:pb-basalt-layout-sm"
-								: "flex min-h-0 min-w-0 flex-1 px-basalt-space-lg pb-basalt-space-lg md:px-basalt-layout-sm md:pb-basalt-layout-sm"
-						}
+					<ContentIsland
+						mobileSurface={readerRoute ? "edge-to-edge" : "inset"}
+						className="flex min-w-0 flex-1 flex-col"
 					>
-						<ContentIsland
-							mobileSurface={readerRoute ? "edge-to-edge" : "inset"}
-							className="flex min-w-0 flex-1 flex-col"
-						>
-							{children}
-						</ContentIsland>
-					</div>
+						{children}
+					</ContentIsland>
 				</AppMain>
 			</BasaltAppShell>
 		</NavigationContext.Provider>

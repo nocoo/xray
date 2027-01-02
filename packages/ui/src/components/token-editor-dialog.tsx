@@ -110,7 +110,7 @@ function ResourceTargetPicker({
 							type="button"
 							size="sm"
 							variant={mode === m ? "secondary" : "ghost"}
-							className="h-7 shrink-0 whitespace-nowrap px-2 text-xs"
+							className="h-7 px-2 text-xs"
 							disabled={disabled}
 							onClick={() => {
 								if (m === mode) return;
@@ -125,11 +125,11 @@ function ResourceTargetPicker({
 				</div>
 			</div>
 			{mode === "selected" && (
-				<div className="max-h-36 space-y-1.5 overflow-y-auto pt-1">
+				<div className="-mx-1 max-h-36 space-y-2 overflow-y-auto px-1 py-1">
 					{staleIds.map((staleId) => {
 						const id = `rs-${label.toLowerCase()}-stale-${staleId}`;
 						return (
-							<div key={staleId} className="flex items-center gap-2">
+							<div key={staleId} className="flex min-w-0 items-center gap-2">
 								<Checkbox
 									id={id}
 									size="sm"
@@ -139,7 +139,10 @@ function ResourceTargetPicker({
 										onChange(selectedIds.filter((existing) => existing !== staleId))
 									}
 								/>
-								<Label htmlFor={id} className="truncate text-xs font-normal text-basalt-danger">
+								<Label
+									htmlFor={id}
+									className="min-w-0 truncate text-xs font-normal text-basalt-danger"
+								>
 									Deleted {label.toLowerCase().replace(/s$/, "")} #{staleId} (uncheck to remove)
 								</Label>
 							</div>
@@ -152,7 +155,7 @@ function ResourceTargetPicker({
 							const checked = selectedSet.has(item.id);
 							const id = `rs-${label.toLowerCase()}-${item.id}`;
 							return (
-								<div key={item.id} className="flex items-center gap-2">
+								<div key={item.id} className="flex min-w-0 items-center gap-2">
 									<Checkbox
 										id={id}
 										size="sm"
@@ -165,7 +168,7 @@ function ResourceTargetPicker({
 											onChange([...next].sort((a, b) => a - b));
 										}}
 									/>
-									<Label htmlFor={id} className="truncate text-xs font-normal">
+									<Label htmlFor={id} className="min-w-0 truncate text-xs font-normal">
 										{item.name}
 									</Label>
 								</div>
@@ -312,7 +315,6 @@ export function TokenEditorDialog({
 		>
 			<DialogContent
 				size="lg"
-				className="max-h-[90vh] overflow-y-auto"
 				onCloseAutoFocus={(event) => {
 					event.preventDefault();
 					onRestoreFocus();
@@ -366,23 +368,23 @@ export function TokenEditorDialog({
 									autoFocus
 								/>
 							</Field>
-							<Field label="Group" htmlFor="token-group">
-								<Select
-									value={group}
-									onValueChange={(value) => applyPreset(value as TokenGroup)}
-									disabled={state.busy}
-								>
+							<Select
+								value={group}
+								onValueChange={(value) => applyPreset(value as TokenGroup)}
+								disabled={state.busy}
+							>
+								<Field label="Group" htmlFor="token-group">
 									<SelectTrigger id="token-group">
 										<SelectValue />
 									</SelectTrigger>
-									<SelectContent>
-										<SelectItem value="query">Query</SelectItem>
-										<SelectItem value="watchlist">Watchlist ingestion</SelectItem>
-										<SelectItem value="channel">Channel publishing</SelectItem>
-										<SelectItem value="admin">Site Admin</SelectItem>
-									</SelectContent>
-								</Select>
-							</Field>
+								</Field>
+								<SelectContent>
+									<SelectItem value="query">Query</SelectItem>
+									<SelectItem value="watchlist">Watchlist ingestion</SelectItem>
+									<SelectItem value="channel">Channel publishing</SelectItem>
+									<SelectItem value="admin">Site Admin</SelectItem>
+								</SelectContent>
+							</Select>
 						</div>
 
 						<fieldset className="space-y-3">
@@ -403,7 +405,7 @@ export function TokenEditorDialog({
 													type="button"
 													variant="ghost"
 													size="sm"
-													className="h-6 shrink-0 whitespace-nowrap px-2 text-xs"
+													className="h-6 px-2 text-xs"
 													disabled={state.busy}
 													onClick={() => toggleScopeGroup(sg.scopes)}
 												>
@@ -430,7 +432,7 @@ export function TokenEditorDialog({
 															/>
 															<Label
 																htmlFor={id}
-																className="flex flex-col items-start gap-0.5 font-normal"
+																className="min-w-0 flex-1 flex-col items-start gap-1 font-normal"
 															>
 																<span className="font-mono text-xs font-medium text-basalt-foreground">
 																	{meta.label}

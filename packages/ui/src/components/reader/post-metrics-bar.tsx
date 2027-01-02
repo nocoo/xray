@@ -34,7 +34,7 @@ export function PostMetricsBar({
 					<div
 						key={key}
 						title={`${label}: ${count.toLocaleString()}`}
-						className="inline-flex items-center gap-1.5"
+						className="inline-flex items-center gap-1"
 					>
 						<dt className="inline-flex items-center gap-1">
 							<Icon className="size-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />

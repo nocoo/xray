@@ -751,7 +751,7 @@ export function WatchlistPostReader({
 														fallbackClassName="text-sm font-semibold"
 													/>
 												</a>
-												<div className="min-w-0 space-y-0.5">
+												<div className="min-w-0 space-y-1">
 													<div className="flex flex-wrap items-center gap-2">
 														<a
 															href={`https://x.com/${displayTweet.author.username}`}
@@ -774,7 +774,7 @@ export function WatchlistPostReader({
 															</time>
 														</span>
 														{displayTweet.lang && (
-															<span className="rounded-basalt-xs bg-basalt-muted px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase leading-none text-basalt-muted-foreground">
+															<span className="rounded-basalt-xs bg-basalt-muted px-2 py-1 font-mono text-basalt-xs font-medium uppercase leading-none text-basalt-muted-foreground">
 																{displayTweet.lang}
 															</span>
 														)}
@@ -960,12 +960,7 @@ export function WatchlistPostReader({
 							)}
 
 							<footer className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-basalt-border/60 pt-5 font-sans">
-								<Button
-									variant="outline"
-									size="sm"
-									className="shrink-0 whitespace-nowrap"
-									onClick={onBack}
-								>
+								<Button variant="outline" size="sm" onClick={onBack}>
 									<ArrowLeft className="h-4 w-4" aria-hidden="true" />
 									Back to watchlist
 								</Button>
@@ -974,7 +969,6 @@ export function WatchlistPostReader({
 										<Button
 											variant="outline"
 											size="sm"
-											className="shrink-0 whitespace-nowrap"
 											disabled={!hasPrev || !onPrev}
 											onClick={onPrev}
 										>
@@ -984,7 +978,6 @@ export function WatchlistPostReader({
 										<Button
 											variant="outline"
 											size="sm"
-											className="shrink-0 whitespace-nowrap"
 											disabled={!hasNext || !onNext}
 											onClick={onNext}
 										>

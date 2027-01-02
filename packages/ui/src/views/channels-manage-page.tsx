@@ -237,7 +237,7 @@ export function ChannelsManagePage() {
 							if (channel) void navigate(`/channels/${channel.id}/settings`);
 						}}
 					>
-						<div className="grid min-w-0 gap-4">
+						<div className="grid min-w-0 grid-cols-1 gap-4">
 							<Field label="Channel name" htmlFor="new-channel-name" required>
 								<Input
 									id="new-channel-name"
@@ -284,7 +284,7 @@ export function ChannelsManagePage() {
 					</form>
 				</DialogContent>
 				<LayerCard>
-					<LayerCard.Header divided className="flex-wrap">
+					<LayerCard.Header divided>
 						<LayerCard.Title asChild>
 							<h2>
 								<SectionLabel icon={ListOrdered} tone="rose">

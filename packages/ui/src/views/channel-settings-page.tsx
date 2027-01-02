@@ -157,7 +157,7 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 								}
 							}}
 						>
-							<div className="grid min-w-0 gap-4">
+							<div className="grid min-w-0 grid-cols-1 gap-4">
 								<Field label="Channel name" htmlFor="channel-name" required>
 									<Input
 										id="channel-name"
@@ -214,7 +214,7 @@ function ChannelSettings({ channel }: { channel: Channel }) {
 					</SectionLabel>
 				}
 				actions={
-					<Button size="sm" className="shrink-0 whitespace-nowrap" asChild>
+					<Button size="sm" asChild>
 						<Link to={`/tokens?channelId=${channel.id}`}>
 							Manage channel tokens
 							<ArrowUpRight className="h-4 w-4" aria-hidden="true" />

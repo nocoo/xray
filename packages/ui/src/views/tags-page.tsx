@@ -208,12 +208,7 @@ export function TagsPage() {
 							)}
 						</div>
 						{filtering && (
-							<Button
-								size="sm"
-								variant="ghost"
-								className="shrink-0 whitespace-nowrap"
-								onClick={clearFilters}
-							>
+							<Button size="sm" variant="ghost" onClick={clearFilters}>
 								<X className="h-3.5 w-3.5" aria-hidden="true" />
 								Clear filters
 							</Button>

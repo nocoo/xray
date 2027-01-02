@@ -143,7 +143,7 @@ export function FormSkeleton({
 	label,
 	fields = 2,
 	paragraphs = 0,
-	className = "grid gap-4 sm:grid-cols-2",
+	className = "grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2",
 }: {
 	label: string;
 	fields?: number;

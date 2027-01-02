@@ -12,7 +12,7 @@
 	},
 	"dependencies": {
 		"@ai-sdk/openai-compatible": "3.0.112",
-		"@nocoo/basalt": "^3.10.0",
+		"@nocoo/basalt": "^3.10.5",
 		"@xray/shared": "workspace:*",
 		"ai": "7.1.23",
 		"clsx": "^2.1.1",
