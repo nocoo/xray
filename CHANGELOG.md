@@ -2,6 +2,12 @@
 
 All notable changes to X-Ray are documented in this file.
 
+## v2.9.5
+
+### Changed
+
+- Upgrade @nocoo/basalt to ^3.10.5 and clean up 6-zone & mobile safari layout (#729)
+
 ## v2.9.4
 
 ### Fixed

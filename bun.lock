@@ -12,11 +12,11 @@
     },
     "packages/shared": {
       "name": "@xray/shared",
-      "version": "2.9.4",
+      "version": "2.9.5",
     },
     "packages/ui": {
       "name": "@xray/ui",
-      "version": "2.9.4",
+      "version": "2.9.5",
       "dependencies": {
         "@ai-sdk/openai-compatible": "3.0.112",
         "@nocoo/basalt": "^3.10.5",
@@ -46,7 +46,7 @@
     },
     "packages/worker": {
       "name": "@xray/worker",
-      "version": "2.9.4",
+      "version": "2.9.5",
       "dependencies": {
         "@xray/shared": "workspace:*",
         "entities": "9.0.0",
